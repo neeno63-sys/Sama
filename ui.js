@@ -92,7 +92,7 @@
     const row = (lbl, v) => '<div><small>' + lbl + '</small><b>' + v + '</b></div>';
     if (x.k === 'gap') return '<div class="tp-gap"><span>' + ic('check', 14) + ' ' + dur(x.to - x.from) + (x.sit ? ' · ' + T('connection', 'ترانزيت') : '') + '</span></div>';
     if (x.k === 'report' || x.k === 'release') return '<div class="tp-item tp-' + x.k + '"><div class="tp-ic">' + ic(x.k, 20) + '</div><div class="tp-body"><div class="row"><b class="tp-title">' + (x.k === 'report' ? T('Report', 'التحضير') : T('Release', 'الانصراف')) + '</b>' + badge(ic('clock', 12) + ' ' + dur(x.to - x.from), 'o') + '</div><div class="tp-cols">' + row(T('Location', 'المكان'), esc(x.at)) + row(T('From', 'من'), hhmm(x.from, x.z)) + row(T('To', 'إلى'), hhmm(x.to, x.z)) + '</div></div></div>';
-    if (x.k === 'hotel') return '<div class="tp-item tp-hotel" role="button" onclick="openStation(\'' + x.at + '\')"><div class="tp-ic">' + ic('bed', 20) + '</div><div class="tp-body"><div class="row"><b class="tp-title">' + esc(x.leg.hotel || T('Hotel', 'الفندق')) + '</b>' + badge(ic('bed', 12) + ' ' + dur(x.to - x.from), 'p') + '</div><div class="tp-line">' + esc(x.at) + ' · ' + hhmm(x.from, x.z) + ' - ' + hhmm(x.to, x.z) + '</div><small class="muted">' + dm(x.from, x.z) + ' - ' + dmy(x.to, x.z) + (STN[x.at] ? ' · ' + esc(STN[x.at][0]) + ' · 💱 ' + esc(STN[x.at][2]) : '') + '</small></div></div>';
+    if (x.k === 'hotel') return '<div class="tp-item tp-hotel" role="button" onclick="openStation(\'' + x.at + '\')"><div class="tp-ic">' + ic('bed', 20) + '</div><div class="tp-body"><div class="row"><b class="tp-title">' + esc(x.leg.hotel || T('Hotel', 'الفندق')) + '</b>' + badge(ic('bed', 12) + ' ' + dur(x.to - x.from), 'p') + '</div><div class="tp-line">' + esc(x.at) + ' · ' + hhmm(x.from, x.z) + ' - ' + hhmm(x.to, x.z) + '</div><small class="muted">' + dm(x.from, x.z) + ' - ' + dmy(x.to, x.z) + (STN[x.at] ? ' · ' + esc(STN[x.at][0]) + ' · 💱 ' + esc(STN[x.at][2]) : '') + '</small>' + (x.leg.crew ? '<button class="ghost-btn lay-crew" onclick="event.stopPropagation();crewView(\'' + x.leg.id + '\')">👥 ' + T('Layover crew', 'طاقم المبيت') + ' (' + x.leg.crew.split(/\n/).filter(Boolean).length + ')</button>' : '') + '</div></div>';
     const L = x.leg, az = tz(L.dest), plus = dkey(end(L), az) > dkey(departure(L), x.z) ? '<sup>+1</sup>' : '';
     return '<button class="tp-item tp-flight" onclick="flightDetail(\'' + L.id + '\')"><div class="tp-ic">' + ic('plane', 20) + '</div><div class="tp-body"><div class="row"><b class="tp-title ltr">' + esc(L.no) + '</b>' + badge(ic('clock', 12) + ' ' + dur(L.minutes * M)) + '</div>' +
       '<div class="tp-fl"><div><small>' + T('Departs from', 'الإقلاع من') + '</small><b>' + esc(L.origin) + ' ' + hhmm(departure(L), x.z) + '</b><small>' + dmy(departure(L), x.z) + '</small></div><span>→</span><div><small>' + T('Arrives in', 'الوصول إلى') + '</small><b>' + esc(L.dest) + ' ' + hhmm(end(L), az) + plus + '</b><small>' + dmy(end(L), az) + '</small></div></div>' +
@@ -447,6 +447,33 @@
     return '<div class="card rest"><div class="row"><b>' + T('Rest plan', 'خطة الراحة') + '</b><span class="muted small">' + esc(d.origin) + ' LT</span></div><div class="rest-grid"><div><small>' + T('Sleep by', 'نام قبل') + '</small><b>' + hhmm(sleep, z) + '</b></div><div><small>' + T('Wake up', 'اصحَ') + '</small><b>' + hhmm(wake, z) + '</b></div><div><small>' + T('Report', 'التحضير') + '</small><b>' + hhmm(rep, z) + '</b></div></div><small class="muted">' + tip + '</small></div>';
   }
 
+  /* ================= Roster changes (bell) ================= */
+  const enChange = t => String(t || '').replace('مناوبة جديدة:', 'New duty:').replace(/^تعديل /, 'Changed ').replace('أُزيلت/أُلغيت:', 'Removed:').replace(/ ← /g, ' → ').replace(/، /g, ', ')
+    .replace('المدة', 'Block (min)').replace('الليالي', 'Nights').replace('الطائرة', 'Aircraft').replace('الفندق', 'Hotel').replace('الطاقم', 'Crew').replace('الخدمة', 'Service').replace(/تغيّر/g, 'changed');
+  window.openAlerts = function () {
+    const ch = (window.P && P.changes) || [], connected = window.P && P.token;
+    if (window.P) { P.viewed = Date.now(); P.unseen = 0; try { localStorage.setItem('crewpulse-portal', JSON.stringify(Object.assign(JSON.parse(localStorage.getItem('crewpulse-portal') || '{}'), { viewed: P.viewed }))); } catch (e) {} }
+    const K = { added: ['+', 'g'], changed: ['~', 'y'], removed: ['−', 'r'] };
+    const groups = {}; ch.forEach(c => { const k = dkey(c.ts, 'Asia/Riyadh'); (groups[k] = groups[k] || []).push(c); });
+    modal(T('Roster changes', 'تغييرات الجدول'),
+      '<div class="card row"><div><b>' + (connected ? T('CAE portal connected', 'بوابة CAE مربوطة') : T('Portal not connected', 'البوابة غير مربوطة')) + '</b><div class="small muted">' + (P && P.lastSync ? T('Last sync ', 'آخر مزامنة ') + dm(P.lastSync, 'Asia/Riyadh') + ' ' + hhmm(P.lastSync, 'Asia/Riyadh') : T('Not synced yet', 'لم تتم المزامنة بعد')) + '</div></div>' + (connected ? '<button class="btn" onclick="window.pSyncNow&&pSyncNow()">' + T('Sync now', 'مزامنة الآن') + '</button>' : '<button class="btn primary" onclick="openPortal()">' + T('Connect', 'ربط') + '</button>') + '</div>' +
+      (ch.length ? Object.keys(groups).sort().reverse().map(k => '<div class="tp-day"><span>' + f(Date.parse(k + 'T12:00:00Z'), 'UTC', { weekday: 'short', day: '2-digit', month: 'short' }) + '</span></div>' + groups[k].map(c => { const kk = K[c.kind] || ['•', 'y'], d = S.duties.find(x => x.id === c.id);
+        return '<button class="chg ' + kk[1] + '"' + (d ? ' onclick="detail(\'' + d.id + '\')"' : '') + '><i>' + kk[0] + '</i><div><span>' + esc(enChange(c.text)) + '</span><small>' + hhmm(c.ts, 'Asia/Riyadh') + ' KSA</small></div></button>'; }).join('')).join('')
+        : '<div class="empty">' + T('No changes yet. When the portal changes your roster, it shows up here and you get a notification.', 'لا توجد تغييرات بعد. لما يتغير جدولك في البوابة يطلع هنا وتوصلك تنبيه.') + '</div>'));
+  };
+
+  /* ================= Today strip on Home ================= */
+  function todayHTML() {
+    const td = dkey(Date.now(), 'Asia/Riyadh'), now = Date.now();
+    const P2 = pairings().find(P => P.some(l => dkey(departure(l), tz(l.origin)) === td || (l.type === 'LAY' && departure(l) < now && repT(P[P.indexOf(l) + 1] || l) > now)));
+    if (!P2) return '';
+    const it = items(P2).filter(x => x.k !== 'gap' && (onDay(x, td) || (x.from <= now && x.to >= now)));
+    if (!it.length) return '';
+    const lbl = x => x.k === 'flight' ? esc(x.leg.no) + ' ' + esc(x.leg.origin) + '→' + esc(x.leg.dest) : x.k === 'report' ? T('Report', 'التحضير') + ' ' + esc(x.at) : x.k === 'release' ? T('Release', 'الانصراف') + ' ' + esc(x.at) : T('Hotel', 'الفندق') + ' ' + esc(x.at);
+    return '<div class="card today"><div class="row"><b>' + T('Today', 'اليوم') + '</b><span class="muted small">' + f(now, 'Asia/Riyadh', { weekday: 'long', day: 'numeric', month: 'short' }) + '</span></div>' +
+      it.map(x => '<div class="td-row' + (x.from <= now && x.to >= now ? ' now' : x.to < now ? ' done' : '') + '"><span class="ltr">' + hhmm(x.from, x.z) + '</span><i></i><b>' + lbl(x) + '</b></div>').join('') + '</div>';
+  }
+
   /* ================= Layover status on Home ================= */
   function layoverNow() {
     const now = Date.now();
@@ -457,6 +484,7 @@
   window.nextCard = function (d) {
     const lv = layoverNow(); let h = '';
     if (lv) { const i = STN[lv.at] || [lv.at]; h = '<button class="card lay-now" onclick="openStation(\'' + lv.at + '\')">' + ic('bed', 20) + '<div><b>' + T('On layover in ', 'مبيت في ') + esc(i[0]) + ' · ' + esc(lv.at) + '</b><small>' + dur(lv.until - Date.now()) + T(' until report', ' حتى التحضير') + ' · ' + esc(lv.next.no) + ' ' + T('report ', 'التحضير ') + esc(lv.next.report) + ' LT · 🕐 ' + hhmm(Date.now(), tz(lv.at)) + '</small></div></button>'; }
+    try { h += todayHTML(); } catch (e) {}
     return h + _nextCard(d);
   };
 
@@ -537,6 +565,8 @@
     '.exp-row{display:grid;grid-template-columns:22px 1fr auto auto;gap:8px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line)}.exp-row small{display:block;color:var(--muted);font-size:11px}.pack-tip{background:#ffc65c14;border:1px solid #ffc65c44;border-radius:10px;padding:7px 10px;font-size:13px}.pack-row{display:flex;gap:9px;align-items:center;font-size:14px;padding:3px 0}',
     '.lb-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.lb-stat{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:11px;display:grid;gap:2px}.lb-stat b{font-size:22px;color:#4cc2ff}.lb-stat small{font-size:11px;color:var(--muted)}.lb-bar{display:grid;grid-template-columns:110px 1fr 30px;gap:8px;align-items:center;font-size:13px}.lb-bar i{height:8px;border-radius:9px;background:linear-gradient(90deg,#4cc2ff,#7c8cff)}.lb-bar b{text-align:end}',
     '.rest{display:grid;gap:8px}.rest-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;text-align:center}.rest-grid div{background:var(--panel2);border:1px solid var(--line);border-radius:11px;padding:7px 0}.rest-grid small{display:block;font-size:10.5px;color:var(--muted)}.rest-grid b{font-size:18px;font-variant-numeric:tabular-nums}.rest-grid div:first-child b{color:#9cc3ff}.rest-grid div:nth-child(2) b{color:#ffc65c}',
+    '.chg{display:flex;gap:10px;align-items:flex-start;width:100%;text-align:start;background:var(--panel);border:1px solid var(--line);border-radius:13px;padding:10px 12px;color:inherit;font:inherit}.chg i{font-style:normal;font-weight:900;width:22px;height:22px;border-radius:7px;display:grid;place-items:center;flex-shrink:0}.chg.g i{background:#3ddc9722;color:#3ddc97}.chg.y i{background:#ffc65c22;color:#ffc65c}.chg.r i{background:#ff6b8122;color:#ff6b81}.chg small{display:block;color:var(--muted);font-size:11px}.chg span{font-size:13.5px}',
+    '.today{display:grid;gap:6px;padding:12px 14px}.td-row{display:grid;grid-template-columns:44px 10px 1fr;gap:8px;align-items:center;font-size:13.5px}.td-row span{color:var(--muted);font-variant-numeric:tabular-nums}.td-row i{width:8px;height:8px;border-radius:50%;background:#2a3648}.td-row.now i{background:#4cc2ff;box-shadow:0 0 8px #4cc2ff}.td-row.now b{color:#4cc2ff}.td-row.done{opacity:.5}.lay-crew{margin-top:6px;justify-self:start}',
     '.crew-row{display:grid;grid-template-columns:44px minmax(0,1fr) auto;align-items:center;gap:10px;padding:11px 2px;font-size:14px;direction:ltr}.crew-row>span[style]{display:none}.crew-row .rk{font-size:12px;font-weight:800;color:var(--mint);background:#4cc2ff1a;border-radius:7px;padding:3px 0;text-align:center;min-width:0}.crew-row .nm{font-weight:600;font-size:13.5px;letter-spacing:.2px;white-space:normal;overflow:visible;line-height:1.3}.crew-row .bs{display:none}',
     '.pid{font-family:inherit;font-weight:900;font-size:15px;color:#fff;text-decoration:none;font-variant-numeric:tabular-nums;letter-spacing:.3px;background:#ffffff0f;border:1px solid var(--line);border-radius:8px;padding:4px 8px;cursor:pointer}.pid:active{background:#1f8f5544}.ghost-btn{padding:4px 9px;font-size:11.5px}',
     '#modalBody h3{margin-top:6px;font-size:12px;letter-spacing:1.2px;text-transform:uppercase;color:var(--muted)}',

@@ -44,7 +44,7 @@ try {
 /* ---------- roster normalisation + diff ---------- */
 const keyOf = d => [d.date, d.type, d.no, d.origin, d.dest].join('|');
 const lbl = d => d.no || d.type;
-const FIELDS = { report: 'Report', std: 'STD', offset: 'UTC', minutes: 'المدة', nights: 'الليالي', aircraft: 'الطائرة', hotel: 'الفندق', crew: 'الطاقم', service: 'الخدمة' };
+const FIELDS = { report: 'Report', std: 'STD', offset: 'UTC', minutes: 'Block (min)', nights: 'Nights', aircraft: 'Aircraft', hotel: 'Hotel', crew: 'Crew', service: 'Service' };
 const SHOW = new Set(['report', 'std', 'offset', 'minutes', 'nights', 'aircraft']);
 
 function prepare(list) {
@@ -61,11 +61,11 @@ function diff(oldL, newL) {
   const o = new Map(oldL.map(d => [d.id, d])), n = new Map(newL.map(d => [d.id, d])), out = [];
   for (const [id, d] of n) {
     const p = o.get(id);
-    if (!p) { out.push({ kind: 'added', id, text: `مناوبة جديدة: ${lbl(d)} · ${d.date}` }); continue; }
+    if (!p) { out.push({ kind: 'added', id, text: `New duty: ${lbl(d)} · ${d.date}` }); continue; }
     const ch = Object.keys(FIELDS).filter(f => String(p[f] ?? '') !== String(d[f] ?? ''));
-    if (ch.length) out.push({ kind: 'changed', id, text: `تعديل ${lbl(d)} · ${d.date}: ` + ch.map(f => SHOW.has(f) ? `${FIELDS[f]} ${p[f] || '—'} ← ${d[f] || '—'}` : `${FIELDS[f]} تغيّر`).join('، ') });
+    if (ch.length) out.push({ kind: 'changed', id, text: `Changed ${lbl(d)} · ${d.date}: ` + ch.map(f => SHOW.has(f) ? `${FIELDS[f]} ${p[f] || '—'} → ${d[f] || '—'}` : `${FIELDS[f]} changed`).join(', ') });
   }
-  for (const [id, p] of o) if (!n.has(id)) out.push({ kind: 'removed', id, text: `أُزيلت/أُلغيت: ${lbl(p)} · ${p.date}` });
+  for (const [id, p] of o) if (!n.has(id)) out.push({ kind: 'removed', id, text: `Removed: ${lbl(p)} · ${p.date}` });
   return out;
 }
 
@@ -78,7 +78,7 @@ async function sendPush(u, payload) {
   }
 }
 async function notifyPush(u, changes) {
-  const body = changes.length === 1 ? changes[0].text : `${changes.length} تغييرات جديدة في جدولك`;
+  const body = changes.length === 1 ? changes[0].text : `${changes.length} changes in your roster`;
   await sendPush(u, { title: 'Roster updated', body });
 }
 
