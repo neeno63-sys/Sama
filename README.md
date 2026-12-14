@@ -109,3 +109,10 @@ Trip bars that span the days of each trip (layover / round trip / standby / cons
 - iPhone: open in Safari → Share → Add to Home Screen.
 - Android: open in Chrome → ⋮ → Install app / Add to Home screen.
 - GitHub Pages hosts the app only. CAE portal sync needs `server/` running on a Node host.
+
+## Run everything online (app + server) on Render
+1. Sign in at https://render.com with GitHub.
+2. New → **Blueprint** → choose the **Sama** repo → Apply. `render.yaml` sets everything up: Node server, HTTPS URL, 1 GB disk for encrypted data, generated encryption key, live portal mode.
+3. When asked, set `VAPID_SUBJECT` to `mailto:your-email`.
+4. Open the Render URL (e.g. https://sama-xxxx.onrender.com) on the phone/tablet and install it from there. That URL has portal sync, push notifications and the flight tracker proxy.
+Cost: Render Starter instance + disk (paid). The free instance sleeps after inactivity and has no disk, so syncing and saved logins would not survive.
