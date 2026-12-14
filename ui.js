@@ -1,0 +1,171 @@
+/* Sama — Next-duty card, trip (pairing) timeline and flight page. Loaded after track.js. */
+(function () {
+  'use strict';
+  const T = (en, ar) => (typeof isEN === 'function' && isEN() ? en : ar);
+  const H = 3600000, M = 60000;
+  const tz = c => (window.tzOf && tzOf(c)) || 'UTC';
+  const loc = () => (typeof isEN === 'function' && isEN() ? 'en-GB' : 'ar-SA-u-nu-latn');
+  const f = (ts, z, o) => { try { return new Intl.DateTimeFormat(loc(), Object.assign({ timeZone: z }, o)).format(new Date(ts)); } catch (e) { return ''; } };
+  const hhmm = (ts, z) => { try { return new Intl.DateTimeFormat('en-GB', { timeZone: z, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(ts)); } catch (e) { return '--:--'; } };
+  const dkey = (ts, z) => { try { return new Intl.DateTimeFormat('en-CA', { timeZone: z, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(ts)); } catch (e) { return new Date(ts).toISOString().slice(0, 10); } };
+  const dmy = (ts, z) => f(ts, z, { day: '2-digit', month: 'short', year: 'numeric' });
+  const dm = (ts, z) => f(ts, z, { day: 'numeric', month: 'short' });
+  const dur = ms => { let m = Math.max(0, Math.round(ms / M)), d = Math.floor(m / 1440), h = Math.floor(m % 1440 / 60), mm = m % 60; return (d ? d + T('d ', 'ي ') : '') + (d || h ? h + 'h ' : '') + String(mm).padStart(d || h ? 2 : 1, '0') + 'm'; };
+  const longDur = ms => { let m = Math.max(0, Math.round(ms / M)), d = Math.floor(m / 1440), h = Math.floor(m % 1440 / 60), mm = m % 60; return [d ? d + T(d > 1 ? ' days' : ' day', ' يوم') : '', h ? h + 'h' : '', mm ? mm + 'min' : ''].filter(Boolean).join(' ') || '0min'; };
+  const repT = d => { let r = report(d), dp = departure(d); return r > dp ? r - 864e5 : r; };
+  const regOf = d => { const m = String(d.aircraft || '').toUpperCase().replace(/\s+/g, '').match(/^HZ-?([A-Z0-9]{3,4})$/); return m ? 'HZ' + m[1] : ''; };
+  const acLine = d => [d.equipment, regOf(d) || (d.aircraft && !regOf(d) ? d.aircraft : '')].filter(Boolean).join(' · ');
+  const service = d => d.service || (d.minutes >= 360 ? T('Long haul', 'رحلة طويلة') : d.minutes >= 180 ? T('Medium haul', 'رحلة متوسطة') : T('Short haul', 'رحلة قصيرة'));
+  const svc = d => d.service ? d.service : d.minutes >= 360 ? 'LH' : d.minutes >= 180 ? 'MH' : 'SH';
+  const SV = { plane: '<path transform="rotate(90 12 12)" fill="currentColor" stroke="none" d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/>', report: '<path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3"/>', release: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>', bed: '<path d="M2 20v-8a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v8M2 16h20M6 10V7a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3"/>', check: '<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>', clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', cal: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>', tag: '<path d="M3 7v10M21 7v10M7 7h10v10H7z"/>', seat: '<path d="M7 4v9a2 2 0 0 0 2 2h7l2 5M7 13h9"/>', moon: '<path d="M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z"/>', grid: '<rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/>', chev: '<path d="m9 6 6 6-6 6"/>' };
+  const ic = (k, s) => '<svg viewBox="0 0 24 24" width="' + (s || 16) + '" height="' + (s || 16) + '" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + SV[k] + '</svg>';
+
+  /* ================= Next duty card ================= */
+  window.nextCard = function (d) {
+    if (!d) return '<div class="hero card stack next"><div class="row"><span class="kicker">NEXT DUTY</span><span class="pill">NO DUTY</span></div><div class="empty">' + T('Add your roster to see the countdown and alarm.', 'أضيفي جدول الرحلات لعرض العد التنازلي والمنبه.') + '</div><button class="btn primary" onclick="editDuty()">+ ' + T('Add duty', 'إضافة مناوبة') + '</button><button class="btn" onclick="loadDemo()">' + T('Trial with sample roster', 'تجربة بجدول افتراضي') + '</button></div>';
+    const fl = isFlight(d), oz = tz(d.origin) || 'UTC', az = tz(d.dest);
+    const route = fl ? '<div class="nd-route"><div><b>' + esc(d.origin) + '</b><span class="nd-t">' + esc(d.std) + '</span></div><div class="nd-mid">• ' + ic('plane', 18) + ' •</div><div class="nd-r"><span class="nd-t">' + hhmm(end(d), az) + '</span><b>' + esc(d.dest) + '</b></div></div>'
+      : '<div class="nd-route"><div><b>' + esc(label(d)) + '</b></div></div>';
+    const cells = [[ic('report', 14), d.report, T('Report', 'التحضير')], [ic('cal', 14), dm(repT(d), oz), T('Date', 'التاريخ')]]
+      .concat(fl ? [[ic('tag', 14), d.no, T('Flight', 'الرحلة')], [ic('plane', 14), d.equipment || (d.aircraft && !regOf(d) ? d.aircraft.replace(/^(B|A)/, '') : '') || '—', T('Aircraft', 'الطائرة')], [ic('seat', 14), svc(d), T('Service', 'السيرفس')], [ic('clock', 14), dur(d.minutes * M), 'Block']] : [[ic('clock', 14), dur(d.minutes * M), T('Duration', 'المدة')]]);
+    return '<button class="hero card nd" onclick="detail(\'' + d.id + '\')">' +
+      '<div class="row"><span class="nd-k"><i class="nd-dot"></i>' + ic('plane', 14) + ' NEXT DUTY <span class="nd-type">' + (fl ? 'FLY' : esc(d.type)) + '</span></span>' + (fl ? '<span class="nd-no">' + esc(d.no) + '</span>' : '') + '</div>' +
+      route + (fl ? '<div class="nd-sub">' + esc([d.no, acLine(d)].filter(Boolean).join(' · ')) + '</div>' : '') +
+      '<div class="nd-cd"><small>' + T('Report in', 'التحضير بعد') + '</small><div class="nd-boxes" id="ndcd">' + boxes(repT(d)) + '</div></div>' +
+      '<div class="nd-cells">' + cells.map(c => '<div>' + c[0] + '<b>' + esc(c[1]) + '</b><small>' + c[2] + '</small></div>').join('') + '</div>' +
+      '<div class="nd-tap">' + T('Tap to open the trip', 'اضغط لفتح الرحلة') + '</div></button>';
+  };
+  function boxes(t) {
+    let q = Math.max(0, Math.floor((t - Date.now()) / 1000)), d = Math.floor(q / 86400), h = Math.floor(q % 86400 / 3600), m = Math.floor(q % 3600 / 60), s = q % 60;
+    const b = (v, l) => '<div><b>' + String(v).padStart(2, '0') + '</b><small>' + l + '</small></div>';
+    return (d ? b(d, T('DAYS', 'يوم')) + '<i>:</i>' : '') + b(h, 'HRS') + '<i>:</i>' + b(m, 'MIN') + '<i>:</i>' + b(s, 'SEC');
+  }
+  setInterval(() => { const el = document.getElementById('ndcd'); if (!el) return; const d = nextDuty(); if (d) el.innerHTML = boxes(repT(d)); }, 1000);
+
+  /* ================= Pairings ================= */
+  function pairings() {
+    const L = S.duties.filter(isFlight).sort((a, b) => departure(a) - departure(b)), out = [];
+    let cur = [];
+    for (const leg of L) {
+      const p = cur[cur.length - 1];
+      const linked = p && p.dest === leg.origin && p.dest !== (S.prefs.base || cur[0].origin) && departure(leg) - end(p) < (p.type === 'LAY' ? (p.nights + 2) * 864e5 : 14 * H);
+      if (!linked && cur.length) { out.push(cur); cur = []; }
+      cur.push(leg);
+    }
+    if (cur.length) out.push(cur);
+    return out;
+  }
+  const pairingOf = id => pairings().find(p => p.some(x => x.id === id));
+
+  function items(P) {
+    const out = [];
+    P.forEach((leg, k) => {
+      const prev = P[k - 1], next = P[k + 1];
+      const newDuty = !prev || prev.type === 'LAY' || departure(leg) - end(prev) > 6 * H;
+      if (newDuty) { const r = repT(leg); out.push({ k: 'report', at: leg.origin, from: r, to: departure(leg), z: tz(leg.origin), leg }); }
+      out.push({ k: 'flight', at: leg.origin, from: departure(leg), to: end(leg), z: tz(leg.origin), leg });
+      const same = next && leg.type !== 'LAY' && departure(next) - end(leg) <= 6 * H;
+      if (same) out.push({ k: 'gap', from: end(leg), to: departure(next), z: tz(leg.dest), sit: true });
+      else {
+        out.push({ k: 'release', at: leg.dest, from: end(leg), to: end(leg) + 30 * M, z: tz(leg.dest), leg });
+        if (next) out.push({ k: 'hotel', at: leg.dest, from: end(leg) + 30 * M, to: repT(next), z: tz(leg.dest), leg });
+      }
+    });
+    return out;
+  }
+  function days(it) {
+    const s = new Set();
+    it.forEach(x => { if (x.k === 'gap') return; s.add(dkey(x.from, x.z)); if (x.k === 'hotel') for (let t = x.from; t < x.to; t += 864e5) s.add(dkey(t, x.z)); if (x.k === 'hotel') s.add(dkey(x.to - 1, x.z)); });
+    return [...s].sort();
+  }
+  const onDay = (x, day) => x.k === 'hotel' ? dkey(x.from, x.z) <= day && dkey(x.to - 1, x.z) >= day : dkey(x.from, x.z) === day;
+
+  function itemHTML(x) {
+    const badge = (t, c) => '<span class="tp-badge ' + (c || '') + '">' + t + '</span>';
+    const row = (lbl, v) => '<div><small>' + lbl + '</small><b>' + v + '</b></div>';
+    if (x.k === 'gap') return '<div class="tp-gap"><span>' + ic('check', 14) + ' ' + dur(x.to - x.from) + (x.sit ? ' · ' + T('connection', 'ترانزيت') : '') + '</span></div>';
+    if (x.k === 'report' || x.k === 'release') return '<div class="tp-item tp-' + x.k + '"><div class="tp-ic">' + ic(x.k, 20) + '</div><div class="tp-body"><div class="row"><b class="tp-title">' + (x.k === 'report' ? T('Report', 'التحضير') : T('Release', 'الانصراف')) + '</b>' + badge(ic('clock', 12) + ' ' + dur(x.to - x.from), 'o') + '</div><div class="tp-cols">' + row(T('Location', 'المكان'), esc(x.at)) + row(T('From', 'من'), hhmm(x.from, x.z)) + row(T('To', 'إلى'), hhmm(x.to, x.z)) + '</div></div></div>';
+    if (x.k === 'hotel') return '<div class="tp-item tp-hotel"><div class="tp-ic">' + ic('bed', 20) + '</div><div class="tp-body"><div class="row"><b class="tp-title">' + esc(x.leg.hotel || T('Hotel', 'الفندق')) + '</b>' + badge(ic('bed', 12) + ' ' + dur(x.to - x.from), 'p') + '</div><div class="tp-line">' + esc(x.at) + ' · ' + hhmm(x.from, x.z) + ' - ' + hhmm(x.to, x.z) + '</div><small class="muted">' + dm(x.from, x.z) + ' - ' + dmy(x.to, x.z) + '</small></div></div>';
+    const L = x.leg, az = tz(L.dest), plus = dkey(end(L), az) > dkey(departure(L), x.z) ? '<sup>+1</sup>' : '';
+    return '<button class="tp-item tp-flight" onclick="flightDetail(\'' + L.id + '\')"><div class="tp-ic">' + ic('plane', 20) + '</div><div class="tp-body"><div class="row"><b class="tp-title ltr">' + esc(L.no) + '</b>' + badge(ic('clock', 12) + ' ' + dur(L.minutes * M)) + '</div>' +
+      '<div class="tp-fl"><div><small>' + T('Departs from', 'الإقلاع من') + '</small><b>' + esc(L.origin) + ' ' + hhmm(departure(L), x.z) + '</b><small>' + dmy(departure(L), x.z) + '</small></div><span>→</span><div><small>' + T('Arrives in', 'الوصول إلى') + '</small><b>' + esc(L.dest) + ' ' + hhmm(end(L), az) + plus + '</b><small>' + dmy(end(L), az) + '</small></div></div>' +
+      '<small class="muted ltr">' + esc([acLine(L), service(L)].filter(Boolean).join(' · ')) + '</small></div><div class="tp-chev">' + ic('chev', 18) + '</div></button>';
+  }
+
+  let tripDay = 'ALL';
+  window.openTrip = function (id, day) {
+    const P = pairingOf(id); if (!P) return flightDetail(id);
+    tripDay = day || 'ALL';
+    const it = items(P), first = it[0], last = it[it.length - 1], ds = days(it);
+    const route = [P[0].origin, ...P.map(x => x.dest)].join(' → ');
+    const chips = '<div class="tp-chips"><button class="' + (tripDay === 'ALL' ? 'on' : '') + '" onclick="openTrip(\'' + id + '\')">' + ic('grid', 18) + '<b>' + T('All', 'الكل') + '</b></button>' +
+      ds.map(day => { const di = it.filter(x => onDay(x, day)), k = di.some(x => x.k === 'flight') ? 'plane' : di.some(x => x.k === 'report') ? 'report' : 'bed', t = Date.parse(day + 'T12:00:00Z');
+        return '<button class="' + (tripDay === day ? 'on' : '') + '" onclick="openTrip(\'' + id + '\',\'' + day + '\')"><small>' + f(t, 'UTC', { weekday: 'short' }) + '</small><b>' + +day.slice(8) + '</b>' + ic(k, 14) + '</button>'; }).join('') + '</div>';
+    let body = '';
+    const shown = tripDay === 'ALL' ? ds : [tripDay];
+    shown.forEach(day => {
+      const di = it.filter((x, i) => x.k === 'gap' ? onDay(it[i - 1], day) : onDay(x, day));
+      const n = di.filter(x => x.k !== 'gap').length;
+      body += '<div class="tp-day"><span>' + f(Date.parse(day + 'T12:00:00Z'), 'UTC', { weekday: 'short', day: '2-digit', month: 'short' }) + '</span><small class="muted">' + n + ' ' + T(n === 1 ? 'activity' : 'activities', 'نشاط') + '</small></div>' + di.map(itemHTML).join('');
+    });
+    // rest until the next duty after this trip
+    const lastLeg = P[P.length - 1], nd = S.duties.filter(x => !['OFF', 'LEAVE'].includes(x.type) && repT(x) > end(lastLeg)).sort((a, b) => repT(a) - repT(b))[0];
+    if (tripDay === 'ALL' || tripDay === ds[ds.length - 1]) body += '<div class="tp-rest">' + ic('moon', 18) + '<div><b>' + (nd ? T('Rest until next duty: ', 'الراحة حتى المناوبة التالية: ') + dur(repT(nd) - last.to) : T('No next duty in your roster yet', 'لا توجد مناوبة تالية في جدولك بعد')) + '</b>' + (nd ? '<small>' + esc(label(nd)) + ' · ' + T('Report ', 'التحضير ') + esc(nd.report) + ' · ' + f(repT(nd), tz(nd.origin) || 'Asia/Riyadh', { weekday: 'short', day: 'numeric', month: 'short' }) + '</small>' : '') + '<small>' + T('Check minimum rest against the official FTL rules.', 'تحقق من الحد الأدنى للراحة حسب أنظمة FTL الرسمية.') + '</small></div></div>';
+    modal(T('Trip', 'الرحلة') + ' · ' + route,
+      '<div class="tp-head"><div><b class="ltr">' + dm(first.from, first.z) + ' ' + hhmm(first.from, first.z) + ' - ' + dm(last.to, last.z) + ' ' + hhmm(last.to, last.z) + '</b><small class="muted">' + longDur(last.to - first.from) + ' · ' + P.length + ' ' + T(P.length === 1 ? 'flight' : 'flights', 'رحلات') + '</small></div></div>' + chips + '<div class="stack tp-list">' + body + '</div>');
+  };
+
+  /* ================= Flight page ================= */
+  const origDetail = window.detail;
+  window.flightDetail = function (id) {
+    const d = S.duties.find(x => x.id === id); if (!d) return;
+    if (!isFlight(d)) return origDetail(id);
+    const oz = tz(d.origin), az = tz(d.dest), P = pairingOf(id), up = repT(d) > Date.now();
+    const chip = acLine(d) ? '<span class="fd-chip">' + ic('plane', 13) + ' ' + esc(acLine(d)) + '</span>' : '';
+    const h = '<div class="card fd-head"><div class="row"><span class="muted">' + f(departure(d), oz, { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' }) + '</span>' + chip + '</div>' +
+      '<div class="fd-times"><div><small>' + esc(d.origin) + '</small><b>' + hhmm(departure(d), oz) + '</b></div><div class="fd-mid"><small>' + dur(d.minutes * M) + '</small><span>' + ic('plane', 16) + '</span></div><div class="fd-r"><small>' + esc(d.dest) + '</small><b>' + hhmm(end(d), az) + '</b></div></div>' +
+      '<div class="row small muted"><span>' + T('Report ', 'التحضير ') + '<b class="ltr" style="color:var(--gold)">' + esc(d.report) + '</b>' + (up ? ' · ' + T('in ', 'بعد ') + dur(repT(d) - Date.now()) : '') + '</span><span>LT</span></div></div>' +
+      (d.demo ? '<div class="notice">' + T('Sample only, not an official roster.', 'مثال تجريبي وليس جدولًا رسميًا.') + '</div>' : '') +
+      '<div class="card stack"><div class="row"><h3>' + T('Live Flight Status', 'حالة الرحلة المباشرة') + '</h3><button class="iconbtn" style="width:34px;height:34px" aria-label="Refresh" onclick="trackEmbed(S.duties.find(x=>x.id===\'' + id + '\'),true)">↻</button></div><div id="trres" class="stack"></div></div>' +
+      '<div class="card stack"><h3>' + T('Flight briefing', 'معلومات الرحلة') + '</h3>' +
+      '<div class="row"><span class="muted">' + T('Aircraft', 'الطائرة') + '</span><b class="ltr">' + esc(acLine(d) || '—') + '</b></div>' +
+      '<div class="row"><span class="muted">' + T('Service', 'السيرفس') + '</span><b>' + esc(service(d)) + '</b></div>' +
+      (d.type === 'LAY' ? '<div class="row"><span class="muted">' + T('Hotel', 'الفندق') + '</span><b>' + esc(d.hotel || '—') + '</b></div>' : '') +
+      (d.notes ? '<div class="row"><span class="muted">' + T('Notes', 'ملاحظات') + '</span><b>' + esc(d.notes) + '</b></div>' : '') + '</div>' +
+      '<button class="btn primary fd-crew" onclick="crewView(\'' + id + '\')">' + T('Crew on flight', 'طاقم الرحلة') + '</button>' +
+      '<div class="grid3">' + (P ? '<button class="btn" onclick="openTrip(\'' + id + '\')">' + T('Trip', 'الرحلة') + '</button>' : '') + '<button class="btn" onclick="editDuty(\'' + id + '\')">' + T('Edit', 'تعديل') + '</button><button class="btn" onclick="dutyICS(\'' + id + '\')">' + T('Calendar', 'التقويم') + '</button></div>';
+    modal(T('Flight ', 'رحلة ') + d.no + ' | ' + d.origin + ' → ' + d.dest, h);
+    if (window.trackEmbed) trackEmbed(d, true);
+  };
+  // Tapping a flight anywhere opens its trip; other duties keep the original details
+  window.detail = function (id) { const d = S.duties.find(x => x.id === id); if (d && isFlight(d)) return openTrip(id); return origDetail(id); };
+
+  /* ================= styles (incl. smaller icons) ================= */
+  const st = document.createElement('style');
+  st.textContent = [
+    // smaller, tidier icons
+    '.iconbtn{width:36px;height:36px;border-radius:11px}.iconbtn svg{width:16px;height:16px}nav svg{width:20px;height:20px}.logo{width:32px!important;height:32px!important;border-radius:10px}',
+    '.tile{min-height:0;grid-template-columns:30px 1fr;align-items:center;align-content:center;gap:10px;padding:11px}.tile>svg{width:30px;height:30px;padding:7px;border-radius:9px;background:#ff8a3d1f;box-sizing:border-box}.tile b{font-size:13px}.tile small{font-size:10.5px}',
+    // next duty
+    '.nd{display:block;width:100%;text-align:start;color:inherit;padding:16px;font:inherit}.nd:after{display:none}.nd-k{display:flex;align-items:center;gap:6px;font-size:11px;font-weight:800;letter-spacing:1.6px;color:var(--gold);direction:ltr}.nd-dot{width:8px;height:8px;border-radius:50%;background:var(--gold);box-shadow:0 0 8px var(--gold)}',
+    '.nd-type{border:1px solid var(--mint);color:var(--mint);border-radius:6px;padding:1px 7px;margin-inline-start:4px}.nd-no{background:#ffffff14;border-radius:999px;padding:4px 11px;font-weight:700;font-size:13px;direction:ltr}',
+    '.nd-route{display:flex;align-items:center;justify-content:space-between;direction:ltr;margin:14px 0 2px}.nd-route b{font-size:28px;font-weight:850;letter-spacing:-.5px}.nd-t{color:#5fe0a0;font-weight:700;font-size:20px;margin:0 7px;font-variant-numeric:tabular-nums}.nd-mid{color:var(--muted);display:flex;align-items:center;gap:4px}.nd-mid svg{color:var(--text)}',
+    '.nd-sub{direction:ltr;color:var(--muted);font-size:12px;border-bottom:1px solid #ffffff14;padding-bottom:12px;text-align:left}',
+    '.nd-cd{text-align:center;margin:12px 0}.nd-cd small{color:var(--muted);font-weight:700}.nd-boxes{display:flex;justify-content:center;align-items:flex-start;gap:5px;direction:ltr;margin-top:6px}.nd-boxes div{display:grid;justify-items:center;gap:3px}.nd-boxes b{min-width:52px;padding:7px 4px;border-radius:11px;background:#ffffff10;border:1px solid #ffffff22;font-size:25px;font-weight:800;font-variant-numeric:tabular-nums;text-align:center}.nd-boxes small{font-size:9px;letter-spacing:1.4px}.nd-boxes i{font-style:normal;font-size:20px;color:var(--muted);padding-top:9px}',
+    '.nd-cells{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:2px;background:#ffffff0c;border-radius:12px;padding:9px 4px;direction:ltr}.nd-cells div{display:grid;justify-items:center;gap:2px;min-width:0}.nd-cells svg{color:var(--muted)}.nd-cells b{font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}.nd-cells small{font-size:9.5px;color:var(--muted)}.nd-tap{text-align:center;font-size:10.5px;color:var(--muted);margin-top:8px}',
+    // trip
+    '.tp-head{display:flex;justify-content:space-between;align-items:center}.tp-head b{display:block;font-size:16px}.tp-chips{display:flex;gap:8px;overflow-x:auto;padding:4px 0 8px;direction:ltr;justify-content:center}.tp-chips button{min-width:54px;border-radius:13px;background:var(--panel2);border:1px solid var(--line);display:grid;justify-items:center;gap:1px;padding:6px 6px;color:var(--muted)}.tp-chips button b{color:var(--text);font-size:15px}.tp-chips button.on{border-color:var(--mint);background:#ff8a3d26;color:var(--mint)}',
+    '.tp-day{display:flex;align-items:center;gap:10px;margin-top:6px}.tp-day span{background:#ffffff14;border-radius:8px;padding:4px 11px;font-weight:700;font-size:13px}',
+    '.tp-item{display:flex;gap:12px;align-items:center;width:100%;text-align:start;color:inherit;background:var(--panel2);border:1px solid var(--line);border-inline-start:4px solid #ffffff44;border-radius:16px;padding:13px 12px;font:inherit}.tp-report,.tp-release{border-inline-start-color:#ffb547}.tp-report .tp-ic,.tp-release .tp-ic{color:#ffb547}.tp-ic{color:var(--muted);flex-shrink:0}.tp-body{flex:1;min-width:0;display:grid;gap:5px}.tp-title{font-size:16px}',
+    '.tp-badge{font-size:11.5px;font-weight:700;border-radius:999px;padding:3px 9px;background:#ffffff14;color:var(--muted);display:inline-flex;gap:4px;align-items:center;white-space:nowrap}.tp-badge.o{background:#ffb5471f;color:#ffb547}.tp-badge.p{background:#b57bff22;color:#c99bff}',
+    '.tp-cols{display:flex;gap:22px}.tp-cols small,.tp-fl small{display:block;font-size:11px;color:var(--muted)}.tp-cols b{font-size:16px;font-variant-numeric:tabular-nums}.tp-fl{display:flex;align-items:center;gap:10px;direction:ltr}.tp-fl b{font-size:16px;white-space:nowrap}.tp-fl sup{font-size:10px;color:var(--gold)}.tp-fl>span{color:var(--muted)}.tp-line{font-size:15px}.tp-chev{color:var(--muted)}',
+    '.tp-gap{display:flex;align-items:center;gap:10px}.tp-gap:before,.tp-gap:after{content:"";flex:1;border-top:1px solid var(--line)}.tp-gap span{border:1px solid #2f6b45;background:#5fe0a014;color:#5fe0a0;border-radius:999px;padding:3px 11px;font-size:12px;font-weight:700;display:flex;gap:5px;align-items:center}',
+    '.tp-rest{display:flex;gap:10px;align-items:flex-start;background:#5fe0a012;border:1px solid #2f6b45;color:#5fe0a0;border-radius:16px;padding:12px}.tp-rest small{display:block;color:#5fe0a0b0;font-size:11.5px}',
+    // flight page
+    '.fd-head{display:grid;gap:12px}.fd-chip{background:#ffffff12;border-radius:9px;padding:4px 9px;font-size:12px;font-weight:700;direction:ltr;display:inline-flex;gap:5px;align-items:center}.fd-times{display:flex;justify-content:space-between;align-items:center;direction:ltr}.fd-times small{display:block;color:var(--muted);font-weight:700}.fd-times b{font-size:34px;color:var(--mint);font-weight:850;font-variant-numeric:tabular-nums}.fd-r{text-align:right}.fd-mid{display:grid;justify-items:center;color:#7aa8ff}.fd-mid small{color:#7aa8ff}.fd-crew{width:100%;background:#4f8ef0;border-color:#4f8ef0;color:#fff}',
+    '.light .nd-boxes b,.light .nd-cells{background:#00000008}'
+  ].join('');
+  document.head.appendChild(st);
+
+  try { if (typeof render === 'function') render(); } catch (e) {}
+})();

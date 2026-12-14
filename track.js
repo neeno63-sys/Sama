@@ -18,8 +18,15 @@
     ISB: [33.5605, 72.8495], LHE: [31.5216, 74.4036], DAC: [23.8433, 90.3978], TUN: [36.851, 10.2272], ALG: [36.691, 3.2154], ADD: [8.9779, 38.7993],
     NBO: [-1.3192, 36.9278], JNB: [-26.1392, 28.246], JFK: [40.6413, -73.7781], FCO: [41.8003, 12.2389]
   };
-  const TZ = { ELQ: 'Asia/Riyadh', TIF: 'Asia/Riyadh', SAW: 'Europe/Istanbul', AUH: 'Asia/Dubai', DOH: 'Asia/Qatar', BAH: 'Asia/Bahrain', KWI: 'Asia/Kuwait', MCT: 'Asia/Muscat', AMM: 'Asia/Amman', BEY: 'Asia/Beirut', CMN: 'Africa/Casablanca', FRA: 'Europe/Berlin', DEL: 'Asia/Kolkata', BOM: 'Asia/Kolkata', HKT: 'Asia/Bangkok', PEK: 'Asia/Shanghai', PVG: 'Asia/Shanghai', NRT: 'Asia/Tokyo', ICN: 'Asia/Seoul', SIN: 'Asia/Singapore', KHI: 'Asia/Karachi', ISB: 'Asia/Karachi', LHE: 'Asia/Karachi', DAC: 'Asia/Dhaka', TUN: 'Africa/Tunis', ALG: 'Africa/Algiers', ADD: 'Africa/Addis_Ababa', NBO: 'Africa/Nairobi', JNB: 'Africa/Johannesburg' };
-  const tzOf = c => ((window.airport || {})[c] || [])[1] || TZ[c] || '';
+  const TZ = { ELQ: 'Asia/Riyadh', TIF: 'Asia/Riyadh', SAW: 'Europe/Istanbul', AUH: 'Asia/Dubai', DOH: 'Asia/Qatar', BAH: 'Asia/Bahrain', KWI: 'Asia/Kuwait', MCT: 'Asia/Muscat', AMM: 'Asia/Amman', BEY: 'Asia/Beirut', CMN: 'Africa/Casablanca', FRA: 'Europe/Berlin', DEL: 'Asia/Kolkata', BOM: 'Asia/Kolkata', HKT: 'Asia/Bangkok', PEK: 'Asia/Shanghai', PVG: 'Asia/Shanghai', NRT: 'Asia/Tokyo', ICN: 'Asia/Seoul', SIN: 'Asia/Singapore', KHI: 'Asia/Karachi', ISB: 'Asia/Karachi', LHE: 'Asia/Karachi', DAC: 'Asia/Dhaka', TUN: 'Africa/Tunis', ALG: 'Africa/Algiers', ADD: 'Africa/Addis_Ababa', NBO: 'Africa/Nairobi', JNB: 'Africa/Johannesburg',
+    HYD: 'Asia/Kolkata', BLR: 'Asia/Kolkata', MAA: 'Asia/Kolkata', COK: 'Asia/Kolkata', CCJ: 'Asia/Kolkata', TRV: 'Asia/Kolkata', LKO: 'Asia/Kolkata', AMD: 'Asia/Kolkata', CCU: 'Asia/Kolkata',
+    VIE: 'Europe/Vienna', MUC: 'Europe/Berlin', GVA: 'Europe/Zurich', ZRH: 'Europe/Zurich', MAN: 'Europe/London', MXP: 'Europe/Rome', NCE: 'Europe/Paris', MAD: 'Europe/Madrid', BCN: 'Europe/Madrid', SJJ: 'Europe/Sarajevo',
+    ESB: 'Europe/Istanbul', ADB: 'Europe/Istanbul', AYT: 'Europe/Istanbul', TZX: 'Europe/Istanbul', IAD: 'America/New_York', LAX: 'America/Los_Angeles', YYZ: 'America/Toronto',
+    CMB: 'Asia/Colombo', MLE: 'Indian/Maldives', KTM: 'Asia/Kathmandu', PEW: 'Asia/Karachi', MUX: 'Asia/Karachi', SKT: 'Asia/Karachi', KBL: 'Asia/Kabul', TAS: 'Asia/Tashkent', ALA: 'Asia/Almaty', GYD: 'Asia/Baku', TBS: 'Asia/Tbilisi',
+    KRT: 'Africa/Khartoum', PZU: 'Africa/Khartoum', HBE: 'Africa/Cairo', SSH: 'Africa/Cairo', HRG: 'Africa/Cairo', LXR: 'Africa/Cairo', SPX: 'Africa/Cairo', RBA: 'Africa/Casablanca', LOS: 'Africa/Lagos', KAN: 'Africa/Lagos', DKR: 'Africa/Dakar',
+    GIZ: 'Asia/Riyadh', AHB: 'Asia/Riyadh', TUU: 'Asia/Riyadh', YNB: 'Asia/Riyadh', ABT: 'Asia/Riyadh', HAS: 'Asia/Riyadh', EAM: 'Asia/Riyadh', AJF: 'Asia/Riyadh', BHH: 'Asia/Riyadh', DWD: 'Asia/Riyadh', RAE: 'Asia/Riyadh',
+    URY: 'Asia/Riyadh', TUI: 'Asia/Riyadh', ULH: 'Asia/Riyadh', AQI: 'Asia/Riyadh', HOF: 'Asia/Riyadh', RSI: 'Asia/Riyadh', NUM: 'Asia/Riyadh' };
+  const tzOf = window.tzOf = c => ((typeof airport !== 'undefined' ? airport : {})[c] || [])[1] || TZ[c] || '';
   /* airline IATA prefix -> ICAO callsign prefix */
   const AIRLINE = { SV: 'SVA', XY: 'KNE', F3: 'FAD', EK: 'UAE', QR: 'QTR', MS: 'MSR', TK: 'THY', BA: 'BAW', EY: 'ETD', GF: 'GFA', WY: 'OMA', KU: 'KAC', RJ: 'RJA', AI: 'AIC', PK: 'PIA', LH: 'DLH', AF: 'AFR' };
 
@@ -156,6 +163,7 @@
   /* ---------- result view ---------- */
   function stat(k, v) { return '<div><small>' + k + '</small><b class="stat ltr" style="font-size:18px">' + v + '</b></div>'; }
   function resultHTML() {
+    if (TR.compact) return compactHTML();
     const m = TR.res;
     if (TR.busy && !m) return '<div class="card muted">' + T('Searching…', 'جاري البحث…') + '</div>';
     if (TR.err) return '<div class="notice">' + esc(TR.err) + '</div>';
@@ -185,6 +193,25 @@
     return h;
   }
 
+  function compactHTML() {
+    const m = TR.res, pill = (t, c) => '<span class="pill ' + (c || '') + '">' + t + '</span>';
+    const btn = '<button class="btn primary wimp" onclick="trackOpen(\'' + esc(TR.q) + '\',\'' + esc(TR.duty ? TR.duty.id : '') + '\')">' + T('◎ Where is my plane?', '◎ وين طيارتي؟') + '</button>';
+    if (TR.busy && !m) return '<div class="row"><span class="muted small">' + T('Checking live data…', 'جاري جلب البيانات المباشرة…') + '</span></div>' + btn;
+    if (TR.err) return '<div class="muted small">' + esc(TR.err) + '</div>' + btn;
+    if (!m) return btn;
+    let h = '';
+    if (!m.found) {
+      const past = m.duty && end(m.duty) < Date.now();
+      h += '<div class="row"><span class="muted small">' + (past ? T('Completed', 'انتهت') : T('No live position yet', 'لا يوجد موقع مباشر حاليًا')) + '</span>' + pill(past ? T('Landed', 'وصلت') : T('Scheduled', 'مجدولة')) + '</div>';
+      return h + btn;
+    }
+    h += '<div class="row"><b class="ltr">' + esc(m.call) + ' <span class="muted small">' + esc([m.reg, m.type].filter(Boolean).join(' · ')) + '</span></b>' + pill(m.ground ? T('On ground', 'على الأرض') : T('In flight', 'في الجو'), m.ground ? '' : 'FLT') + '</div>';
+    if (m.duty && m.p.kind === 'reg' && m.call && callsignOf(m.duty.no) !== m.call) h += '<div class="small" style="color:var(--gold)">' + T('Your aircraft is now operating ' + esc(m.call) + (m.oc ? ' ' + esc(m.oc) + '→' + esc(m.dc) : '') + '.', 'طائرتك تشغّل الآن ' + esc(m.call) + (m.oc ? ' ' + esc(m.oc) + '→' + esc(m.dc) : '') + '.') + '</div>';
+    if (m.prog != null) h += '<div class="trbar"><i style="width:' + Math.round(m.prog * 100) + '%"></i></div>';
+    if (m.minLeft != null) h += '<div class="row small"><span class="muted">' + T('Remaining', 'المتبقي') + ' <b class="ltr" style="color:var(--mint)">' + dur(m.minLeft) + '</b></span><span class="muted ltr">ETA ' + fmtT(m.eta, tzOf(m.dc)) + ' LT</span></div>';
+    return h + btn;
+  }
+
   /* ---------- recent searches ---------- */
   const recent = () => { try { return JSON.parse(localStorage.getItem(RK) || '[]'); } catch (e) { return []; } };
   const remember = q => { try { localStorage.setItem(RK, JSON.stringify([q, ...recent().filter(x => x !== q)].slice(0, 5))); } catch (e) {} };
@@ -198,22 +225,23 @@
   function formHTML() {
     const rc = recent();
     return '<div class="modal stack">' +
-      (TR.from ? '<button class="btn" onclick="detail(\'' + esc(TR.from) + '\')">← ' + T('Back to flight', 'رجوع للرحلة') + '</button>' : '') +
+      (TR.from ? '<button class="btn" onclick="(window.flightDetail||detail)(\'' + esc(TR.from) + '\')">← ' + T('Back to flight', 'رجوع للرحلة') + '</button>' : '') +
       '<form class="row" onsubmit="event.preventDefault();trackGo($(\'trq\').value)" style="gap:8px"><input id="trq" class="ltr" dir="ltr" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="' + T('FLIGHT NUMBER OR REGISTRATION', 'رقم الرحلة أو تسجيل الطائرة') + '" value="' + esc(TR.q) + '"><button class="btn primary" type="submit" style="white-space:nowrap">' + T('Track', 'تتبع') + '</button></form>' +
       (rc.length ? '<div class="row" style="justify-content:flex-start;flex-wrap:wrap;gap:6px"><span class="small muted">' + T('Recent:', 'الأخيرة:') + '</span>' + rc.map(x => '<button class="btn" style="min-height:34px;padding:4px 10px" onclick="trackGo(\'' + esc(x) + '\')">' + esc(x) + '</button>').join('') + '</div>' : '') +
       '<div id="trres" class="stack"></div></div>';
   }
   window.trackOpen = function (q, from) {
-    TR.from = from || ''; TR.duty = null; TR.q = q || TR.q || ''; TR.res = null; TR.err = '';
+    TR.from = from || ''; TR.compact = false; TR.duty = from ? (S.duties || []).find(x => x.id === from) || null : null; TR.q = q || TR.q || ''; TR.res = null; TR.err = '';
     modal(title(), formHTML());
     paint();
-    if (TR.q) window.trackGo(TR.q);
+    if (TR.q) window.trackGo(TR.q, !!TR.duty);
   };
   window.trackFlight = (no, id) => window.trackOpen(no, id);
-  window.trackEmbed = function (d) {
+  window.trackEmbed = function (d, compact) {
     if (!$('trres')) return;
     const reg = regOf(d), q = reg || String(d.no || '').replace(/\s+/g, '');
-    TR.from = ''; TR.duty = d; TR.res = null; TR.err = '';
+    TR.from = ''; TR.compact = !!compact; TR.duty = d; TR.res = null; TR.err = '';
+    TR.q = q;
     if (!q) { $('trres').innerHTML = '<div class="muted small">' + T('No aircraft registration or flight number for this duty.', 'لا يوجد تسجيل طائرة أو رقم رحلة لهذه المناوبة.') + '</div>'; return; }
     window.trackGo(q, true);
   };
@@ -249,7 +277,7 @@
 
   /* ---------- styles ---------- */
   const st = document.createElement('style');
-  st.textContent = '.trmap{width:100%;height:auto;background:var(--panel2);border:1px solid var(--line);border-radius:14px}.trmap .g{stroke:var(--line);stroke-width:.6}.trmap .todo{fill:none;stroke:var(--muted);stroke-width:1.6;stroke-dasharray:4 4}.trmap .done{fill:none;stroke:var(--mint);stroke-width:2.2}.trmap .ap{fill:var(--bg);stroke:var(--text);stroke-width:1.5}.trmap .apt{fill:var(--text);font:700 10px system-ui;text-anchor:middle}.trmap .pl{fill:var(--mint);stroke:#000;stroke-width:.6}.trbar{height:7px;background:var(--panel2);border-radius:9px;overflow:hidden;border:1px solid var(--line)}.trbar i{display:block;height:100%;background:var(--mint)}';
+  st.textContent = '.wimp{width:100%;background:#4f63e0;color:#fff;border-color:#4f63e0}.trmap{width:100%;height:auto;background:var(--panel2);border:1px solid var(--line);border-radius:14px}.trmap .g{stroke:var(--line);stroke-width:.6}.trmap .todo{fill:none;stroke:var(--muted);stroke-width:1.6;stroke-dasharray:4 4}.trmap .done{fill:none;stroke:var(--mint);stroke-width:2.2}.trmap .ap{fill:var(--bg);stroke:var(--text);stroke-width:1.5}.trmap .apt{fill:var(--text);font:700 10px system-ui;text-anchor:middle}.trmap .pl{fill:var(--mint);stroke:#000;stroke-width:.6}.trbar{height:7px;background:var(--panel2);border-radius:9px;overflow:hidden;border:1px solid var(--line)}.trbar i{display:block;height:100%;background:var(--mint)}';
   document.head.appendChild(st);
 
   /* the inline script rendered Home before this file loaded; render again so the card appears */
