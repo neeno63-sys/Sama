@@ -131,6 +131,19 @@
   }
   window.STN = STN;
 
+  /* ================= World clock: English names, no flicker ================= */
+  let clockHTML = '';
+  window.updateClocks = function () {
+    const box = document.getElementById('worldClocks'); if (!box) { clockHTML = ''; return; }
+    const codes = [...new Set([S.prefs.base || 'JED', 'LHR', 'JFK', 'CAN', 'DXB', 'CAI', ...S.duties.map(d => d.dest).filter(Boolean)])].filter(k => tz(k) !== 'UTC');
+    const now = Date.now();
+    const html = codes.map(k => '<div class="row"><div><b class="ltr">' + esc(k) + '</b> <span>' + esc((STN[k] || [k])[0]) + '</span><div class="small muted ltr">' + f(now, tz(k), { weekday: 'short', day: 'numeric', month: 'short' }) + '</div></div><b class="stat ltr">' + hhmm(now, tz(k)) + '</b></div>').join('<hr class="divider">');
+    if (html !== clockHTML) { box.innerHTML = html; clockHTML = html; }
+  };
+  /* ================= English only: no language switch button ================= */
+  try { if (S.prefs.lang !== 'en') { S.prefs.lang = 'en'; save(); } } catch (e) {}
+  window.langBtn = function () { const b = document.getElementById('langbtn'); if (b) b.remove(); };
+
   /* ================= Flight page ================= */
   const origDetail = window.detail;
   window.flightDetail = function (id) {
