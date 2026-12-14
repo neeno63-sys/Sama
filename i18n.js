@@ -13,7 +13,7 @@ window.EN = {
 'جيد':'Good',
 'سيئ':'Bad',
 'ملاحظات الزملاء':'Crew notes',
-'جيد وسيئ لكل زميل':'Good / bad per crew member',
+'نقاط ملونة وسجل':'Colored dots & history',
 'لا توجد ملاحظات بعد. أضفها من داخل أي رحلة بالضغط على "ملاحظة" جنب الزميل.':'No notes yet. Add them from any flight using the Note button next to a crew member.',
 
 'نسخ الرقم':'Copy ID',
