@@ -59,6 +59,9 @@
     return { kind: 'reg', value: q, label: q };
   }
 
+  const callsignOf = no => { const q = parse(no); return q && q.kind === 'callsign' ? q.value : ''; };
+  const regOf = d => { const m = String((d && d.aircraft) || '').toUpperCase().replace(/\s+/g, '').match(/^HZ-?([A-Z0-9]{3,4})$/); return m ? 'HZ-' + m[1] : ''; };
+
   /* ---------- fetching ---------- */
   const PROVIDERS = [
     ['https://api.adsb.lol/v2/', { callsign: 'callsign/', reg: 'reg/' }],
@@ -75,7 +78,8 @@
     }
     if (ac === null) throw Error(err || 'no data');
     let route = null;
-    if (p.kind === 'callsign') { try { const j = await getJSON('https://api.adsbdb.com/v0/callsign/' + encodeURIComponent(p.value), 6000); route = j.response && j.response.flightroute || null; } catch (e) {} }
+    const cs = p.kind === 'callsign' ? p.value : ((ac[0] && ac[0].flight) || '').trim();
+    if (cs) { try { const j = await getJSON('https://api.adsbdb.com/v0/callsign/' + encodeURIComponent(cs), 6000); route = j.response && j.response.flightroute || null; } catch (e) {} }
     return { ac, route };
   }
   async function fetchLive(p) {
@@ -85,6 +89,7 @@
 
   /* ---------- roster match: find the duty for a flight number ---------- */
   function dutyFor(label) {
+    if (TR.duty) return TR.duty;
     const list = (window.S && S.duties || []).filter(d => d.no && d.no.replace(/\s+/g, '').toUpperCase() === label && ['FLT', 'LAY'].includes(d.type));
     if (!list.length) return null;
     const now = Date.now();
@@ -99,7 +104,7 @@
     if (r && r.origin && r.destination) {
       oc = r.origin.iata_code; dc = r.destination.iata_code;
       o = [r.origin.latitude, r.origin.longitude]; d = [r.destination.latitude, r.destination.longitude];
-    } else if (duty) {
+    } else if (duty && (p.kind === 'callsign' || (ac && callsignOf(duty.no) === (ac.flight || '').trim()))) {
       oc = duty.origin; dc = duty.dest; o = AP[oc] || null; d = AP[dc] || null;
     }
     const m = { p, ac, duty, oc, dc, o, d, mock: !!data.mock, found: !!ac };
@@ -166,6 +171,7 @@
     }
     const status = m.ground ? T('ON GROUND', 'على الأرض') : T('IN FLIGHT', 'في الجو');
     h += '<div class="card stack"><div class="row"><div><b class="ltr" style="font-size:20px">' + esc(m.call) + '</b><div class="small muted ltr">' + esc([m.reg, m.type].filter(Boolean).join(' · ')) + '</div></div><span class="pill ' + (m.ground ? '' : 'FLT') + '">' + status + '</span></div>';
+    if (m.duty && m.p.kind === 'reg' && m.call && callsignOf(m.duty.no) !== m.call) h += '<div class="notice">' + T('Your aircraft ' + esc(m.reg || m.p.label) + ' is now operating ' + esc(m.call) + ', not ' + esc(m.duty.no) + '.', 'طائرتك ' + esc(m.reg || m.p.label) + ' تشغّل الآن رحلة ' + esc(m.call) + '، وليست رحلتك ' + esc(m.duty.no) + '.') + '</div>';
     if (m.oc || m.dc) h += '<div class="route"><span>' + esc(m.oc || '—') + '</span><span class="plane">✈</span><span>' + esc(m.dc || '—') + '</span></div>';
     if (m.prog != null) h += '<div class="trbar"><i style="width:' + Math.round(m.prog * 100) + '%"></i></div><div class="row small muted"><span>' + Math.round(m.prog * 100) + '%</span><span class="ltr">' + num(m.left) + ' nm ' + T('to go', 'متبقي') + '</span></div>';
     if (m.minLeft != null) {
@@ -185,7 +191,7 @@
 
   /* ---------- screens ---------- */
   const title = () => T('Track flight', 'تتبع رحلة');
-  const open = () => $('dialog').open && $('modalTitle').textContent === title();
+  const open = () => $('dialog').open && !!$('trres');
   function paint() {
     const el = $('trres'); if (el) { el.innerHTML = resultHTML(); if (window.applyLang) applyLang(); }
   }
@@ -198,13 +204,23 @@
       '<div id="trres" class="stack"></div></div>';
   }
   window.trackOpen = function (q, from) {
-    TR.from = from || ''; TR.q = q || TR.q || ''; TR.res = null; TR.err = '';
+    TR.from = from || ''; TR.duty = null; TR.q = q || TR.q || ''; TR.res = null; TR.err = '';
     modal(title(), formHTML());
     paint();
     if (TR.q) window.trackGo(TR.q);
   };
   window.trackFlight = (no, id) => window.trackOpen(no, id);
-  window.trackGo = async function (raw) {
+  window.trackEmbed = function (d) {
+    if (!$('trres')) return;
+    const reg = regOf(d), q = reg || String(d.no || '').replace(/\s+/g, '');
+    TR.from = ''; TR.duty = d; TR.res = null; TR.err = '';
+    if (!q) { $('trres').innerHTML = '<div class="muted small">' + T('No aircraft registration or flight number for this duty.', 'لا يوجد تسجيل طائرة أو رقم رحلة لهذه المناوبة.') + '</div>'; return; }
+    window.trackGo(q, true);
+  };
+  const _detail = window.detail;
+  if (typeof _detail === 'function') window.detail = function (id) { _detail(id); const d = (S.duties || []).find(x => x.id === id); if (d && ['FLT', 'LAY'].includes(d.type)) window.trackEmbed(d); };
+  window.trackGo = async function (raw, keepDuty) {
+    if (!keepDuty) TR.duty = null;
     const p = parse(raw);
     clearTimeout(TR.timer);
     if (!p) { TR.err = T('Enter a valid flight number or registration.', 'اكتب رقم رحلة أو تسجيل طائرة صحيح.'); TR.res = null; paint(); return; }
@@ -218,7 +234,7 @@
       TR.err = T('Could not reach the flight data service. Check your connection and try again.', 'تعذر الوصول لخدمة بيانات الرحلات. تأكد من الاتصال وحاول مرة ثانية.');
     }
     paint();
-    if (TR.res && TR.res.found && !TR.res.ground) TR.timer = setTimeout(() => { if (open() && TR.q === p.label) window.trackGo(p.label); }, 20000);
+    if (TR.res && TR.res.found && !TR.res.ground) TR.timer = setTimeout(() => { if (open() && TR.q === p.label) window.trackGo(p.label, true); }, 20000);
   };
 
   /* ---------- Home card ---------- */

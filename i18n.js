@@ -1,6 +1,14 @@
 /* CrewPulse language dictionary: Arabic UI text -> English.
    Keys must match the Arabic strings exactly (after trimming). Missing keys fall back to Arabic. */
 window.EN = {
+'عرض الطاقم':'View crew',
+'طاقم':'Crew',
+'لا يوجد طاقم مسجل لهذي الرحلة.':'No crew listed for this flight.',
+'متاح':'Available',
+'Get ready · جهّز نفسك (قبل 3 ساعات)':'Get ready (3 hours before)',
+'افتح التشيك إن الآن (قبل ساعة)':'Open check-in now (1 hour before)',
+'تذكير التشيك إن (قبل 10 دقايق)':'Check-in reminder (10 minutes before)',
+'Briefing started · بدأ البريفنق':'Briefing started',
 'جيد':'Good',
 'سيئ':'Bad',
 'ملاحظات الزملاء':'Crew notes',

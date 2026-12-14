@@ -190,7 +190,8 @@ async function trackApi(req, res, url, ip) {
   }
   if (ac === null) return send(res, 502, { error: 'تعذر الوصول لمصدر بيانات الرحلات' });
   let route = null;
-  if (p.kind === 'callsign') { try { const j = await fetchJ('https://api.adsbdb.com/v0/callsign/' + encodeURIComponent(p.value), 6000); route = j.response && j.response.flightroute || null; } catch (e) {} }
+  const cs = p.kind === 'callsign' ? p.value : ((ac[0] && ac[0].flight) || '').trim();
+  if (cs) { try { const j = await fetchJ('https://api.adsbdb.com/v0/callsign/' + encodeURIComponent(cs), 6000); route = j.response && j.response.flightroute || null; } catch (e) {} }
   const v = { ac, route }; trackCache.set(key, { t: now, v });
   if (trackCache.size > 300) trackCache.delete(trackCache.keys().next().value);
   return send(res, 200, v);
