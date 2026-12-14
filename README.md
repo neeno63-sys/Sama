@@ -116,3 +116,6 @@ Trip bars that span the days of each trip (layover / round trip / standby / cons
 3. When asked, set `VAPID_SUBJECT` to `mailto:your-email`.
 4. Open the Render URL (e.g. https://sama-xxxx.onrender.com) on the phone/tablet and install it from there. That URL has portal sync, push notifications and the flight tracker proxy.
 Cost: Render Starter instance + disk (paid). The free instance sleeps after inactivity and has no disk, so syncing and saved logins would not survive.
+
+## Live positions everywhere (optional, FlightAware)
+Free ADS-B feeds (adsb.lol, adsb.fi, airplanes.live from the phone) do not cover oceans. Set `FLIGHTAWARE_KEY` (AeroAPI Personal key) on the server to fall back to FlightAware when the free feeds do not see the aircraft. One lookup = one `/flights/{ident}/position` call, cached `FLIGHTAWARE_CACHE_SEC` (default 120 s). Personal tier is for personal use only.

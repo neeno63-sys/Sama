@@ -21,6 +21,8 @@ services:
         value: "5"
       - key: CREWPULSE_KEY     # encryption key for stored portal logins; generated once by Render
         generateValue: true
+      - key: FLIGHTAWARE_KEY   # optional: FlightAware AeroAPI key for live positions over sea / outside free coverage
+        sync: false
       - key: VAPID_SUBJECT     # contact for push notifications, e.g. mailto:you@example.com
         sync: false
     disk:

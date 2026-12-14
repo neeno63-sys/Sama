@@ -76,12 +76,12 @@
     ['https://opendata.adsb.fi/api/v2/', { callsign: 'callsign/', reg: 'registration/' }]
   ];
   async function getJSON(url, ms) {
-    const c = new AbortController(), t = setTimeout(() => c.abort(), ms || 8000);
+    const c = new AbortController(), t = setTimeout(() => c.abort(), ms || 5000);
     try { const r = await fetch(url, { signal: c.signal }); if (!r.ok) throw Error('HTTP ' + r.status); return await r.json(); } finally { clearTimeout(t); }
   }
-  async function direct(p) {
+  async function direct(p, onlyPhoneFeed) {
     let ac = null, err = '';
-    for (const [base, paths] of PROVIDERS) {
+    for (const [base, paths] of (onlyPhoneFeed ? PROVIDERS.filter(x => /airplanes/.test(x[0])) : PROVIDERS)) {
       try { const j = await getJSON(base + paths[p.kind] + encodeURIComponent(p.value)); const list = (j.ac || j.aircraft || []).filter(a => a.lat != null || a.alt_baro === 'ground'); if (ac === null) ac = []; if (list.length) { ac = list; break; } } catch (e) { err = e.message; }
     }
     if (ac === null) throw Error(err || 'no data');
@@ -94,7 +94,7 @@
     let srv = null;
     try { const r = await fetch('/api/track?q=' + encodeURIComponent(p.label)); if (r.ok) { const j = await r.json(); if (j && Array.isArray(j.ac)) srv = j; } } catch (e) {}
     if (srv && (srv.ac.length || srv.mock)) return srv;
-    try { const d = await direct(p); if (d.ac.length || !srv) return d; } catch (e) { if (!srv) throw e; }
+    try { const d = await direct(p, !!srv); if (d.ac.length || !srv) return srv ? Object.assign({}, srv, { ac: d.ac, src: 'airplanes.live' }) : d; } catch (e) { if (!srv) throw e; }
     return srv;
   }
 
@@ -115,6 +115,8 @@
     if (r && r.origin && r.destination) {
       oc = r.origin.iata_code; dc = r.destination.iata_code;
       o = [r.origin.latitude, r.origin.longitude]; d = [r.destination.latitude, r.destination.longitude];
+    } else if (data.fa && data.fa.origin && data.fa.dest && AP[data.fa.origin] && AP[data.fa.dest]) {
+      oc = data.fa.origin; dc = data.fa.dest; o = AP[oc]; d = AP[dc];
     } else if (duty && (p.kind === 'callsign' || (ac && callsignOf(duty.no) === (ac.flight || '').trim()))) {
       oc = duty.origin; dc = duty.dest; o = AP[oc] || null; d = AP[dc] || null;
     }
@@ -143,6 +145,8 @@
         m.eta = Date.now() + m.left / spd * 3600000;
         m.minLeft = m.left / spd * 60;
         if (o) { m.total = nm(o, d); m.prog = m.total > 0 ? Math.min(1, Math.max(0, 1 - m.left / m.total)) : 0; }
+        const faEta = data.fa && data.fa.eta && Date.parse(data.fa.eta);
+        if (faEta && faEta > Date.now()) { m.eta = faEta; m.minLeft = (faEta - Date.now()) / 60000; }
       }
     }
     return m;
