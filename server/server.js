@@ -255,6 +255,30 @@ async function trackApi(req, res, url, ip) {
   return send(res, 200, v);
 }
 
+/* ---------- calendar subscription feed (read-only, secret link per user) ---------- */
+function icsFeed(u) {
+  const z = t => new Date(t).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+  const esc = v => String(v || '').replace(/[\\;,]/g, m => '\\' + m).replace(/\n/g, '\\n');
+  const out = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Sama//Crew roster//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'X-WR-CALNAME:Sama roster', 'REFRESH-INTERVAL;VALUE=DURATION:PT1H', 'X-PUBLISHED-TTL:PT1H'];
+  for (const d of u.roster || []) {
+    const st = Date.parse(`${d.date}T${d.report || '00:00'}:00${d.offset || '+03:00'}`); if (!Number.isFinite(st)) continue;
+    const fl = d.type === 'FLT' || d.type === 'LAY';
+    out.push('BEGIN:VEVENT', 'UID:' + (d.id || st + d.type) + '@sama', 'DTSTAMP:' + z(Date.now()));
+    if (d.type === 'OFF' || d.type === 'LEAVE') {
+      const day = d.date.replace(/-/g, ''), nx = new Date(Date.parse(d.date + 'T00:00:00Z') + 864e5).toISOString().slice(0, 10).replace(/-/g, '');
+      out.push('DTSTART;VALUE=DATE:' + day, 'DTEND;VALUE=DATE:' + nx, 'SUMMARY:' + (d.type === 'OFF' ? 'Day off' : 'Leave'), 'TRANSP:TRANSPARENT');
+    } else {
+      let dep = Date.parse(`${d.date}T${d.std || d.report}:00${d.offset || '+03:00'}`); if (dep < st) dep += 864e5;
+      const en = (fl ? dep : st) + (d.minutes || 60) * 60000;
+      out.push('DTSTART:' + z(st), 'DTEND:' + z(en), 'SUMMARY:' + esc(fl ? `${d.no} ${d.origin}→${d.dest}` : ({ SBY: 'Standby', TRN: 'Training' }[d.type] || d.no || d.type)),
+        'DESCRIPTION:' + esc((fl ? `Report ${d.report} · STD ${d.std} LT${d.aircraft ? ' · ' + d.aircraft : ''}${d.type === 'LAY' && d.nights ? ' · Layover ' + d.nights + 'n' : ''}` : `Report ${d.report} LT`)), 'LOCATION:' + esc(d.origin || ''));
+    }
+    out.push('END:VEVENT');
+  }
+  out.push('END:VCALENDAR');
+  return out.join('\r\n') + '\r\n';
+}
+
 async function api(req, res, url) {
   const ip = (process.env.TRUST_PROXY && req.headers['x-forwarded-for']?.split(',')[0].trim()) || req.socket.remoteAddress;
   if (url.pathname === '/api/track' && req.method === 'GET') return trackApi(req, res, url, ip);
@@ -285,6 +309,10 @@ async function api(req, res, url) {
     if (!s?.endpoint || !s?.keys) return send(res, 400, { error: 'اشتراك غير صالح' });
     a.u.push = [...(a.u.push || []).filter(x => x.endpoint !== s.endpoint), s].slice(-5); save(); return send(res, 200, { ok: true });
   }
+  if (url.pathname === '/api/calendar') {
+    if (url.searchParams.get('reset') === '1' || !a.u.cal) { a.u.cal = crypto.randomBytes(18).toString('hex'); save(); }
+    return send(res, 200, { path: '/cal/' + a.u.cal + '.ics' });
+  }
   if (url.pathname === '/api/logout' && req.method === 'POST') { delete DB.users[a.id]; save(); return send(res, 200, { ok: true }); }
   return send(res, 404, { error: 'not found' });
 }
@@ -296,6 +324,13 @@ http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   try {
     if (url.pathname.startsWith('/api/')) return await api(req, res, url);
+    const cm = url.pathname.match(/^\/cal\/([a-f0-9]{36})\.ics$/);
+    if (cm) {
+      const u = Object.values(DB.users).find(x => x.cal === cm[1]);
+      if (!u) { res.writeHead(404); return res.end('Not found'); }
+      res.writeHead(200, { 'Content-Type': 'text/calendar; charset=utf-8', 'Cache-Control': 'no-cache' });
+      return res.end(icsFeed(u));
+    }
     const f = STATIC[url.pathname];
     if (!f) { res.writeHead(404); return res.end('Not found'); }
     res.writeHead(200, { 'Content-Type': TYPES[f.split('.').pop()] || 'application/octet-stream', 'Cache-Control': f === 'sw.js' ? 'no-cache' : 'public, max-age=300' });

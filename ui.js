@@ -92,7 +92,7 @@
     const row = (lbl, v) => '<div><small>' + lbl + '</small><b>' + v + '</b></div>';
     if (x.k === 'gap') return '<div class="tp-gap"><span>' + ic('check', 14) + ' ' + dur(x.to - x.from) + (x.sit ? ' · ' + T('connection', 'ترانزيت') : '') + '</span></div>';
     if (x.k === 'report' || x.k === 'release') return '<div class="tp-item tp-' + x.k + '"><div class="tp-ic">' + ic(x.k, 20) + '</div><div class="tp-body"><div class="row"><b class="tp-title">' + (x.k === 'report' ? T('Report', 'التحضير') : T('Release', 'الانصراف')) + '</b>' + badge(ic('clock', 12) + ' ' + dur(x.to - x.from), 'o') + '</div><div class="tp-cols">' + row(T('Location', 'المكان'), esc(x.at)) + row(T('From', 'من'), hhmm(x.from, x.z)) + row(T('To', 'إلى'), hhmm(x.to, x.z)) + '</div></div></div>';
-    if (x.k === 'hotel') return '<div class="tp-item tp-hotel"><div class="tp-ic">' + ic('bed', 20) + '</div><div class="tp-body"><div class="row"><b class="tp-title">' + esc(x.leg.hotel || T('Hotel', 'الفندق')) + '</b>' + badge(ic('bed', 12) + ' ' + dur(x.to - x.from), 'p') + '</div><div class="tp-line">' + esc(x.at) + ' · ' + hhmm(x.from, x.z) + ' - ' + hhmm(x.to, x.z) + '</div><small class="muted">' + dm(x.from, x.z) + ' - ' + dmy(x.to, x.z) + (STN[x.at] ? ' · ' + esc(STN[x.at][0]) + ' · 💱 ' + esc(STN[x.at][2]) : '') + '</small></div></div>';
+    if (x.k === 'hotel') return '<div class="tp-item tp-hotel" role="button" onclick="openStation(\'' + x.at + '\')"><div class="tp-ic">' + ic('bed', 20) + '</div><div class="tp-body"><div class="row"><b class="tp-title">' + esc(x.leg.hotel || T('Hotel', 'الفندق')) + '</b>' + badge(ic('bed', 12) + ' ' + dur(x.to - x.from), 'p') + '</div><div class="tp-line">' + esc(x.at) + ' · ' + hhmm(x.from, x.z) + ' - ' + hhmm(x.to, x.z) + '</div><small class="muted">' + dm(x.from, x.z) + ' - ' + dmy(x.to, x.z) + (STN[x.at] ? ' · ' + esc(STN[x.at][0]) + ' · 💱 ' + esc(STN[x.at][2]) : '') + '</small></div></div>';
     const L = x.leg, az = tz(L.dest), plus = dkey(end(L), az) > dkey(departure(L), x.z) ? '<sup>+1</sup>' : '';
     return '<button class="tp-item tp-flight" onclick="flightDetail(\'' + L.id + '\')"><div class="tp-ic">' + ic('plane', 20) + '</div><div class="tp-body"><div class="row"><b class="tp-title ltr">' + esc(L.no) + '</b>' + badge(ic('clock', 12) + ' ' + dur(L.minutes * M)) + '</div>' +
       '<div class="tp-fl"><div><small>' + T('Departs from', 'الإقلاع من') + '</small><b>' + esc(L.origin) + ' ' + hhmm(departure(L), x.z) + '</b><small>' + dmy(departure(L), x.z) + '</small></div><span>→</span><div><small>' + T('Arrives in', 'الوصول إلى') + '</small><b>' + esc(L.dest) + ' ' + hhmm(end(L), az) + plus + '</b><small>' + dmy(end(L), az) + '</small></div></div>' +
@@ -127,7 +127,7 @@
   function stationHTML(code, ts) {
     const i = STN[code], z = tz(code);
     if (!i) return '<div class="stn"><b>' + esc(code) + '</b><small class="muted">' + T('No airport info', 'لا توجد معلومات') + '</small></div>';
-    return '<div class="stn"><b>' + esc(code) + ' <span>' + esc(i[0]) + '</span></b><small>' + esc(i[1]) + '</small><div class="stn-tags"><span>💱 ' + esc(i[2]) + '</span>' + (z !== 'UTC' ? '<span>🕐 ' + hhmm(Date.now(), z) + ' ' + T('now', 'الآن') + '</span>' : '') + '</div></div>';
+    return '<div class="stn" role="button" onclick="openStation(\'' + code + '\')"><b>' + esc(code) + ' <span>' + esc(i[0]) + '</span></b><small>' + esc(i[1]) + '</small><div class="stn-tags"><span>💱 ' + esc(i[2]) + '</span>' + (z !== 'UTC' ? '<span>🕐 ' + hhmm(Date.now(), z) + ' ' + T('now', 'الآن') + '</span>' : '') + '</div></div>';
   }
   window.STN = STN;
 
@@ -289,6 +289,81 @@
       : '<div class="empty">' + T('No notes yet. Tap a crew member\'s name in any flight to add one.', 'لا توجد ملاحظات بعد. اضغط على اسم أي زميل في الرحلة لإضافة ملاحظة.') + '</div>');
   };
 
+  /* ================= Station guide: weather, hotel notes, your spots ================= */
+  const WMO = c => c == null ? '' : c === 0 ? '☀️' : c <= 2 ? '🌤️' : c === 3 ? '☁️' : c <= 48 ? '🌫️' : c <= 57 ? '🌦️' : c <= 67 ? '🌧️' : c <= 77 ? '❄️' : c <= 82 ? '🌧️' : c <= 86 ? '🌨️' : '⛈️';
+  const wxCache = {};
+  async function weather(code) {
+    const ap = window.AP_COORDS && AP_COORDS[code]; if (!ap) return null;
+    const c = wxCache[code]; if (c && Date.now() - c.t < 3 * 3600e3) return c.v;
+    try {
+      const r = await fetch('https://api.open-meteo.com/v1/forecast?latitude=' + ap[0] + '&longitude=' + ap[1] + '&daily=weather_code,temperature_2m_max,temperature_2m_min&current=temperature_2m,weather_code&timezone=auto&forecast_days=7');
+      if (!r.ok) return null; const v = await r.json(); wxCache[code] = { t: Date.now(), v }; return v;
+    } catch (e) { return null; }
+  }
+  const stData = code => ((S.stations = S.stations || {})[code] = S.stations[code] || {});
+  function visits(code) { return S.duties.filter(d => d.type === 'LAY' && d.dest === code).sort((a, b) => departure(b) - departure(a)); }
+  window.openStation = function (code) {
+    const i = STN[code] || [code, '', ''], z = tz(code), st = stData(code), v = visits(code);
+    const lastHotel = st.hotel || (v.find(d => d.hotel) || {}).hotel || '';
+    const diff = z !== 'UTC' ? Math.round((new Date(new Date().toLocaleString('en-US', { timeZone: z })) - new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Riyadh' }))) / 3600000 * 2) / 2 : null;
+    const tag = (val, label, cls) => '<label class="tagpick ' + cls + '"><input type="radio" name="tag" value="' + val + '"' + ((st.tag || '') === val ? ' checked' : '') + '><span>' + label + '</span></label>';
+    modal(code + ' · ' + i[0],
+      '<div class="card stack"><div class="small muted">' + esc(i[1]) + '</div><div class="stn-tags" style="justify-content:flex-start">' + (i[2] ? '<span>💱 ' + esc(i[2]) + '</span>' : '') + (z !== 'UTC' ? '<span>🕐 ' + hhmm(Date.now(), z) + '</span>' : '') + (diff !== null ? '<span>' + (diff === 0 ? T('Same time as KSA', 'نفس توقيت السعودية') : (diff > 0 ? '+' : '') + diff + 'h ' + T('vs KSA', 'عن السعودية')) + '</span>' : '') + (v.length ? '<span>🛏 ' + v.length + T(v.length === 1 ? ' layover' : ' layovers', ' مبيت') + '</span>' : '') + '</div></div>' +
+      '<div class="card stack"><h3>' + T('Weather', 'الطقس') + '</h3><div id="wx" class="wx muted small">' + T('Loading…', 'جاري التحميل…') + '</div></div>' +
+      '<form class="card stack" onsubmit="saveStation(event,\'' + code + '\')"><h3>' + T('My hotel & notes', 'فندقي وملاحظاتي') + '</h3>' +
+      '<input name="hotel" placeholder="' + T('Hotel name', 'اسم الفندق') + '" value="' + esc(lastHotel) + '">' +
+      '<div class="tagrow">' + tag('fav', '♥ ' + T('Favorite', 'مفضل'), 'fav') + tag('ok', T('OK', 'عادي'), 'ok') + tag('avoid', '✕ ' + T('Avoid', 'تجنب'), 'avoid') + '</div>' +
+      '<textarea name="notes" maxlength="600" placeholder="' + T('Room tips, transport, gym, SIM card, money exchange…', 'نصايح الغرفة، المواصلات، النادي، الشريحة، الصرافة…') + '">' + esc(st.notes || '') + '</textarea>' +
+      '<textarea name="spots" maxlength="600" placeholder="' + T('My spots: food, coffee, shopping, walks…', 'أماكني: أكل، قهوة، تسوق، مشي…') + '">' + esc(st.spots || '') + '</textarea>' +
+      '<button class="btn primary">' + T('Save', 'حفظ') + '</button></form>' +
+      (v.length ? '<div class="card stack"><h3>' + T('Your layovers here', 'مبيتاتك هنا') + '</h3>' + v.slice(0, 8).map(d => '<button class="fw-row" onclick="openTrip(\'' + d.id + '\')"><span class="ltr">' + dm(departure(d), tz(d.origin)) + '</span><b class="ltr">' + esc(d.no) + '</b><span class="muted">' + d.nights + T(' night', ' ليلة') + (d.nights > 1 ? T('s', '') : '') + '</span></button>').join('') + '</div>' : ''));
+    weather(code).then(w => {
+      const el = document.getElementById('wx'); if (!el) return;
+      if (!w || !w.daily) { el.textContent = T('Weather not available right now.', 'الطقس غير متاح الآن.'); return; }
+      const lay = new Set(); v.forEach(d => { for (let k = 0; k <= d.nights; k++) lay.add(addDays(d.date, k)); });
+      el.classList.remove('muted', 'small');
+      el.innerHTML = (w.current ? '<div class="wx-now">' + WMO(w.current.weather_code) + ' <b>' + Math.round(w.current.temperature_2m) + '°</b> <span class="muted small">' + T('now', 'الآن') + '</span></div>' : '') +
+        '<div class="wx-days">' + w.daily.time.map((t, k) => '<div class="' + (lay.has(t) ? 'lay' : '') + '"><small>' + f(Date.parse(t + 'T12:00:00Z'), 'UTC', { weekday: 'short' }) + '</small><span>' + WMO(w.daily.weather_code[k]) + '</span><b>' + Math.round(w.daily.temperature_2m_max[k]) + '°</b><small>' + Math.round(w.daily.temperature_2m_min[k]) + '°</small></div>').join('') + '</div>' +
+        (lay.size ? '<small class="muted">' + T('Highlighted = your layover days', 'المظلل = أيام مبيتك') + '</small>' : '');
+    });
+  };
+  window.saveStation = function (e, code) {
+    e.preventDefault(); const fd = new FormData(e.target), st = stData(code);
+    st.hotel = String(fd.get('hotel') || '').slice(0, 100); st.tag = String(fd.get('tag') || ''); st.notes = String(fd.get('notes') || '').slice(0, 600); st.spots = String(fd.get('spots') || '').slice(0, 600); st.updated = Date.now();
+    save(); miniToast(T('Saved ✓', 'تم الحفظ ✓'));
+  };
+  window.openStations = function () {
+    const codes = [...new Set(S.duties.filter(isFlight).map(d => d.dest).concat(Object.keys(S.stations || {})))].filter(c => c && c !== (S.prefs.base || 'JED'));
+    codes.sort((a, b) => visits(b).length - visits(a).length || a.localeCompare(b));
+    modal(T('Stations', 'المحطات'), codes.length ? codes.map(c => { const st = (S.stations || {})[c] || {}, i = STN[c] || [c]; return '<button class="cn-item" onclick="openStation(\'' + c + '\')"><div><b class="ltr">' + esc(c) + ' · ' + esc(i[0]) + '</b>' + (st.tag === 'fav' ? ' <span style="color:#ff6b81">♥</span>' : st.tag === 'avoid' ? ' <span style="color:#ff6b81">✕</span>' : '') + '<small>' + visits(c).length + T(visits(c).length === 1 ? ' layover' : ' layovers', ' مبيت') + (st.hotel ? ' · ' + esc(st.hotel) : '') + '</small></div></button>'; }).join('') : '<div class="empty">' + T('Your destinations appear here after your roster syncs.', 'محطاتك تظهر هنا بعد مزامنة الجدول.') + '</div>');
+  };
+
+  /* ================= Layover status on Home ================= */
+  function layoverNow() {
+    const now = Date.now();
+    for (const P of pairings()) for (let k = 0; k < P.length - 1; k++) { const L = P[k], N = P[k + 1]; if (L.type === 'LAY' && end(L) < now && repT(N) > now) return { at: L.dest, until: repT(N), next: N, leg: L }; }
+    return null;
+  }
+  const _nextCard = window.nextCard;
+  window.nextCard = function (d) {
+    const lv = layoverNow(); let h = '';
+    if (lv) { const i = STN[lv.at] || [lv.at]; h = '<button class="card lay-now" onclick="openStation(\'' + lv.at + '\')">' + ic('bed', 20) + '<div><b>' + T('On layover in ', 'مبيت في ') + esc(i[0]) + ' · ' + esc(lv.at) + '</b><small>' + dur(lv.until - Date.now()) + T(' until report', ' حتى التحضير') + ' · ' + esc(lv.next.no) + ' ' + T('report ', 'التحضير ') + esc(lv.next.report) + ' LT · 🕐 ' + hhmm(Date.now(), tz(lv.at)) + '</small></div></button>'; }
+    return h + _nextCard(d);
+  };
+
+  /* ================= Calendar subscription (auto-updating) ================= */
+  window.openCalSync = async function (reset) {
+    if (!(window.P && P.token)) return modal(T('Calendar sync', 'مزامنة التقويم'), '<div class="notice">' + T('Connect the CAE portal first (More → Connect CAE portal). The calendar link is built from your synced roster.', 'اربط بوابة CAE أولًا (المزيد ← ربط البوابة). رابط التقويم يُبنى من جدولك المتزامن.') + '</div>');
+    let path = '';
+    try { const r = await fetch('/api/calendar' + (reset ? '?reset=1' : ''), { headers: { Authorization: 'Bearer ' + P.token } }); path = (await r.json()).path; } catch (e) {}
+    if (!path) return modal(T('Calendar sync', 'مزامنة التقويم'), '<div class="notice">' + T('Could not reach the server.', 'تعذر الوصول للسيرفر.') + '</div>');
+    const https = location.origin + path, webcal = https.replace(/^https?:/, 'webcal:');
+    modal(T('Calendar sync', 'مزامنة التقويم'), '<p class="muted">' + T('Subscribe once and your iPhone calendar follows your roster automatically (iOS refreshes subscriptions every few hours).', 'اشترك مرة وحدة، وتقويم الآيفون يتبع جدولك تلقائيًا (الآيفون يحدّث الاشتراك كل كم ساعة).') + '</p>' +
+      '<a class="btn primary" style="display:block;text-align:center;text-decoration:none" href="' + webcal + '">' + T('Subscribe in Calendar', 'اشترك في التقويم') + '</a>' +
+      '<button class="btn" onclick="copyText(\'' + https + '\')">' + T('Copy link (Google Calendar / Outlook)', 'نسخ الرابط (قوقل / أوتلوك)') + '</button>' +
+      '<p class="small muted">' + T('Keep this link private: anyone with it can see your roster. Reset it if you shared it by mistake.', 'لا تشارك هذا الرابط: أي أحد معه يشوف جدولك. أعد إنشاءه إذا انتشر بالغلط.') + '</p><button class="btn danger" onclick="openCalSync(true)">' + T('Reset link', 'إعادة إنشاء الرابط') + '</button>');
+  };
+
   /* ================= Bottom bar without Pay (Pay moves to More) ================= */
   const _render = window.render;
   window.render = function () {
@@ -298,7 +373,7 @@
       if (nav) { nav.querySelectorAll('button').forEach(b => { if ((b.getAttribute('onclick') || '').includes("'pay'")) b.remove(); }); nav.style.gridTemplateColumns = 'repeat(' + nav.children.length + ',1fr)'; }
       if (tab === 'more') {
         const g = document.querySelector('#main .grid2');
-        if (g && !document.getElementById('paytile')) { const t = document.createElement('div'); t.innerHTML = tile('pay', T('Pay & allowances', 'البدلات'), T('Calculator', 'الحاسبة'), "go('pay')"); const el = t.firstElementChild; el.id = 'paytile'; g.prepend(el); const nt = document.createElement('div'); nt.innerHTML = tile('users', T('Crew notes', 'ملاحظات الزملاء'), T('Dots & history', 'النقاط والسجل'), 'openCrewNotes()'); g.prepend(nt.firstElementChild); }
+        if (g && !document.getElementById('paytile')) { const t = document.createElement('div'); t.innerHTML = tile('pay', T('Pay & allowances', 'البدلات'), T('Calculator', 'الحاسبة'), "go('pay')"); const el = t.firstElementChild; el.id = 'paytile'; g.prepend(el); const nt = document.createElement('div'); nt.innerHTML = tile('users', T('Crew notes', 'ملاحظات الزملاء'), T('Dots & history', 'النقاط والسجل'), 'openCrewNotes()'); g.prepend(nt.firstElementChild); const s2 = document.createElement('div'); s2.innerHTML = tile('map', T('Stations', 'المحطات'), T('Weather, hotel, notes', 'الطقس، الفندق، ملاحظات'), 'openStations()'); g.prepend(s2.firstElementChild); const c2 = document.createElement('div'); c2.innerHTML = tile('calendar', T('Calendar sync', 'مزامنة التقويم'), T('Auto-updating', 'يتحدّث تلقائيًا'), 'openCalSync()'); g.prepend(c2.firstElementChild); }
       }
     } catch (e) {}
   };
@@ -346,6 +421,9 @@
     '.cp-dots{display:flex;gap:18px;justify-content:center;padding:6px 0}.cpick input{position:absolute;opacity:0;pointer-events:none}.cpick{cursor:pointer;border-radius:50%;padding:5px;border:2px solid transparent}.cpick:has(input:checked){border-color:#eef3fb}',
     '.fw-row{display:grid;grid-template-columns:64px 70px 1fr;gap:8px;align-items:center;width:100%;text-align:start;background:var(--panel2);border:1px solid var(--line);border-radius:11px;padding:9px 11px;color:inherit;font:inherit}',
     '.cn-item{display:block;width:100%;text-align:start;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:11px 13px;color:inherit;font:inherit}.cn-item small{display:block;color:var(--muted)}.cn-item p{margin:6px 0 0;color:#ffc65c;font-size:13px}',
+    '.stn{cursor:pointer}.tp-hotel{cursor:pointer}.wx-now{font-size:22px}.wx-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin-top:8px}.wx-days div{display:grid;justify-items:center;gap:1px;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:6px 0}.wx-days div.lay{border-color:#4cc2ff;background:#4cc2ff1a}.wx-days b{font-size:13px}.wx-days small{font-size:10px}',
+    '.tagrow{display:flex;gap:8px}.tagpick input{position:absolute;opacity:0;pointer-events:none}.tagpick span{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-weight:700;font-size:13px;cursor:pointer}.tagpick.fav input:checked+span{background:#ff6b8126;border-color:#ff6b81;color:#ff8da0}.tagpick.ok input:checked+span{background:#4cc2ff22;border-color:#4cc2ff;color:#4cc2ff}.tagpick.avoid input:checked+span{background:#ffc65c22;border-color:#ffc65c;color:#ffc65c}',
+    '.lay-now{display:flex;gap:11px;align-items:center;width:100%;text-align:start;color:inherit;font:inherit;border-color:#7c8cff66;background:linear-gradient(135deg,#7c8cff1f,#4cc2ff12);padding:11px 13px}.lay-now svg{color:#9cc3ff;flex-shrink:0}.lay-now b{display:block;font-size:14px}.lay-now small{color:var(--muted);font-size:11.5px}',
     '.crew-row{display:grid;grid-template-columns:44px minmax(0,1fr) auto;align-items:center;gap:10px;padding:11px 2px;font-size:14px;direction:ltr}.crew-row>span[style]{display:none}.crew-row .rk{font-size:12px;font-weight:800;color:var(--mint);background:#4cc2ff1a;border-radius:7px;padding:3px 0;text-align:center;min-width:0}.crew-row .nm{font-weight:600;font-size:13.5px;letter-spacing:.2px;white-space:normal;overflow:visible;line-height:1.3}.crew-row .bs{display:none}',
     '.pid{font-family:inherit;font-weight:900;font-size:15px;color:#fff;text-decoration:none;font-variant-numeric:tabular-nums;letter-spacing:.3px;background:#ffffff0f;border:1px solid var(--line);border-radius:8px;padding:4px 8px;cursor:pointer}.pid:active{background:#1f8f5544}.ghost-btn{padding:4px 9px;font-size:11.5px}',
     '#modalBody h3{margin-top:6px;font-size:12px;letter-spacing:1.2px;text-transform:uppercase;color:var(--muted)}',

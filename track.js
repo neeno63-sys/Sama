@@ -34,6 +34,7 @@
     GIZ: 'Asia/Riyadh', AHB: 'Asia/Riyadh', TUU: 'Asia/Riyadh', YNB: 'Asia/Riyadh', ABT: 'Asia/Riyadh', HAS: 'Asia/Riyadh', EAM: 'Asia/Riyadh', AJF: 'Asia/Riyadh', BHH: 'Asia/Riyadh', DWD: 'Asia/Riyadh', RAE: 'Asia/Riyadh',
     URY: 'Asia/Riyadh', TUI: 'Asia/Riyadh', ULH: 'Asia/Riyadh', AQI: 'Asia/Riyadh', HOF: 'Asia/Riyadh', RSI: 'Asia/Riyadh', NUM: 'Asia/Riyadh', EJH: 'Asia/Riyadh', RBA: 'Africa/Casablanca' };
   const tzOf = window.tzOf = c => ((typeof airport !== 'undefined' ? airport : {})[c] || [])[1] || TZ[c] || '';
+  window.AP_COORDS = AP;
   /* airline IATA prefix -> ICAO callsign prefix */
   const AIRLINE = { SV: 'SVA', XY: 'KNE', F3: 'FAD', EK: 'UAE', QR: 'QTR', MS: 'MSR', TK: 'THY', BA: 'BAW', EY: 'ETD', GF: 'GFA', WY: 'OMA', KU: 'KAC', RJ: 'RJA', AI: 'AIC', PK: 'PIA', LH: 'DLH', AF: 'AFR' };
 
