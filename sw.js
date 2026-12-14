@@ -1,4 +1,4 @@
-const CACHE = 'crewpulse-v25.3';
+const CACHE = 'crewpulse-v25.4';
 const ASSETS = ['./', './index.html', './portal.js', './track.js', './ui.js', './lock.js', './icon.svg', './apple-touch-icon.png', './i18n.js', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('crewpulse-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
@@ -11,7 +11,7 @@ self.addEventListener('fetch', e => {
 });
 self.addEventListener('push', e => {
   let d = {}; try { d = e.data.json(); } catch (_) {}
-  e.waitUntil(self.registration.showNotification(d.title || 'سما', { body: d.body || '', icon: 'icon-192.png', badge: 'icon-192.png', tag: 'crewpulse-change', renotify: true, dir: 'rtl', lang: 'ar' }));
+  e.waitUntil(self.registration.showNotification(d.title || 'سما', { body: d.body || '', icon: 'icon-192.png', badge: 'icon-192.png', tag: d.tag || 'sama-change', renotify: true, dir: 'auto', requireInteraction: /Check-in|Briefing/.test(d.title || '') }));
 });
 self.addEventListener('notificationclick', e => {
   e.notification.close();

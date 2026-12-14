@@ -95,13 +95,32 @@
       if (!window.Notification || !navigator.serviceWorker || !window.PushManager) throw Error('المتصفح لا يدعم الإشعارات (على الآيفون أضف التطبيق للشاشة الرئيسية أولًا)');
       if (await Notification.requestPermission() !== 'granted') throw Error('لم يتم السماح بالإشعارات');
       const { key } = await api('/push-key'), reg = await navigator.serviceWorker.ready;
-      const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(key) });
-      await api('/push', { method: 'POST', body: JSON.stringify({ subscription: sub }) });
-      toast('تم تفعيل إشعارات التحديث');
+      await subscribe(key, reg);
+      toast('تم تفعيل التنبيهات');
+      if (typeof render === 'function') render();
     } catch (e) { toast(e.message); }
+  };
+  // (re)subscribe; if the server's push key changed (e.g. server restarted without its disk) replace the old subscription
+  async function subscribe(key, reg) {
+    let sub = await reg.pushManager.getSubscription();
+    const want = b64(key);
+    if (sub) {
+      const have = sub.options && sub.options.applicationServerKey ? new Uint8Array(sub.options.applicationServerKey) : null;
+      if (!have || have.length !== want.length || have.some((v, i) => v !== want[i])) { try { await sub.unsubscribe(); } catch (e) {} sub = null; }
+    }
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: want });
+    await api('/push', { method: 'POST', body: JSON.stringify({ subscription: sub }) });
+  }
+  window.portalPushSilent = async function () {
+    try {
+      if (!P.token || !window.Notification || Notification.permission !== 'granted' || !navigator.serviceWorker || !window.PushManager) return;
+      const { key } = await api('/push-key'), reg = await navigator.serviceWorker.ready;
+      await subscribe(key, reg);
+    } catch (e) {}
   };
 
   setInterval(() => { if (!document.hidden) pSync(false); }, 60000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) pSync(false); });
-  render(); setTimeout(() => pSync(false), 400);
+  render(); setTimeout(() => pSync(false), 400); setTimeout(() => window.portalPushSilent(), 2500);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) window.portalPushSilent(); });
 })();

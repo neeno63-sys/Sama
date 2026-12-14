@@ -79,16 +79,20 @@ async function sendPush(u, payload) {
 }
 async function notifyPush(u, changes) {
   const body = changes.length === 1 ? changes[0].text : `${changes.length} تغييرات جديدة في جدولك`;
-  await sendPush(u, { title: 'CrewPulse · تحديث الجدول', body });
+  await sendPush(u, { title: 'Roster updated', body });
 }
 
 /* ---------- automatic duty alerts (server-side, per flight, no user action) ---------- */
 const ALERTS = [
-  ['ready', 180, 'Get ready · جهّز نفسك (قبل 3 ساعات)'],
-  ['checkin', 60, 'افتح التشيك إن الآن (قبل ساعة)'],
-  ['checkin10', 10, 'تذكير التشيك إن (قبل 10 دقايق)'],
-  ['brief', 0, 'Briefing started · بدأ البريفنق'],
+  ['h12', 720, 'Upcoming duty · report in 12 hours'],
+  ['ready', 180, 'Get ready · report in 3 hours'],
+  ['checkin', 60, 'Check-in open · report in 1 hour'],
+  ['checkin10', 10, 'Check-in reminder · 10 minutes to report'],
+  ['brief', 0, 'Briefing time · report now'],
 ];
+const alertBody = d => ['FLT', 'LAY'].includes(d.type)
+  ? `${d.no} ${d.origin}→${d.dest} · Report ${d.report} · STD ${d.std} LT${d.aircraft ? ' · ' + d.aircraft : ''}`
+  : `${({ SBY: 'Standby', TRN: 'Training' })[d.type] || d.no || d.type}${d.origin ? ' ' + d.origin : ''} · Report ${d.report} LT`;
 const reportMs = d => Date.parse(`${d.date}T${d.report}:00${d.offset || '+03:00'}`);
 async function alertsTick() {
   if (!webpush) return;
@@ -105,7 +109,8 @@ async function alertsTick() {
         // fire once, within 5 minutes after the due time (so a restart does not replay old alerts)
         if (now >= t && now - t < 5 * 60000 && !u.sent[key]) {
           u.sent[key] = now;
-          await sendPush(u, { title: 'CrewPulse · ' + title, body: `${d.no || d.type} · ${d.origin}→${d.dest} · Report ${d.report}`, tag: key });
+          await sendPush(u, { title, body: alertBody(d), tag: key });
+          console.log('[alerts] sent', k, d.no || d.type, d.date);
         }
       }
     }
