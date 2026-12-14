@@ -25,7 +25,7 @@
     CMB: 'Asia/Colombo', MLE: 'Indian/Maldives', KTM: 'Asia/Kathmandu', PEW: 'Asia/Karachi', MUX: 'Asia/Karachi', SKT: 'Asia/Karachi', KBL: 'Asia/Kabul', TAS: 'Asia/Tashkent', ALA: 'Asia/Almaty', GYD: 'Asia/Baku', TBS: 'Asia/Tbilisi',
     KRT: 'Africa/Khartoum', PZU: 'Africa/Khartoum', HBE: 'Africa/Cairo', SSH: 'Africa/Cairo', HRG: 'Africa/Cairo', LXR: 'Africa/Cairo', SPX: 'Africa/Cairo', RBA: 'Africa/Casablanca', LOS: 'Africa/Lagos', KAN: 'Africa/Lagos', DKR: 'Africa/Dakar',
     GIZ: 'Asia/Riyadh', AHB: 'Asia/Riyadh', TUU: 'Asia/Riyadh', YNB: 'Asia/Riyadh', ABT: 'Asia/Riyadh', HAS: 'Asia/Riyadh', EAM: 'Asia/Riyadh', AJF: 'Asia/Riyadh', BHH: 'Asia/Riyadh', DWD: 'Asia/Riyadh', RAE: 'Asia/Riyadh',
-    URY: 'Asia/Riyadh', TUI: 'Asia/Riyadh', ULH: 'Asia/Riyadh', AQI: 'Asia/Riyadh', HOF: 'Asia/Riyadh', RSI: 'Asia/Riyadh', NUM: 'Asia/Riyadh' };
+    URY: 'Asia/Riyadh', TUI: 'Asia/Riyadh', ULH: 'Asia/Riyadh', AQI: 'Asia/Riyadh', HOF: 'Asia/Riyadh', RSI: 'Asia/Riyadh', NUM: 'Asia/Riyadh', EJH: 'Asia/Riyadh', RBA: 'Africa/Casablanca' };
   const tzOf = window.tzOf = c => ((typeof airport !== 'undefined' ? airport : {})[c] || [])[1] || TZ[c] || '';
   /* airline IATA prefix -> ICAO callsign prefix */
   const AIRLINE = { SV: 'SVA', XY: 'KNE', F3: 'FAD', EK: 'UAE', QR: 'QTR', MS: 'MSR', TK: 'THY', BA: 'BAW', EY: 'ETD', GF: 'GFA', WY: 'OMA', KU: 'KAC', RJ: 'RJA', AI: 'AIC', PK: 'PIA', LH: 'DLH', AF: 'AFR' };

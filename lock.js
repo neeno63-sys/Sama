@@ -51,7 +51,7 @@
     const k = n => '<button type="button" data-k="' + n + '"' + (wait ? ' disabled' : '') + '>' + n + '</button>';
     el.setAttribute('dir', T('ltr', 'rtl'));
     el.innerHTML = '<img src="icon-192.png" alt=""><h1>' + T('Welcome to Sama', 'أهلًا بك في سما') + '</h1>' +
-      '<p class="' + (isErr || wait ? 'err' : '') + '">' + (wait ? T('Too many attempts. Try again in ', 'محاولات كثيرة. حاول بعد ') + wait + T('s', ' ث') : (msg || T('Please enter your PIN code', 'أدخل رمز الدخول'))) + '</p>' +
+      '<p class="' + (isErr || wait ? 'err' : '') + '">' + (wait ? T('Too many attempts. Try again in ', 'محاولات كثيرة. حاول بعد ') + wait + T('s', ' ث') : (msg || (bio ? T('Tap ' + bioName() + ' or enter your PIN', 'اضغط ' + bioName() + ' أو أدخل الرمز') : T('Please enter your PIN code', 'أدخل رمز الدخول')))) + '</p>' +
       '<div class="dots">' + [0, 1, 2, 3].map(i => '<i class="' + (i < entry.length ? 'f' : '') + '"></i>').join('') + '</div>' +
       '<div class="pad">' + [1, 2, 3, 4, 5, 6, 7, 8, 9].map(k).join('') +
       (bio ? '<button type="button" class="ghost" data-k="bio" aria-label="' + bioName() + '">' + (isApple() ? IC.face : IC.finger) + '</button>' : '<span></span>') +
@@ -84,12 +84,16 @@
     }
   }
 
-  async function tryBio(fromTap) {
-    if (!L.bio || !await bioAvailable()) return;
-    try {
-      const a = await navigator.credentials.get({ publicKey: { challenge: crypto.getRandomValues(new Uint8Array(32)), allowCredentials: [{ type: 'public-key', id: unb64(L.bio) }], userVerification: 'required', timeout: 60000 } });
-      if (a) { L.fails = 0; L.until = 0; write(); unlock(); }
-    } catch (e) { if (fromTap) paint(T(bioName() + ' was not recognised. Use your PIN.', 'تعذر التحقق بـ' + bioName() + '. استخدم الرمز.'), true); }
+  // iPhone only shows Face ID when the request starts immediately inside the tap, so nothing is awaited before credentials.get()
+  let bioCtl = null;
+  function tryBio(fromTap) {
+    if (!L.bio || !window.PublicKeyCredential || !navigator.credentials) return;
+    if (!fromTap && isApple()) return; // iOS refuses without a tap; the Face ID button does it
+    try { if (bioCtl) bioCtl.abort(); } catch (e) {}
+    const ctl = bioCtl = new AbortController();
+    navigator.credentials.get({ signal: ctl.signal, publicKey: { challenge: crypto.getRandomValues(new Uint8Array(32)), rpId: location.hostname, allowCredentials: [{ type: 'public-key', id: unb64(L.bio), transports: ['internal', 'hybrid'] }], userVerification: 'required', timeout: 60000 } })
+      .then(a => { if (a) { L.fails = 0; L.until = 0; write(); unlock(); } })
+      .catch(e => { if (fromTap && e && e.name !== 'AbortError') paint(T(bioName() + ' was not recognised. Use your PIN.', 'تعذر التحقق بـ' + bioName() + '. استخدم الرمز.'), true); });
   }
 
   function lock() {
@@ -162,7 +166,7 @@
   window.samaBioOn = async function () {
     try {
       const c = await navigator.credentials.create({ publicKey: {
-        challenge: crypto.getRandomValues(new Uint8Array(32)), rp: { name: 'Sama' },
+        challenge: crypto.getRandomValues(new Uint8Array(32)), rp: { name: 'Sama', id: location.hostname },
         user: { id: crypto.getRandomValues(new Uint8Array(16)), name: 'sama-lock', displayName: 'Sama' },
         pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
         authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'discouraged' }, timeout: 60000, attestation: 'none' } });
