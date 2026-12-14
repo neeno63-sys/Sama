@@ -157,7 +157,7 @@ const view = (u, seq) => ({ ok: true, seq: u.seq || 0, lastSync: u.lastSync || n
 
 /* ---------- live flight tracking proxy (free public ADS-B feeds; no key, no login needed) ---------- */
 const TRACK_MOCK = /^(1|true|mock)$/i.test((process.env.TRACK_MODE || '').trim());
-const TRACK_SRC = [['https://api.adsb.lol/v2/', 'callsign/', 'reg/'], ['https://api.airplanes.live/v2/', 'callsign/', 'reg/']];
+const TRACK_SRC = [['https://api.adsb.lol/v2/', 'callsign/', 'reg/'], ['https://api.airplanes.live/v2/', 'callsign/', 'reg/'], ['https://opendata.adsb.fi/api/v2/', 'callsign/', 'registration/']];
 const AIRLINE = { SV: 'SVA', XY: 'KNE', F3: 'FAD', EK: 'UAE', QR: 'QTR', MS: 'MSR', TK: 'THY', BA: 'BAW', EY: 'ETD', GF: 'GFA', WY: 'OMA', KU: 'KAC', RJ: 'RJA', AI: 'AIC', PK: 'PIA', LH: 'DLH', AF: 'AFR' };
 const trackCache = new Map(), trackHits = new Map();
 function trackParse(raw) {
@@ -184,15 +184,23 @@ async function trackApi(req, res, url, ip) {
   if (TRACK_MOCK) return send(res, 200, mockTrack(p));
   const key = p.kind + p.value, c = trackCache.get(key);
   if (c && now - c.t < 15000) return send(res, 200, c.v);
-  let ac = null;
+  // try every feed until one sees the aircraft (coverage differs between feeds); keep errors for diagnosis
+  let ac = null, src = '', errors = [];
   for (const [base, cs, rg] of TRACK_SRC) {
-    try { const j = await fetchJ(base + (p.kind === 'callsign' ? cs : rg) + encodeURIComponent(p.value)); ac = (j.ac || []).filter(a => a.lat != null || a.alt_baro === 'ground'); break; } catch (e) { console.log('[track]', base, e.message); }
+    const host = new URL(base).host;
+    try {
+      const j = await fetchJ(base + (p.kind === 'callsign' ? cs : rg) + encodeURIComponent(p.value));
+      const list = (j.ac || j.aircraft || []).filter(a => a.lat != null || a.alt_baro === 'ground');
+      if (ac === null) ac = [];
+      if (list.length) { ac = list; src = host; break; }
+    } catch (e) { errors.push(host + ': ' + e.message); console.log('[track]', host, e.message); }
   }
-  if (ac === null) return send(res, 502, { error: 'تعذر الوصول لمصدر بيانات الرحلات' });
+  console.log('[track]', p.kind, p.value, ac && ac.length ? 'found via ' + src : 'not found', errors.length ? JSON.stringify(errors) : '');
+  if (ac === null) return send(res, 502, { error: 'تعذر الوصول لمصدر بيانات الرحلات', errors });
   let route = null;
   const cs = p.kind === 'callsign' ? p.value : ((ac[0] && ac[0].flight) || '').trim();
   if (cs) { try { const j = await fetchJ('https://api.adsbdb.com/v0/callsign/' + encodeURIComponent(cs), 6000); route = j.response && j.response.flightroute || null; } catch (e) {} }
-  const v = { ac, route }; trackCache.set(key, { t: now, v });
+  const v = { ac, route, src, errors }; trackCache.set(key, { t: now, v });
   if (trackCache.size > 300) trackCache.delete(trackCache.keys().next().value);
   return send(res, 200, v);
 }

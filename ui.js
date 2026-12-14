@@ -132,13 +132,29 @@
       '<div class="row"><span class="muted">' + T('Service', 'السيرفس') + '</span><b>' + esc(service(d)) + '</b></div>' +
       (d.type === 'LAY' ? '<div class="row"><span class="muted">' + T('Hotel', 'الفندق') + '</span><b>' + esc(d.hotel || '—') + '</b></div>' : '') +
       (d.notes ? '<div class="row"><span class="muted">' + T('Notes', 'ملاحظات') + '</span><b>' + esc(d.notes) + '</b></div>' : '') + '</div>' +
-      '<button class="btn primary fd-crew" onclick="crewView(\'' + id + '\')">' + T('Crew on flight', 'طاقم الرحلة') + '</button>' +
-      '<div class="grid3">' + (P ? '<button class="btn" onclick="openTrip(\'' + id + '\')">' + T('Trip', 'الرحلة') + '</button>' : '') + '<button class="btn" onclick="editDuty(\'' + id + '\')">' + T('Edit', 'تعديل') + '</button><button class="btn" onclick="dutyICS(\'' + id + '\')">' + T('Calendar', 'التقويم') + '</button></div>';
+      '<button class="btn primary fd-crew" onclick="crewView(\'' + id + '\')">' + T('Crew on flight', 'طاقم الرحلة') + '</button>';
     modal(T('Flight ', 'رحلة ') + d.no + ' | ' + d.origin + ' → ' + d.dest, h);
     if (window.trackEmbed) trackEmbed(d, true);
   };
   // Tapping a flight anywhere opens its trip; other duties keep the original details
   window.detail = function (id) { const d = S.duties.find(x => x.id === id); if (d && isFlight(d)) return openTrip(id); return origDetail(id); };
+
+  /* ================= copy staff ID with a visible confirmation (also inside open sheets) ================= */
+  function miniToast(text) {
+    const host = $('dialog') && $('dialog').open ? $('dialog') : document.body;
+    let el = document.getElementById('minitoast');
+    if (!el || el.parentNode !== host) { if (el) el.remove(); el = document.createElement('div'); el.id = 'minitoast'; host.appendChild(el); }
+    el.textContent = text; el.classList.add('on');
+    clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('on'), 1600);
+  }
+  window.copyText = async function (t) {
+    let ok = false;
+    try { await navigator.clipboard.writeText(String(t)); ok = true; } catch (e) {
+      try { const host = $('dialog') && $('dialog').open ? $('dialog') : document.body, ta = document.createElement('textarea'); ta.value = t; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;opacity:0'; host.appendChild(ta); ta.select(); ok = document.execCommand('copy'); ta.remove(); } catch (_) {}
+    }
+    try { navigator.vibrate && navigator.vibrate(30); } catch (e) {}
+    miniToast(ok ? T('Copied ✓  ', 'تم النسخ ✓  ') + t : T('Copy failed', 'تعذر النسخ'));
+  };
 
   /* ================= styles (incl. smaller icons) ================= */
   const st = document.createElement('style');
@@ -163,7 +179,8 @@
     '.tp-rest{display:flex;gap:10px;align-items:flex-start;background:#5fe0a012;border:1px solid #2f6b45;color:#5fe0a0;border-radius:16px;padding:12px}.tp-rest small{display:block;color:#5fe0a0b0;font-size:11.5px}',
     // flight page
     '.fd-head{display:grid;gap:12px}.fd-chip{background:#ffffff12;border-radius:9px;padding:4px 9px;font-size:12px;font-weight:700;direction:ltr;display:inline-flex;gap:5px;align-items:center}.fd-times{display:flex;justify-content:space-between;align-items:center;direction:ltr}.fd-times small{display:block;color:var(--muted);font-weight:700}.fd-times b{font-size:34px;color:var(--mint);font-weight:850;font-variant-numeric:tabular-nums}.fd-r{text-align:right}.fd-mid{display:grid;justify-items:center;color:#7aa8ff}.fd-mid small{color:#7aa8ff}.fd-crew{width:100%;background:#4f8ef0;border-color:#4f8ef0;color:#fff}',
-    '.light .nd-boxes b,.light .nd-cells{background:#00000008}'
+    '.light .nd-boxes b,.light .nd-cells{background:#00000008}',
+    '#minitoast{position:fixed;left:50%;bottom:calc(28px + env(safe-area-inset-bottom));transform:translate(-50%,20px);background:#1f8f55;color:#fff;font-weight:700;font-size:14px;padding:9px 16px;border-radius:999px;opacity:0;pointer-events:none;transition:.2s;z-index:2147483001;direction:ltr;white-space:nowrap;box-shadow:0 6px 20px #0008}#minitoast.on{opacity:1;transform:translate(-50%,0)}'
   ].join('');
   document.head.appendChild(st);
 

@@ -72,7 +72,8 @@
   /* ---------- fetching ---------- */
   const PROVIDERS = [
     ['https://api.adsb.lol/v2/', { callsign: 'callsign/', reg: 'reg/' }],
-    ['https://api.airplanes.live/v2/', { callsign: 'callsign/', reg: 'reg/' }]
+    ['https://api.airplanes.live/v2/', { callsign: 'callsign/', reg: 'reg/' }],
+    ['https://opendata.adsb.fi/api/v2/', { callsign: 'callsign/', reg: 'registration/' }]
   ];
   async function getJSON(url, ms) {
     const c = new AbortController(), t = setTimeout(() => c.abort(), ms || 8000);
@@ -81,7 +82,7 @@
   async function direct(p) {
     let ac = null, err = '';
     for (const [base, paths] of PROVIDERS) {
-      try { const j = await getJSON(base + paths[p.kind] + encodeURIComponent(p.value)); ac = (j.ac || []).filter(a => a.lat != null || a.alt_baro === 'ground'); break; } catch (e) { err = e.message; }
+      try { const j = await getJSON(base + paths[p.kind] + encodeURIComponent(p.value)); const list = (j.ac || j.aircraft || []).filter(a => a.lat != null || a.alt_baro === 'ground'); if (ac === null) ac = []; if (list.length) { ac = list; break; } } catch (e) { err = e.message; }
     }
     if (ac === null) throw Error(err || 'no data');
     let route = null;
@@ -90,8 +91,11 @@
     return { ac, route };
   }
   async function fetchLive(p) {
-    try { const r = await fetch('/api/track?q=' + encodeURIComponent(p.label)); if (r.ok) { const j = await r.json(); if (j && Array.isArray(j.ac)) return j; } } catch (e) {}
-    return direct(p);
+    let srv = null;
+    try { const r = await fetch('/api/track?q=' + encodeURIComponent(p.label)); if (r.ok) { const j = await r.json(); if (j && Array.isArray(j.ac)) srv = j; } } catch (e) {}
+    if (srv && (srv.ac.length || srv.mock)) return srv;
+    try { const d = await direct(p); if (d.ac.length || !srv) return d; } catch (e) { if (!srv) throw e; }
+    return srv;
   }
 
   /* ---------- roster match: find the duty for a flight number ---------- */
@@ -255,7 +259,11 @@
     TR.q = p.label; TR.err = ''; TR.busy = true; paint();
     const inp = $('trq'); if (inp) inp.value = p.label;
     try {
-      const data = await fetchLive(p);
+      let data = await fetchLive(p);
+      if (!data.ac.length && p.kind === 'reg' && TR.duty && callsignOf(TR.duty.no)) {
+        const p2 = parse(TR.duty.no);
+        try { const d2 = await fetchLive(p2); if (d2.ac.length) data = d2; } catch (e) {}
+      }
       TR.res = model(p, data); TR.busy = false; remember(p.label);
     } catch (e) {
       TR.busy = false; TR.res = null;
