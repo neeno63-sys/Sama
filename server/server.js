@@ -209,6 +209,23 @@ async function faPosition(p) {
   faCache.set(ident, { t: Date.now(), v });
   return v;
 }
+// FlightAware: latest flight for an ident -> actual landing time and place (only with FLIGHTAWARE_KEY)
+const faInfoCache = new Map();
+async function faLanded(p) {
+  const ident = p.kind === 'reg' ? p.value.replace('-', '') : p.value;
+  const c = faInfoCache.get(ident); if (c && Date.now() - c.t < 5 * 60000) return c.v;
+  let v = null;
+  try {
+    const r = await fetch('https://aeroapi.flightaware.com/aeroapi/flights/' + encodeURIComponent(ident) + '?max_pages=1', { headers: { 'x-apikey': FA_KEY, Accept: 'application/json' }, signal: AbortSignal.timeout(7000) });
+    if (r.ok) {
+      const j = await r.json();
+      const f = (j.flights || []).filter(x => x.actual_on || x.actual_in).sort((a, b) => Date.parse(b.actual_on || b.actual_in) - Date.parse(a.actual_on || a.actual_in))[0];
+      if (f) v = { time: f.actual_on || f.actual_in, at: f.destination && (f.destination.code_iata || f.destination.code), from: f.origin && (f.origin.code_iata || f.origin.code), flight: f.ident_iata || f.ident };
+    } else console.log('[track] flightaware info HTTP', r.status, ident);
+  } catch (e) { console.log('[track] flightaware info', e.message); }
+  faInfoCache.set(ident, { t: Date.now(), v });
+  return v;
+}
 async function trackApi(req, res, url, ip) {
   const p = trackParse(url.searchParams.get('q'));
   if (!p) return send(res, 400, { error: 'رقم رحلة غير صالح' });
@@ -230,7 +247,9 @@ async function trackApi(req, res, url, ip) {
   if (!feeds.length && !fa) return send(res, 502, { error: 'تعذر الوصول لمصدر بيانات الرحلات', errors });
   if (!route && ac[0] && ac[0].flight) route = await routeFor(String(ac[0].flight).trim());
   console.log('[track]', p.kind, p.value, ac.length ? 'found via ' + src : 'not found', errors.length ? JSON.stringify(errors) : '');
-  const v = { ac, route, src, errors, fa: fa ? { origin: fa.origin, dest: fa.dest, eta: fa.eta } : null, paid: !!FA_KEY };
+  let landed = null;
+  if (FA_KEY && (!ac.length || ac[0].alt_baro === 'ground')) landed = await faLanded(p);
+  const v = { ac, route, src, errors, fa: fa ? { origin: fa.origin, dest: fa.dest, eta: fa.eta } : null, landed, paid: !!FA_KEY };
   trackCache.set(key, { t: now, v });
   if (trackCache.size > 300) trackCache.delete(trackCache.keys().next().value);
   return send(res, 200, v);
