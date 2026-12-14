@@ -118,7 +118,18 @@
     } else if (duty && (p.kind === 'callsign' || (ac && callsignOf(duty.no) === (ac.flight || '').trim()))) {
       oc = duty.origin; dc = duty.dest; o = AP[oc] || null; d = AP[dc] || null;
     }
-    const m = { p, ac, duty, oc, dc, o, d, mock: !!data.mock, found: !!ac };
+    const m = { p, ac, duty, oc, dc, o, d, mock: !!data.mock, found: !!ac, errors: data.errors || [], src: data.src || '' };
+    // No live signal but this is the user's own flight and it should be airborne now -> estimate from the schedule
+    if (!ac && duty && ['FLT', 'LAY'].includes(duty.type)) {
+      const dep = departure(duty), arr = end(duty), now = Date.now(), O = AP[duty.origin], D = AP[duty.dest];
+      if (now > dep && now < arr && O && D) {
+        const f = (now - dep) / (arr - dep), pts = gcPoints(O, D, 200), i = Math.min(199, Math.round(f * 200)), a = pts[i], b = pts[i + 1];
+        const brg = (deg(Math.atan2(Math.sin(rad(b[1] - a[1])) * Math.cos(rad(b[0])), Math.cos(rad(a[0])) * Math.sin(rad(b[0])) - Math.sin(rad(a[0])) * Math.cos(rad(b[0])) * Math.cos(rad(b[1] - a[1])))) + 360) % 360;
+        const total = nm(O, D);
+        Object.assign(m, { found: true, est: true, oc: duty.origin, dc: duty.dest, o: O, d: D, pos: a, call: callsignOf(duty.no) || duty.no, reg: regOf(duty), type: duty.equipment || '', ground: false, alt: 0,
+          gs: Math.round(total / ((arr - dep) / 3600000)), hdg: brg, vs: 0, seen: 0, total, left: nm(a, D), prog: f, minLeft: (arr - now) / 60000, eta: arr });
+      }
+    }
     if (ac) {
       m.reg = ac.r || ''; m.type = ac.t || ''; m.call = (ac.flight || '').trim() || p.value;
       m.ground = ac.alt_baro === 'ground';
@@ -135,6 +146,16 @@
       }
     }
     return m;
+  }
+
+  function fr24(m) {
+    const reg = m.reg || (m.p.kind === 'reg' ? m.p.value : '') || (m.duty ? regOf(m.duty) : '');
+    const url = reg ? 'https://www.flightradar24.com/data/aircraft/' + reg.toLowerCase() : 'https://www.flightradar24.com/data/flights/' + String((m.duty && m.duty.no) || m.p.label).toLowerCase();
+    return '<a class="btn fr24" href="' + url + '" target="_blank" rel="noopener">' + T('Open in Flightradar24 ↗', 'افتح في Flightradar24 ↗') + '</a>';
+  }
+  function diag(m) {
+    return '<div class="small muted">' + T('Checked 3 free live ADS-B feeds — this aircraft is outside their coverage right now (often over sea or remote areas).', 'بحثت في 3 مصادر ADS-B مجانية — الطائرة خارج تغطيتها الآن (غالبًا فوق البحر أو مناطق بعيدة).') +
+      (m.errors && m.errors.length ? '<br><span class="ltr" style="font-size:10.5px">' + esc(m.errors.join(' · ')) + '</span>' : '') + '</div>';
   }
 
   /* ---------- SVG map (no tiles: works offline, no external requests) ---------- */
@@ -179,11 +200,12 @@
         '<div class="muted small">' + T('No live position for this flight right now. It may not have departed yet, may have landed, or its transponder is not covered by the free feeds.', 'ما في موقع مباشر لهذه الرحلة الحين. يمكن ما أقلعت بعد، أو وصلت، أو ما تغطيها المصادر المجانية.') + '</div>';
       if (m.duty) h += '<div class="divider"></div><div class="row"><span class="muted">' + T('Scheduled', 'حسب الجدول') + '</span><b class="ltr">' + esc(m.duty.origin) + ' → ' + esc(m.duty.dest) + ' · ' + esc(m.duty.date) + ' · STD ' + esc(m.duty.std) + '</b></div>' +
         '<div class="row"><span class="muted">' + T('Scheduled arrival', 'الوصول المجدول') + '</span><b class="ltr">' + fmtT(end(m.duty), tzOf(m.duty.dest)) + ' LT</b></div>';
-      return h + '</div>';
+      return h + diag(m) + fr24(m) + '</div>';
     }
-    const status = m.ground ? T('ON GROUND', 'على الأرض') : T('IN FLIGHT', 'في الجو');
+    const status = m.est ? T('ESTIMATED', 'تقديري') : m.ground ? T('ON GROUND', 'على الأرض') : T('IN FLIGHT', 'في الجو');
     h += '<div class="card stack"><div class="row"><div><b class="ltr" style="font-size:20px">' + esc(m.call) + '</b><div class="small muted ltr">' + esc([m.reg, m.type].filter(Boolean).join(' · ')) + '</div></div><span class="pill ' + (m.ground ? '' : 'FLT') + '">' + status + '</span></div>';
     if (m.duty && m.p.kind === 'reg' && m.call && callsignOf(m.duty.no) !== m.call) h += '<div class="notice">' + T('Your aircraft ' + esc(m.reg || m.p.label) + ' is now operating ' + esc(m.call) + ', not ' + esc(m.duty.no) + '.', 'طائرتك ' + esc(m.reg || m.p.label) + ' تشغّل الآن رحلة ' + esc(m.call) + '، وليست رحلتك ' + esc(m.duty.no) + '.') + '</div>';
+    if (m.est) h += '<div class="notice">' + T('No live signal right now (outside ADS-B coverage). Position and time remaining are estimated from your roster schedule.', 'لا توجد إشارة مباشرة الآن (خارج تغطية ADS-B). الموقع والوقت المتبقي تقديريان حسب جدولك.') + '</div>';
     if (m.oc || m.dc) h += '<div class="route"><span>' + esc(m.oc || '—') + '</span><span class="plane">✈</span><span>' + esc(m.dc || '—') + '</span></div>';
     if (m.prog != null) h += '<div class="trbar"><i style="width:' + Math.round(m.prog * 100) + '%"></i></div><div class="row small muted"><span>' + Math.round(m.prog * 100) + '%</span><span class="ltr">' + num(m.left) + ' nm ' + T('to go', 'متبقي') + '</span></div>';
     if (m.minLeft != null) {
@@ -192,8 +214,8 @@
         '<div><small>' + T('ETA', 'الوصول المتوقع') + (tz ? ' LT' : ' UTC') + '</small><b class="time ltr">' + fmtT(m.eta, tz) + '</b><div class="small muted ltr">' + fmtT(m.eta, 'Asia/Riyadh') + ' KSA</div></div></div>';
     } else if (!m.ground) h += '<div class="muted small">' + T('Destination unknown for this flight — showing position only. Add it to your roster or search by flight number to get the time remaining.', 'الوجهة غير معروفة لهذه الرحلة — أعرض الموقع فقط. أضفها لجدولك أو ابحث برقم الرحلة لمعرفة الوقت المتبقي.') + '</div>';
     h += mapSVG(m);
-    h += '<div class="grid3">' + stat(T('Altitude', 'الارتفاع'), m.ground ? 'GND' : num(m.alt) + ' ft') + stat(T('Speed', 'السرعة'), num(m.gs) + ' kt') + stat(T('Heading', 'الاتجاه'), Math.round(m.hdg) + '°') + '</div>';
-    h += '<div class="small muted ltr">' + T('Updated ', 'آخر تحديث ') + (m.seen ? m.seen + 's ago' : 'now') + ' · ' + T('auto-refresh 20s', 'تحديث تلقائي كل 20 ث') + '</div></div>';
+    h += '<div class="grid3">' + stat(T('Altitude', 'الارتفاع'), m.est ? '—' : m.ground ? 'GND' : num(m.alt) + ' ft') + stat(T('Speed', 'السرعة'), num(m.gs) + ' kt') + stat(T('Heading', 'الاتجاه'), Math.round(m.hdg) + '°') + '</div>';
+    h += '<div class="small muted ltr">' + (m.est ? T('Estimated from schedule', 'تقدير حسب الجدول') : T('Updated ', 'آخر تحديث ') + (m.seen ? m.seen + 's ago' : 'now') + (m.src ? ' · ' + esc(m.src) : '')) + ' · ' + T('auto-refresh 20s', 'تحديث تلقائي كل 20 ث') + '</div>' + fr24(m) + '</div>';
     return h;
   }
 
@@ -207,9 +229,10 @@
     if (!m.found) {
       const past = m.duty && end(m.duty) < Date.now();
       h += '<div class="row"><span class="muted small">' + (past ? T('Completed', 'انتهت') : T('No live position yet', 'لا يوجد موقع مباشر حاليًا')) + '</span>' + pill(past ? T('Landed', 'وصلت') : T('Scheduled', 'مجدولة')) + '</div>';
-      return h + btn;
+      if (m.p.kind === 'reg' && !past) h += diag(m);
+      return h + btn + (past ? '' : fr24(m));
     }
-    h += '<div class="row"><b class="ltr">' + esc(m.call) + ' <span class="muted small">' + esc([m.reg, m.type].filter(Boolean).join(' · ')) + '</span></b>' + pill(m.ground ? T('On ground', 'على الأرض') : T('In flight', 'في الجو'), m.ground ? '' : 'FLT') + '</div>';
+    h += '<div class="row"><b class="ltr">' + esc(m.call) + ' <span class="muted small">' + esc([m.reg, m.type].filter(Boolean).join(' · ')) + '</span></b>' + pill(m.est ? T('Estimated', 'تقديري') : m.ground ? T('On ground', 'على الأرض') : T('In flight', 'في الجو'), m.ground ? '' : 'FLT') + '</div>';
     if (m.duty && m.p.kind === 'reg' && m.call && callsignOf(m.duty.no) !== m.call) h += '<div class="small" style="color:var(--gold)">' + T('Your aircraft is now operating ' + esc(m.call) + (m.oc ? ' ' + esc(m.oc) + '→' + esc(m.dc) : '') + '.', 'طائرتك تشغّل الآن ' + esc(m.call) + (m.oc ? ' ' + esc(m.oc) + '→' + esc(m.dc) : '') + '.') + '</div>';
     if (m.prog != null) h += '<div class="trbar"><i style="width:' + Math.round(m.prog * 100) + '%"></i></div>';
     if (m.minLeft != null) h += '<div class="row small"><span class="muted">' + T('Remaining', 'المتبقي') + ' <b class="ltr" style="color:var(--mint)">' + dur(m.minLeft) + '</b></span><span class="muted ltr">ETA ' + fmtT(m.eta, tzOf(m.dc)) + ' LT</span></div>';
@@ -285,7 +308,7 @@
 
   /* ---------- styles ---------- */
   const st = document.createElement('style');
-  st.textContent = '.wimp{width:100%;background:#4f63e0;color:#fff;border-color:#4f63e0}.trmap{width:100%;height:auto;background:var(--panel2);border:1px solid var(--line);border-radius:14px}.trmap .g{stroke:var(--line);stroke-width:.6}.trmap .todo{fill:none;stroke:var(--muted);stroke-width:1.6;stroke-dasharray:4 4}.trmap .done{fill:none;stroke:var(--mint);stroke-width:2.2}.trmap .ap{fill:var(--bg);stroke:var(--text);stroke-width:1.5}.trmap .apt{fill:var(--text);font:700 10px system-ui;text-anchor:middle}.trmap .pl{fill:var(--mint);stroke:#000;stroke-width:.6}.trbar{height:7px;background:var(--panel2);border-radius:9px;overflow:hidden;border:1px solid var(--line)}.trbar i{display:block;height:100%;background:var(--mint)}';
+  st.textContent = '.fr24{display:block;text-align:center;text-decoration:none;color:var(--text);margin-top:6px}.wimp{width:100%;background:#4f63e0;color:#fff;border-color:#4f63e0}.trmap{width:100%;height:auto;background:var(--panel2);border:1px solid var(--line);border-radius:14px}.trmap .g{stroke:var(--line);stroke-width:.6}.trmap .todo{fill:none;stroke:var(--muted);stroke-width:1.6;stroke-dasharray:4 4}.trmap .done{fill:none;stroke:var(--mint);stroke-width:2.2}.trmap .ap{fill:var(--bg);stroke:var(--text);stroke-width:1.5}.trmap .apt{fill:var(--text);font:700 10px system-ui;text-anchor:middle}.trmap .pl{fill:var(--mint);stroke:#000;stroke-width:.6}.trbar{height:7px;background:var(--panel2);border-radius:9px;overflow:hidden;border:1px solid var(--line)}.trbar i{display:block;height:100%;background:var(--mint)}';
   document.head.appendChild(st);
 
   /* the inline script rendered Home before this file loaded; render again so the card appears */
