@@ -279,6 +279,33 @@ function icsFeed(u) {
   return out.join('\r\n') + '\r\n';
 }
 
+/* ---------- family share page (read-only: status + next 14 days, no crew data) ---------- */
+function sharePage(u) {
+  const KSA = 'Asia/Riyadh', now = Date.now();
+  const t = (ms, o) => new Intl.DateTimeFormat('en-GB', Object.assign({ timeZone: KSA }, o)).format(new Date(ms));
+  const hm = ms => t(ms, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }), day = ms => t(ms, { weekday: 'short', day: 'numeric', month: 'short' });
+  const h = s => String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const rows = (u.roster || []).map(d => {
+    const rep = Date.parse(`${d.date}T${d.report || '00:00'}:00${d.offset || '+03:00'}`); let dep = Date.parse(`${d.date}T${d.std || d.report || '00:00'}:00${d.offset || '+03:00'}`); if (dep < rep) dep += 864e5;
+    const fl = d.type === 'FLT' || d.type === 'LAY'; return { ...d, rep, dep, arr: (fl ? dep : rep) + (d.minutes || 0) * 60000, fl };
+  }).filter(d => Number.isFinite(d.rep)).sort((a, b) => a.rep - b.rep);
+  const flights = rows.filter(d => d.fl);
+  let status = 'At home base';
+  const air = flights.find(d => d.dep <= now && d.arr > now);
+  if (air) status = `✈️ Flying ${h(air.no)} ${h(air.origin)} → ${h(air.dest)} · lands about ${hm(air.arr)} (KSA time)`;
+  else { const last = flights.filter(d => d.arr <= now).pop(), next = flights.find(d => d.dep > now);
+    if (last && next && last.type === 'LAY' && next.origin === last.dest) status = `🛏 On layover in ${h(last.dest)} · flies back ${day(next.dep)} ${hm(next.dep)} (KSA time)`;
+    else if (rows.find(d => d.type === 'SBY' && d.rep <= now && d.arr > now)) status = '📟 On standby'; }
+  const list = rows.filter(d => d.arr > now - 3600e3 && d.rep < now + 14 * 864e5).map(d => {
+    const what = d.fl ? `${h(d.no)} · ${h(d.origin)} → ${h(d.dest)}` : ({ OFF: 'Day off', LEAVE: 'Leave', SBY: 'Standby', TRN: 'Training' }[d.type] || h(d.no || d.type));
+    const when = d.type === 'OFF' || d.type === 'LEAVE' ? '' : d.fl ? `${hm(d.dep)} → ${hm(d.arr)}${d.type === 'LAY' && d.nights ? ` · ${d.nights} night${d.nights > 1 ? 's' : ''} away` : ''}` : `${hm(d.rep)} → ${hm(d.arr)}`;
+    return `<div class="r ${d.type}"><b>${day(d.rep)}</b><div><span>${what}</span><small>${when}</small></div></div>`;
+  }).join('') || '<p class="m">Nothing scheduled in the next 14 days.</p>';
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${h(u.name || 'Crew')} · Sama</title>
+<style>body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Arial,sans-serif;background:#04070d;color:#eef3fb}main{max-width:560px;margin:auto;padding:22px 16px}h1{font-size:22px;margin:0 0 4px}.m{color:#8794a8;font-size:13px}.s{background:linear-gradient(150deg,#12284a,#0b111b);border:1px solid #244672;border-radius:18px;padding:16px;margin:16px 0;font-size:17px;font-weight:700}.r{display:grid;grid-template-columns:96px 1fr;gap:10px;padding:11px 0;border-bottom:1px solid #1d2838}.r small{display:block;color:#8794a8}.r.OFF span,.r.LEAVE span{color:#3ddc97}.r.SBY span{color:#ffc65c}</style></head>
+<body><main><h1>${h(u.name || 'Crew member')}</h1><div class="m">Shared roster · times in Saudi time (KSA) · updated ${day(now)} ${hm(now)}</div><div class="s">${status}</div>${list}<p class="m">Read-only view shared from Sama. Crew names and personal details are not included.</p></main></body></html>`;
+}
+
 async function api(req, res, url) {
   const ip = (process.env.TRUST_PROXY && req.headers['x-forwarded-for']?.split(',')[0].trim()) || req.socket.remoteAddress;
   if (url.pathname === '/api/track' && req.method === 'GET') return trackApi(req, res, url, ip);
@@ -309,6 +336,10 @@ async function api(req, res, url) {
     if (!s?.endpoint || !s?.keys) return send(res, 400, { error: 'اشتراك غير صالح' });
     a.u.push = [...(a.u.push || []).filter(x => x.endpoint !== s.endpoint), s].slice(-5); save(); return send(res, 200, { ok: true });
   }
+  if (url.pathname === '/api/share') {
+    if (url.searchParams.get('reset') === '1' || !a.u.share) { a.u.share = crypto.randomBytes(15).toString('hex'); save(); }
+    return send(res, 200, { path: '/f/' + a.u.share });
+  }
   if (url.pathname === '/api/calendar') {
     if (url.searchParams.get('reset') === '1' || !a.u.cal) { a.u.cal = crypto.randomBytes(18).toString('hex'); save(); }
     return send(res, 200, { path: '/cal/' + a.u.cal + '.ics' });
@@ -324,6 +355,13 @@ http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   try {
     if (url.pathname.startsWith('/api/')) return await api(req, res, url);
+    const fm = url.pathname.match(/^\/f\/([a-f0-9]{30})$/);
+    if (fm) {
+      const u = Object.values(DB.users).find(x => x.share === fm[1]);
+      if (!u) { res.writeHead(404); return res.end('Not found'); }
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', 'X-Robots-Tag': 'noindex' });
+      return res.end(sharePage(u));
+    }
     const cm = url.pathname.match(/^\/cal\/([a-f0-9]{36})\.ics$/);
     if (cm) {
       const u = Object.values(DB.users).find(x => x.cal === cm[1]);
