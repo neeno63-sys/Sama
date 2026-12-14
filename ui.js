@@ -316,8 +316,14 @@
       '<textarea name="notes" maxlength="600" placeholder="' + T('Room tips, transport, gym, SIM card, money exchange…', 'نصايح الغرفة، المواصلات، النادي، الشريحة، الصرافة…') + '">' + esc(st.notes || '') + '</textarea>' +
       '<textarea name="spots" maxlength="600" placeholder="' + T('My spots: food, coffee, shopping, walks…', 'أماكني: أكل، قهوة، تسوق، مشي…') + '">' + esc(st.spots || '') + '</textarea>' +
       '<button class="btn primary">' + T('Save', 'حفظ') + '</button></form>' +
+      '<div class="card stack"><div class="row"><h3>' + T('Packing', 'الشنطة') + '</h3><button class="ghost-btn" onclick="resetPack(\'' + code + '\')">' + T('Reset', 'تصفير') + '</button></div><div id="packtips" class="stack"></div>' +
+        BASE_PACK.map((x, k) => '<label class="pack-row"><input type="checkbox"' + ((st.pack || {})[k] ? ' checked' : '') + ' onchange="togglePack(\'' + code + '\',' + k + ',this.checked)"> ' + T(x, x) + '</label>').join('') + '</div>' +
+      '<div class="card stack"><h3>' + T('Expenses here', 'مصاريفي هنا') + '</h3>' + expenseForm(code) + '<div id="explist" class="stack"></div></div>' +
       (v.length ? '<div class="card stack"><h3>' + T('Your layovers here', 'مبيتاتك هنا') + '</h3>' + v.slice(0, 8).map(d => '<button class="fw-row" onclick="openTrip(\'' + d.id + '\')"><span class="ltr">' + dm(departure(d), tz(d.origin)) + '</span><b class="ltr">' + esc(d.no) + '</b><span class="muted">' + d.nights + T(' night', ' ليلة') + (d.nights > 1 ? T('s', '') : '') + '</span></button>').join('') + '</div>' : ''));
+    const ex = document.getElementById('explist'); if (ex) expenseList(code, ex);
+    const nextLay = v.filter(d => end(d) > Date.now()).pop();
     weather(code).then(w => {
+      const pt = document.getElementById('packtips'); if (pt) { const tips = packTips(w, nextLay ? nextLay.nights : 0); pt.innerHTML = tips.length ? tips.map(t => '<div class="pack-tip">' + t + '</div>').join('') : ''; }
       const el = document.getElementById('wx'); if (!el) return;
       if (!w || !w.daily) { el.textContent = T('Weather not available right now.', 'الطقس غير متاح الآن.'); return; }
       const lay = new Set(); v.forEach(d => { for (let k = 0; k <= d.nights; k++) lay.add(addDays(d.date, k)); });
@@ -336,6 +342,88 @@
     const codes = [...new Set(S.duties.filter(isFlight).map(d => d.dest).concat(Object.keys(S.stations || {})))].filter(c => c && c !== (S.prefs.base || 'JED'));
     codes.sort((a, b) => visits(b).length - visits(a).length || a.localeCompare(b));
     modal(T('Stations', 'المحطات'), codes.length ? codes.map(c => { const st = (S.stations || {})[c] || {}, i = STN[c] || [c]; return '<button class="cn-item" onclick="openStation(\'' + c + '\')"><div><b class="ltr">' + esc(c) + ' · ' + esc(i[0]) + '</b>' + (st.tag === 'fav' ? ' <span style="color:#ff6b81">♥</span>' : st.tag === 'avoid' ? ' <span style="color:#ff6b81">✕</span>' : '') + '<small>' + visits(c).length + T(visits(c).length === 1 ? ' layover' : ' layovers', ' مبيت') + (st.hotel ? ' · ' + esc(st.hotel) : '') + '</small></div></button>'; }).join('') : '<div class="empty">' + T('Your destinations appear here after your roster syncs.', 'محطاتك تظهر هنا بعد مزامنة الجدول.') + '</div>');
+  };
+
+  /* ================= Layover expenses (local currency -> SAR) ================= */
+  const RK2 = 'sama-fx';
+  async function fxRates() {
+    try { const c = JSON.parse(localStorage.getItem(RK2) || 'null'); if (c && Date.now() - c.t < 12 * 3600e3) return c.r; } catch (e) {}
+    try { const r = await fetch('https://open.er-api.com/v6/latest/SAR'); const j = await r.json(); if (j && j.rates) { try { localStorage.setItem(RK2, JSON.stringify({ t: Date.now(), r: j.rates })); } catch (e) {} return j.rates; } } catch (e) {}
+    try { const c = JSON.parse(localStorage.getItem(RK2) || 'null'); return c && c.r; } catch (e) { return null; }
+  }
+  const toSAR = (amt, cur, rates) => cur === 'SAR' ? amt : rates && rates[cur] ? amt / rates[cur] : null;
+  const money = (n, cur) => (Math.round(n * 100) / 100).toLocaleString('en-US', { maximumFractionDigits: 2 }) + ' ' + cur;
+  const CATS = [['food', '🍽', 'Food'], ['transport', '🚕', 'Transport'], ['shop', '🛍', 'Shopping'], ['other', '•', 'Other']];
+  function expenseForm(code) {
+    const cur = (STN[code] || [])[2] || 'SAR';
+    return '<form class="exp-form" onsubmit="addExpense(event,\'' + code + '\')"><input name="amt" inputmode="decimal" placeholder="' + T('Amount', 'المبلغ') + '" required><input name="cur" value="' + cur + '" maxlength="3" style="text-transform:uppercase"><select name="cat">' + CATS.map(c => '<option value="' + c[0] + '">' + c[1] + ' ' + c[2] + '</option>').join('') + '</select><input name="note" placeholder="' + T('Note (optional)', 'ملاحظة (اختياري)') + '" maxlength="60"><button class="btn primary">+ ' + T('Add', 'إضافة') + '</button></form>';
+  }
+  async function expenseList(code, el) {
+    const list = (S.expenses || []).filter(x => !code || x.st === code).sort((a, b) => b.t - a.t);
+    if (!list.length) { el.innerHTML = '<div class="small muted">' + T('No expenses yet.', 'لا توجد مصاريف بعد.') + '</div>'; return; }
+    const rates = await fxRates(); let sar = 0, unk = false; const byCur = {};
+    list.forEach(x => { byCur[x.cur] = (byCur[x.cur] || 0) + x.amt; const v = toSAR(x.amt, x.cur, rates); if (v == null) unk = true; else sar += v; });
+    el.innerHTML = '<div class="exp-total"><b>' + money(sar, 'SAR') + (unk ? ' +' : '') + '</b><small>' + Object.entries(byCur).map(([c, v]) => money(v, c)).join(' · ') + '</small></div>' +
+      list.slice(0, 30).map(x => { const c = CATS.find(k => k[0] === x.cat) || CATS[3], v = toSAR(x.amt, x.cur, rates); return '<div class="exp-row"><span>' + c[1] + '</span><div><b>' + money(x.amt, x.cur) + '</b><small>' + (code ? '' : esc(x.st) + ' · ') + dm(x.t, 'Asia/Riyadh') + (x.note ? ' · ' + esc(x.note) : '') + '</small></div><span class="muted small">' + (v != null && x.cur !== 'SAR' ? '≈ ' + money(v, 'SAR') : '') + '</span><button class="ghost-btn" onclick="delExpense(\'' + x.id + '\',\'' + (code || '') + '\')">✕</button></div>'; }).join('') +
+      (rates ? '<small class="muted">' + T('Rates: open.er-api.com, refreshed every 12h', 'الأسعار من open.er-api.com وتتحدث كل 12 ساعة') + '</small>' : '<small class="muted">' + T('Exchange rates unavailable offline; totals shown per currency.', 'أسعار الصرف غير متاحة؛ المجاميع بكل عملة.') + '</small>');
+  }
+  window.addExpense = function (e, code) {
+    e.preventDefault(); const fd = new FormData(e.target), amt = parseFloat(String(fd.get('amt')).replace(',', '.'));
+    if (!(amt > 0)) return miniToast(T('Enter an amount', 'أدخل المبلغ'));
+    (S.expenses = S.expenses || []).push({ id: Math.random().toString(36).slice(2), st: code, amt, cur: String(fd.get('cur') || 'SAR').toUpperCase().slice(0, 3), cat: String(fd.get('cat') || 'other'), note: String(fd.get('note') || '').slice(0, 60), t: Date.now() });
+    save(); e.target.reset(); e.target.cur.value = (STN[code] || [])[2] || 'SAR'; miniToast(T('Added ✓', 'تمت الإضافة ✓'));
+    const el = document.getElementById('explist'); if (el) expenseList(code, el);
+  };
+  window.delExpense = function (id, code) {
+    S.expenses = (S.expenses || []).filter(x => x.id !== id); save();
+    const el = document.getElementById('explist'); if (el) expenseList(code || '', el);
+  };
+  window.openExpenses = function () {
+    modal(T('Layover expenses', 'مصاريف المبيت'), '<div id="explist" class="stack"></div>');
+    expenseList('', document.getElementById('explist'));
+  };
+
+  /* ================= Packing helper (from weather + nights) ================= */
+  const BASE_PACK = ['Passport', 'Crew ID & licence', 'Uniform & spare shirt', 'Phone charger & power bank', 'Plug adapter', 'Medication', 'Local cash / card'];
+  function packTips(w, nights) {
+    const t = [];
+    if (w && w.daily) {
+      const mx = Math.max(...w.daily.temperature_2m_max), mn = Math.min(...w.daily.temperature_2m_min), wet = w.daily.weather_code.some(c => c >= 51 && c <= 82 || c >= 95), snow = w.daily.weather_code.some(c => c >= 71 && c <= 77 || c === 85 || c === 86);
+      if (mn <= 12) t.push('🧥 ' + T('Warm jacket (lows ' + Math.round(mn) + '°)', 'جاكيت ثقيل (أقل حرارة ' + Math.round(mn) + '°)'));
+      else if (mn <= 18) t.push('🧶 ' + T('Light layer for evenings', 'لبس خفيف للمساء'));
+      if (mx >= 32) t.push('🕶 ' + T('Sunscreen & light clothes (highs ' + Math.round(mx) + '°)', 'واقي شمس ولبس خفيف (أعلى حرارة ' + Math.round(mx) + '°)'));
+      if (wet) t.push('☂️ ' + T('Umbrella — rain expected', 'شمسية — متوقع أمطار'));
+      if (snow) t.push('🧤 ' + T('Gloves & boots — snow', 'قفازات وجزمة — ثلج'));
+    }
+    if (nights) t.push('👕 ' + T((nights + 1) + ' outfits for ' + nights + ' night' + (nights > 1 ? 's' : ''), (nights + 1) + ' طقم لـ ' + nights + ' ليلة'));
+    return t;
+  }
+  window.togglePack = function (code, i, on) { const st = stData(code); st.pack = st.pack || {}; st.pack[i] = on; save(); };
+  window.resetPack = function (code) { stData(code).pack = {}; save(); openStation(code); };
+
+  /* ================= Logbook & yearly stats ================= */
+  window.openLogbook = function (year) {
+    const flights = S.duties.filter(d => isFlight(d) && departure(d) < Date.now());
+    const years = [...new Set(flights.map(d => d.date.slice(0, 4)))].sort().reverse(); year = year || years[0] || String(new Date().getFullYear());
+    const L = flights.filter(d => d.date.startsWith(year));
+    const mins = L.reduce((a, d) => a + d.minutes, 0), nights = L.filter(d => d.type === 'LAY').reduce((a, d) => a + d.nights, 0);
+    const count = arr => { const m = {}; arr.forEach(x => { if (x) m[x] = (m[x] || 0) + 1; }); return Object.entries(m).sort((a, b) => b[1] - a[1]); };
+    const dests = count(L.map(d => d.dest).filter(c => c !== (S.prefs.base || 'JED'))), regs = count(L.map(d => regOf(d) || d.aircraft)), types = count(L.map(d => d.equipment));
+    const CUR_C = { SAR: 'Saudi Arabia', EGP: 'Egypt', TRY: 'Turkey', AED: 'UAE', QAR: 'Qatar', BHD: 'Bahrain', KWD: 'Kuwait', OMR: 'Oman', JOD: 'Jordan', LBP: 'Lebanon', MAD: 'Morocco', GBP: 'United Kingdom', CHF: 'Switzerland', BAM: 'Bosnia', INR: 'India', PKR: 'Pakistan', BDT: 'Bangladesh', LKR: 'Sri Lanka', MVR: 'Maldives', NPR: 'Nepal', AFN: 'Afghanistan', MYR: 'Malaysia', IDR: 'Indonesia', THB: 'Thailand', PHP: 'Philippines', SGD: 'Singapore', CNY: 'China', JPY: 'Japan', KRW: 'South Korea', TND: 'Tunisia', DZD: 'Algeria', ETB: 'Ethiopia', KES: 'Kenya', ZAR: 'South Africa', SDG: 'Sudan', NGN: 'Nigeria', CAD: 'Canada', UZS: 'Uzbekistan', KZT: 'Kazakhstan', AZN: 'Azerbaijan', GEL: 'Georgia' };
+    const EU = { ATH: 'Greece', FRA: 'Germany', MUC: 'Germany', CDG: 'France', NCE: 'France', FCO: 'Italy', MXP: 'Italy', MAD: 'Spain', BCN: 'Spain', VIE: 'Austria', JFK: 'USA', IAD: 'USA', LAX: 'USA', DKR: 'Senegal' };
+    const countryOf = c => (typeof COUNTRY !== 'undefined' && COUNTRY[c]) || EU[c] || (STN[c] && CUR_C[STN[c][2]]) || '';
+    const countries = new Set(L.map(d => countryOf(d.dest)).filter(Boolean));
+    const longest = L.slice().sort((a, b) => b.minutes - a.minutes)[0];
+    const stat = (v, l) => '<div class="lb-stat"><b>' + v + '</b><small>' + l + '</small></div>';
+    const bar = (rows, lbl) => rows.length ? '<div class="card stack"><h3>' + lbl + '</h3>' + rows.slice(0, 6).map(([k, n]) => '<div class="lb-bar"><span class="ltr">' + esc(k) + (STN[k] ? ' <small class="muted">' + esc(STN[k][0]) + '</small>' : '') + '</span><i style="width:' + Math.max(8, Math.round(n / rows[0][1] * 100)) + '%"></i><b>' + n + '</b></div>').join('') + '</div>' : '';
+    modal(T('My logbook', 'سجلي'),
+      (years.length > 1 ? '<div class="tp-chips">' + years.map(y => '<button class="' + (y === year ? 'on' : '') + '" onclick="openLogbook(\'' + y + '\')"><b>' + y + '</b></button>').join('') + '</div>' : '') +
+      (L.length ? '<div class="lb-grid">' + stat(L.length, T('Flights', 'رحلات')) + stat(Math.floor(mins / 60) + 'h', T('Block', 'بلوك')) + stat(nights, T('Layover nights', 'ليالي مبيت')) + stat(countries.size, T('Countries', 'دول')) + stat(dests.length, T('Cities', 'مدن')) + stat(regs.length, T('Aircraft', 'طائرات')) + '</div>' +
+        (longest ? '<div class="card"><small class="muted">' + T('Longest flight', 'أطول رحلة') + '</small><div class="row"><b class="ltr">' + esc(longest.no) + ' ' + esc(longest.origin) + '→' + esc(longest.dest) + '</b><b>' + dur(longest.minutes * M) + '</b></div></div>' : '') +
+        bar(dests, T('Top destinations', 'أكثر الوجهات')) + bar(types, T('Aircraft types', 'أنواع الطائرات')) + bar(regs, T('Most flown aircraft', 'أكثر طائرة طرت عليها')) +
+        (countries.size ? '<div class="card stack"><h3>' + T('Countries', 'الدول') + '</h3><div class="stn-tags" style="justify-content:flex-start">' + [...countries].sort().map(c => '<span>' + esc(c) + '</span>').join('') + '</div></div>' : '')
+        : '<div class="empty">' + T('Completed flights from your roster appear here.', 'الرحلات المنتهية من جدولك تظهر هنا.') + '</div>') +
+      '<small class="muted">' + T('Based on the roster stored in Sama (portal history is limited to what the portal returns).', 'محسوبة من الجدول المحفوظ في سما (حسب ما ترجعه البوابة من تاريخ).') + '</small>');
   };
 
   /* ================= Layover status on Home ================= */
@@ -373,7 +461,7 @@
       if (nav) { nav.querySelectorAll('button').forEach(b => { if ((b.getAttribute('onclick') || '').includes("'pay'")) b.remove(); }); nav.style.gridTemplateColumns = 'repeat(' + nav.children.length + ',1fr)'; }
       if (tab === 'more') {
         const g = document.querySelector('#main .grid2');
-        if (g && !document.getElementById('paytile')) { const t = document.createElement('div'); t.innerHTML = tile('pay', T('Pay & allowances', 'البدلات'), T('Calculator', 'الحاسبة'), "go('pay')"); const el = t.firstElementChild; el.id = 'paytile'; g.prepend(el); const nt = document.createElement('div'); nt.innerHTML = tile('users', T('Crew notes', 'ملاحظات الزملاء'), T('Dots & history', 'النقاط والسجل'), 'openCrewNotes()'); g.prepend(nt.firstElementChild); const s2 = document.createElement('div'); s2.innerHTML = tile('map', T('Stations', 'المحطات'), T('Weather, hotel, notes', 'الطقس، الفندق، ملاحظات'), 'openStations()'); g.prepend(s2.firstElementChild); const c2 = document.createElement('div'); c2.innerHTML = tile('calendar', T('Calendar sync', 'مزامنة التقويم'), T('Auto-updating', 'يتحدّث تلقائيًا'), 'openCalSync()'); g.prepend(c2.firstElementChild); }
+        if (g && !document.getElementById('paytile')) { const t = document.createElement('div'); t.innerHTML = tile('pay', T('Pay & allowances', 'البدلات'), T('Calculator', 'الحاسبة'), "go('pay')"); const el = t.firstElementChild; el.id = 'paytile'; g.prepend(el); const nt = document.createElement('div'); nt.innerHTML = tile('users', T('Crew notes', 'ملاحظات الزملاء'), T('Dots & history', 'النقاط والسجل'), 'openCrewNotes()'); g.prepend(nt.firstElementChild); const s2 = document.createElement('div'); s2.innerHTML = tile('map', T('Stations', 'المحطات'), T('Weather, hotel, notes', 'الطقس، الفندق، ملاحظات'), 'openStations()'); g.prepend(s2.firstElementChild); const e2 = document.createElement('div'); e2.innerHTML = tile('pay', T('Expenses', 'المصاريف'), T('Layover spending', 'مصاريف المبيت'), 'openExpenses()'); g.prepend(e2.firstElementChild); const l2 = document.createElement('div'); l2.innerHTML = tile('chart', T('My logbook', 'سجلي'), T('Yearly stats', 'إحصائيات سنوية'), 'openLogbook()'); g.prepend(l2.firstElementChild); const c2 = document.createElement('div'); c2.innerHTML = tile('calendar', T('Calendar sync', 'مزامنة التقويم'), T('Auto-updating', 'يتحدّث تلقائيًا'), 'openCalSync()'); g.prepend(c2.firstElementChild); }
       }
     } catch (e) {}
   };
@@ -424,6 +512,9 @@
     '.stn{cursor:pointer}.tp-hotel{cursor:pointer}.wx-now{font-size:22px}.wx-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin-top:8px}.wx-days div{display:grid;justify-items:center;gap:1px;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:6px 0}.wx-days div.lay{border-color:#4cc2ff;background:#4cc2ff1a}.wx-days b{font-size:13px}.wx-days small{font-size:10px}',
     '.tagrow{display:flex;gap:8px}.tagpick input{position:absolute;opacity:0;pointer-events:none}.tagpick span{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-weight:700;font-size:13px;cursor:pointer}.tagpick.fav input:checked+span{background:#ff6b8126;border-color:#ff6b81;color:#ff8da0}.tagpick.ok input:checked+span{background:#4cc2ff22;border-color:#4cc2ff;color:#4cc2ff}.tagpick.avoid input:checked+span{background:#ffc65c22;border-color:#ffc65c;color:#ffc65c}',
     '.lay-now{display:flex;gap:11px;align-items:center;width:100%;text-align:start;color:inherit;font:inherit;border-color:#7c8cff66;background:linear-gradient(135deg,#7c8cff1f,#4cc2ff12);padding:11px 13px}.lay-now svg{color:#9cc3ff;flex-shrink:0}.lay-now b{display:block;font-size:14px}.lay-now small{color:var(--muted);font-size:11.5px}',
+    '.exp-form{display:grid;grid-template-columns:1fr 70px;gap:7px}.exp-form select,.exp-form input[name=note]{grid-column:1/-1}.exp-form .btn{grid-column:1/-1}.exp-total{display:grid;gap:2px;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:10px 12px}.exp-total b{font-size:20px;color:#4cc2ff}.exp-total small{color:var(--muted)}',
+    '.exp-row{display:grid;grid-template-columns:22px 1fr auto auto;gap:8px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line)}.exp-row small{display:block;color:var(--muted);font-size:11px}.pack-tip{background:#ffc65c14;border:1px solid #ffc65c44;border-radius:10px;padding:7px 10px;font-size:13px}.pack-row{display:flex;gap:9px;align-items:center;font-size:14px;padding:3px 0}',
+    '.lb-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.lb-stat{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:11px;display:grid;gap:2px}.lb-stat b{font-size:22px;color:#4cc2ff}.lb-stat small{font-size:11px;color:var(--muted)}.lb-bar{display:grid;grid-template-columns:110px 1fr 30px;gap:8px;align-items:center;font-size:13px}.lb-bar i{height:8px;border-radius:9px;background:linear-gradient(90deg,#4cc2ff,#7c8cff)}.lb-bar b{text-align:end}',
     '.crew-row{display:grid;grid-template-columns:44px minmax(0,1fr) auto;align-items:center;gap:10px;padding:11px 2px;font-size:14px;direction:ltr}.crew-row>span[style]{display:none}.crew-row .rk{font-size:12px;font-weight:800;color:var(--mint);background:#4cc2ff1a;border-radius:7px;padding:3px 0;text-align:center;min-width:0}.crew-row .nm{font-weight:600;font-size:13.5px;letter-spacing:.2px;white-space:normal;overflow:visible;line-height:1.3}.crew-row .bs{display:none}',
     '.pid{font-family:inherit;font-weight:900;font-size:15px;color:#fff;text-decoration:none;font-variant-numeric:tabular-nums;letter-spacing:.3px;background:#ffffff0f;border:1px solid var(--line);border-radius:8px;padding:4px 8px;cursor:pointer}.pid:active{background:#1f8f5544}.ghost-btn{padding:4px 9px;font-size:11.5px}',
     '#modalBody h3{margin-top:6px;font-size:12px;letter-spacing:1.2px;text-transform:uppercase;color:var(--muted)}',
