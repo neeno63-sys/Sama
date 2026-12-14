@@ -1,0 +1,241 @@
+/* CrewPulse — live flight tracker. Loaded after portal.js.
+   Data: free public ADS-B feeds (adsb.lol / airplanes.live / adsb.fi) + adsbdb for the route.
+   The server proxies them at /api/track (no CORS issues, cached); on a static host the browser calls them directly. */
+(function () {
+  'use strict';
+  const T = (en, ar) => (typeof isEN === 'function' && isEN() ? en : ar);
+  const RK = 'crewpulse-track-recent';
+  const TR = window.TR = { q: '', res: null, busy: false, err: '', timer: null, from: '' };
+
+  /* ---------- airports: lat, lon (used for distance / ETA when the route comes from the roster) ---------- */
+  const AP = {
+    JED: [21.6796, 39.1565], RUH: [24.9576, 46.6988], DMM: [26.4712, 49.7979], MED: [24.5534, 39.7051], ELQ: [26.3028, 43.774], TIF: [21.4834, 40.5443],
+    CAI: [30.1219, 31.4056], IST: [41.2753, 28.7519], SAW: [40.8986, 29.3092], DXB: [25.2528, 55.3644], AUH: [24.433, 54.6511], DOH: [25.2731, 51.608],
+    BAH: [26.2708, 50.6336], KWI: [29.2266, 47.9689], MCT: [23.5933, 58.2844], AMM: [31.7226, 35.9932], BEY: [33.8209, 35.4884], CMN: [33.3675, -7.5898],
+    ATH: [37.9364, 23.9445], FRA: [50.0379, 8.5622], LHR: [51.47, -0.4543], CDG: [49.0097, 2.5479], DEL: [28.5562, 77.1], BOM: [19.0896, 72.8656],
+    KUL: [2.7456, 101.7099], CGK: [-6.1256, 106.6559], BKK: [13.69, 100.7501], HKT: [8.1132, 98.3169], MNL: [14.5086, 121.0194], CAN: [23.3924, 113.2988],
+    PEK: [40.0801, 116.5846], PVG: [31.1443, 121.8083], NRT: [35.772, 140.3929], ICN: [37.4602, 126.4407], SIN: [1.3644, 103.9915], KHI: [24.9065, 67.1608],
+    ISB: [33.5605, 72.8495], LHE: [31.5216, 74.4036], DAC: [23.8433, 90.3978], TUN: [36.851, 10.2272], ALG: [36.691, 3.2154], ADD: [8.9779, 38.7993],
+    NBO: [-1.3192, 36.9278], JNB: [-26.1392, 28.246], JFK: [40.6413, -73.7781], FCO: [41.8003, 12.2389]
+  };
+  const TZ = { ELQ: 'Asia/Riyadh', TIF: 'Asia/Riyadh', SAW: 'Europe/Istanbul', AUH: 'Asia/Dubai', DOH: 'Asia/Qatar', BAH: 'Asia/Bahrain', KWI: 'Asia/Kuwait', MCT: 'Asia/Muscat', AMM: 'Asia/Amman', BEY: 'Asia/Beirut', CMN: 'Africa/Casablanca', FRA: 'Europe/Berlin', DEL: 'Asia/Kolkata', BOM: 'Asia/Kolkata', HKT: 'Asia/Bangkok', PEK: 'Asia/Shanghai', PVG: 'Asia/Shanghai', NRT: 'Asia/Tokyo', ICN: 'Asia/Seoul', SIN: 'Asia/Singapore', KHI: 'Asia/Karachi', ISB: 'Asia/Karachi', LHE: 'Asia/Karachi', DAC: 'Asia/Dhaka', TUN: 'Africa/Tunis', ALG: 'Africa/Algiers', ADD: 'Africa/Addis_Ababa', NBO: 'Africa/Nairobi', JNB: 'Africa/Johannesburg' };
+  const tzOf = c => ((window.airport || {})[c] || [])[1] || TZ[c] || '';
+  /* airline IATA prefix -> ICAO callsign prefix */
+  const AIRLINE = { SV: 'SVA', XY: 'KNE', F3: 'FAD', EK: 'UAE', QR: 'QTR', MS: 'MSR', TK: 'THY', BA: 'BAW', EY: 'ETD', GF: 'GFA', WY: 'OMA', KU: 'KAC', RJ: 'RJA', AI: 'AIC', PK: 'PIA', LH: 'DLH', AF: 'AFR' };
+
+  /* ---------- helpers ---------- */
+  const rad = x => x * Math.PI / 180, deg = x => x * 180 / Math.PI;
+  function nm(a, b) { // haversine, nautical miles
+    const dLa = rad(b[0] - a[0]), dLo = rad(b[1] - a[1]);
+    const h = Math.sin(dLa / 2) ** 2 + Math.cos(rad(a[0])) * Math.cos(rad(b[0])) * Math.sin(dLo / 2) ** 2;
+    return 2 * 3440.065 * Math.asin(Math.min(1, Math.sqrt(h)));
+  }
+  function gcPoints(a, b, n) { // great-circle interpolation
+    const A = [rad(a[0]), rad(a[1])], B = [rad(b[0]), rad(b[1])];
+    const d = 2 * Math.asin(Math.sqrt(Math.sin((A[0] - B[0]) / 2) ** 2 + Math.cos(A[0]) * Math.cos(B[0]) * Math.sin((A[1] - B[1]) / 2) ** 2));
+    if (!d) return [a, b];
+    const out = [];
+    for (let i = 0; i <= n; i++) {
+      const f = i / n, s1 = Math.sin((1 - f) * d) / Math.sin(d), s2 = Math.sin(f * d) / Math.sin(d);
+      const x = s1 * Math.cos(A[0]) * Math.cos(A[1]) + s2 * Math.cos(B[0]) * Math.cos(B[1]);
+      const y = s1 * Math.cos(A[0]) * Math.sin(A[1]) + s2 * Math.cos(B[0]) * Math.sin(B[1]);
+      const z = s1 * Math.sin(A[0]) + s2 * Math.sin(B[0]);
+      out.push([deg(Math.atan2(z, Math.hypot(x, y))), deg(Math.atan2(y, x))]);
+    }
+    return out;
+  }
+  const dur = min => { min = Math.max(0, Math.round(min)); const h = Math.floor(min / 60), m = min % 60; return h ? h + 'h ' + String(m).padStart(2, '0') + 'm' : m + 'm'; };
+  const fmtT = (ms, tz) => { try { return new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: tz || 'UTC' }).format(new Date(ms)); } catch (e) { return '--:--'; } };
+  const num = n => Number(n).toLocaleString('en-US', { maximumFractionDigits: 0 });
+
+  /* ---------- query -> lookup kind ---------- */
+  function parse(raw) {
+    const q = String(raw || '').toUpperCase().replace(/\s+/g, '').trim();
+    if (!/^[A-Z0-9-]{2,10}$/.test(q)) return null;
+    let m = q.match(/^([A-Z0-9]{2})(\d{1,4}[A-Z]?)$/);
+    if (m && AIRLINE[m[1]]) return { kind: 'callsign', value: AIRLINE[m[1]] + m[2], label: q };
+    if (/^[A-Z]{3}\d{1,4}[A-Z]?$/.test(q)) return { kind: 'callsign', value: q, label: q };
+    if (/^HZ[A-Z0-9]{3,4}$/.test(q)) return { kind: 'reg', value: 'HZ-' + q.slice(2), label: 'HZ-' + q.slice(2) };
+    return { kind: 'reg', value: q, label: q };
+  }
+
+  /* ---------- fetching ---------- */
+  const PROVIDERS = [
+    ['https://api.adsb.lol/v2/', { callsign: 'callsign/', reg: 'reg/' }],
+    ['https://api.airplanes.live/v2/', { callsign: 'callsign/', reg: 'reg/' }]
+  ];
+  async function getJSON(url, ms) {
+    const c = new AbortController(), t = setTimeout(() => c.abort(), ms || 8000);
+    try { const r = await fetch(url, { signal: c.signal }); if (!r.ok) throw Error('HTTP ' + r.status); return await r.json(); } finally { clearTimeout(t); }
+  }
+  async function direct(p) {
+    let ac = null, err = '';
+    for (const [base, paths] of PROVIDERS) {
+      try { const j = await getJSON(base + paths[p.kind] + encodeURIComponent(p.value)); ac = (j.ac || []).filter(a => a.lat != null || a.alt_baro === 'ground'); break; } catch (e) { err = e.message; }
+    }
+    if (ac === null) throw Error(err || 'no data');
+    let route = null;
+    if (p.kind === 'callsign') { try { const j = await getJSON('https://api.adsbdb.com/v0/callsign/' + encodeURIComponent(p.value), 6000); route = j.response && j.response.flightroute || null; } catch (e) {} }
+    return { ac, route };
+  }
+  async function fetchLive(p) {
+    try { const r = await fetch('/api/track?q=' + encodeURIComponent(p.label)); if (r.ok) { const j = await r.json(); if (j && Array.isArray(j.ac)) return j; } } catch (e) {}
+    return direct(p);
+  }
+
+  /* ---------- roster match: find the duty for a flight number ---------- */
+  function dutyFor(label) {
+    const list = (window.S && S.duties || []).filter(d => d.no && d.no.replace(/\s+/g, '').toUpperCase() === label && ['FLT', 'LAY'].includes(d.type));
+    if (!list.length) return null;
+    const now = Date.now();
+    return list.map(d => ({ d, t: Math.abs(end(d) - now) })).sort((a, b) => a.t - b.t)[0].d;
+  }
+
+  /* ---------- build the view-model ---------- */
+  function model(p, data) {
+    const duty = dutyFor(p.label);
+    const ac = (data.ac || [])[0] || null, r = data.route;
+    let o = null, d = null, oc = '', dc = '';
+    if (r && r.origin && r.destination) {
+      oc = r.origin.iata_code; dc = r.destination.iata_code;
+      o = [r.origin.latitude, r.origin.longitude]; d = [r.destination.latitude, r.destination.longitude];
+    } else if (duty) {
+      oc = duty.origin; dc = duty.dest; o = AP[oc] || null; d = AP[dc] || null;
+    }
+    const m = { p, ac, duty, oc, dc, o, d, mock: !!data.mock, found: !!ac };
+    if (ac) {
+      m.reg = ac.r || ''; m.type = ac.t || ''; m.call = (ac.flight || '').trim() || p.value;
+      m.ground = ac.alt_baro === 'ground';
+      m.alt = m.ground ? 0 : Math.round(+ac.alt_baro || +ac.alt_geom || 0);
+      m.gs = Math.round(+ac.gs || 0); m.hdg = +(ac.track ?? ac.true_heading ?? 0); m.vs = Math.round(+ac.baro_rate || 0);
+      m.pos = (ac.lat != null && ac.lon != null) ? [+ac.lat, +ac.lon] : null;
+      m.seen = Math.round(+ac.seen_pos || +ac.seen || 0);
+      if (m.pos && d && !m.ground) {
+        m.left = nm(m.pos, d);
+        const spd = m.gs > 150 ? m.gs : 430;
+        m.eta = Date.now() + m.left / spd * 3600000;
+        m.minLeft = m.left / spd * 60;
+        if (o) { m.total = nm(o, d); m.prog = m.total > 0 ? Math.min(1, Math.max(0, 1 - m.left / m.total)) : 0; }
+      }
+    }
+    return m;
+  }
+
+  /* ---------- SVG map (no tiles: works offline, no external requests) ---------- */
+  function mapSVG(m) {
+    const W = 340, H = 190, pts = [m.o, m.d, m.pos].filter(Boolean);
+    if (!pts.length) return '';
+    const base = (m.o || m.pos)[1], wrap = lo => { let x = lo - base; while (x > 180) x -= 360; while (x < -180) x += 360; return x; };
+    const P = pts.map(p => [p[0], wrap(p[1])]);
+    const mid = P.reduce((s, p) => s + p[0], 0) / P.length, k = Math.max(0.2, Math.cos(rad(mid)));
+    let minX = Math.min(...P.map(p => p[1] * k)), maxX = Math.max(...P.map(p => p[1] * k)), minY = Math.min(...P.map(p => p[0])), maxY = Math.max(...P.map(p => p[0]));
+    const padX = Math.max(2, (maxX - minX) * 0.18), padY = Math.max(2, (maxY - minY) * 0.25);
+    minX -= padX; maxX += padX; minY -= padY; maxY += padY;
+    const sc = Math.min(W / (maxX - minX), H / (maxY - minY)), ox = (W - (maxX - minX) * sc) / 2, oy = (H - (maxY - minY) * sc) / 2;
+    const X = lo => ox + (wrap(lo) * k - minX) * sc, Y = la => oy + (maxY - la) * sc;
+    let s = '<svg viewBox="0 0 ' + W + ' ' + H + '" class="trmap" role="img" aria-label="Flight map">';
+    for (let i = 1; i < 4; i++) s += '<line x1="' + (W * i / 4) + '" y1="0" x2="' + (W * i / 4) + '" y2="' + H + '" class="g"/>';
+    for (let i = 1; i < 3; i++) s += '<line x1="0" y1="' + (H * i / 3) + '" x2="' + W + '" y2="' + (H * i / 3) + '" class="g"/>';
+    if (m.o && m.d) {
+      const path = gcPoints(m.o, m.d, 48).map(p => X(p[1]).toFixed(1) + ',' + Y(p[0]).toFixed(1));
+      if (m.pos) {
+        let bi = 0, bd = 1e9; gcPoints(m.o, m.d, 48).forEach((p, i) => { const dd = nm(p, m.pos); if (dd < bd) { bd = dd; bi = i; } });
+        s += '<polyline points="' + path.slice(0, bi + 1).join(' ') + '" class="done"/><polyline points="' + path.slice(bi).join(' ') + '" class="todo"/>';
+      } else s += '<polyline points="' + path.join(' ') + '" class="todo"/>';
+    }
+    [[m.o, m.oc], [m.d, m.dc]].forEach(([p, c]) => { if (p) s += '<circle cx="' + X(p[1]).toFixed(1) + '" cy="' + Y(p[0]).toFixed(1) + '" r="4.5" class="ap"/><text x="' + X(p[1]).toFixed(1) + '" y="' + (Y(p[0]) - 9).toFixed(1) + '" class="apt">' + esc(c) + '</text>'; });
+    if (m.pos) s += '<g transform="translate(' + X(m.pos[1]).toFixed(1) + ' ' + Y(m.pos[0]).toFixed(1) + ') rotate(' + m.hdg.toFixed(0) + ')"><path d="M0 -13 L3 -4 L12 1 L12 4 L3 2 L2.5 9 L6 11.5 L6 13 L0 11.5 L-6 13 L-6 11.5 L-2.5 9 L-3 2 L-12 4 L-12 1 L-3 -4 Z" class="pl"/></g>';
+    return s + '</svg>';
+  }
+
+  /* ---------- result view ---------- */
+  function stat(k, v) { return '<div><small>' + k + '</small><b class="stat ltr" style="font-size:18px">' + v + '</b></div>'; }
+  function resultHTML() {
+    const m = TR.res;
+    if (TR.busy && !m) return '<div class="card muted">' + T('Searching…', 'جاري البحث…') + '</div>';
+    if (TR.err) return '<div class="notice">' + esc(TR.err) + '</div>';
+    if (!m) return '<div class="muted small">' + T('Enter a flight number (SV758) or a registration (HZ-AK28) to see where the aircraft is now.', 'اكتب رقم الرحلة (SV758) أو تسجيل الطائرة (HZ-AK28) لمعرفة مكان الطائرة الآن.') + '</div>';
+    let h = '';
+    if (m.mock) h += '<div class="notice">' + T('DEMO DATA — not a real aircraft.', 'بيانات تجريبية — ليست طائرة حقيقية.') + '</div>';
+    if (!m.found) {
+      h += '<div class="card stack"><div class="row"><b class="ltr">' + esc(m.p.label) + '</b><span class="pill">' + T('NOT AIRBORNE / NOT FOUND', 'غير ظاهرة حاليًا') + '</span></div>' +
+        '<div class="muted small">' + T('No live position for this flight right now. It may not have departed yet, may have landed, or its transponder is not covered by the free feeds.', 'ما في موقع مباشر لهذه الرحلة الحين. يمكن ما أقلعت بعد، أو وصلت، أو ما تغطيها المصادر المجانية.') + '</div>';
+      if (m.duty) h += '<div class="divider"></div><div class="row"><span class="muted">' + T('Scheduled', 'حسب الجدول') + '</span><b class="ltr">' + esc(m.duty.origin) + ' → ' + esc(m.duty.dest) + ' · ' + esc(m.duty.date) + ' · STD ' + esc(m.duty.std) + '</b></div>' +
+        '<div class="row"><span class="muted">' + T('Scheduled arrival', 'الوصول المجدول') + '</span><b class="ltr">' + fmtT(end(m.duty), tzOf(m.duty.dest)) + ' LT</b></div>';
+      return h + '</div>';
+    }
+    const status = m.ground ? T('ON GROUND', 'على الأرض') : T('IN FLIGHT', 'في الجو');
+    h += '<div class="card stack"><div class="row"><div><b class="ltr" style="font-size:20px">' + esc(m.call) + '</b><div class="small muted ltr">' + esc([m.reg, m.type].filter(Boolean).join(' · ')) + '</div></div><span class="pill ' + (m.ground ? '' : 'FLT') + '">' + status + '</span></div>';
+    if (m.oc || m.dc) h += '<div class="route"><span>' + esc(m.oc || '—') + '</span><span class="plane">✈</span><span>' + esc(m.dc || '—') + '</span></div>';
+    if (m.prog != null) h += '<div class="trbar"><i style="width:' + Math.round(m.prog * 100) + '%"></i></div><div class="row small muted"><span>' + Math.round(m.prog * 100) + '%</span><span class="ltr">' + num(m.left) + ' nm ' + T('to go', 'متبقي') + '</span></div>';
+    if (m.minLeft != null) {
+      const tz = tzOf(m.dc);
+      h += '<div class="grid2"><div><small>' + T('Time remaining', 'الوقت المتبقي للوصول') + '</small><b class="time ltr">' + dur(m.minLeft) + '</b></div>' +
+        '<div><small>' + T('ETA', 'الوصول المتوقع') + (tz ? ' LT' : ' UTC') + '</small><b class="time ltr">' + fmtT(m.eta, tz) + '</b><div class="small muted ltr">' + fmtT(m.eta, 'Asia/Riyadh') + ' KSA</div></div></div>';
+    } else if (!m.ground) h += '<div class="muted small">' + T('Destination unknown for this flight — showing position only. Add it to your roster or search by flight number to get the time remaining.', 'الوجهة غير معروفة لهذه الرحلة — أعرض الموقع فقط. أضفها لجدولك أو ابحث برقم الرحلة لمعرفة الوقت المتبقي.') + '</div>';
+    h += mapSVG(m);
+    h += '<div class="grid3">' + stat(T('Altitude', 'الارتفاع'), m.ground ? 'GND' : num(m.alt) + ' ft') + stat(T('Speed', 'السرعة'), num(m.gs) + ' kt') + stat(T('Heading', 'الاتجاه'), Math.round(m.hdg) + '°') + '</div>';
+    h += '<div class="small muted ltr">' + T('Updated ', 'آخر تحديث ') + (m.seen ? m.seen + 's ago' : 'now') + ' · ' + T('auto-refresh 20s', 'تحديث تلقائي كل 20 ث') + '</div></div>';
+    return h;
+  }
+
+  /* ---------- recent searches ---------- */
+  const recent = () => { try { return JSON.parse(localStorage.getItem(RK) || '[]'); } catch (e) { return []; } };
+  const remember = q => { try { localStorage.setItem(RK, JSON.stringify([q, ...recent().filter(x => x !== q)].slice(0, 5))); } catch (e) {} };
+
+  /* ---------- screens ---------- */
+  const title = () => T('Track flight', 'تتبع رحلة');
+  const open = () => $('dialog').open && $('modalTitle').textContent === title();
+  function paint() {
+    const el = $('trres'); if (el) { el.innerHTML = resultHTML(); if (window.applyLang) applyLang(); }
+  }
+  function formHTML() {
+    const rc = recent();
+    return '<div class="modal stack">' +
+      (TR.from ? '<button class="btn" onclick="detail(\'' + esc(TR.from) + '\')">← ' + T('Back to flight', 'رجوع للرحلة') + '</button>' : '') +
+      '<form class="row" onsubmit="event.preventDefault();trackGo($(\'trq\').value)" style="gap:8px"><input id="trq" class="ltr" dir="ltr" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="' + T('FLIGHT NUMBER OR REGISTRATION', 'رقم الرحلة أو تسجيل الطائرة') + '" value="' + esc(TR.q) + '"><button class="btn primary" type="submit" style="white-space:nowrap">' + T('Track', 'تتبع') + '</button></form>' +
+      (rc.length ? '<div class="row" style="justify-content:flex-start;flex-wrap:wrap;gap:6px"><span class="small muted">' + T('Recent:', 'الأخيرة:') + '</span>' + rc.map(x => '<button class="btn" style="min-height:34px;padding:4px 10px" onclick="trackGo(\'' + esc(x) + '\')">' + esc(x) + '</button>').join('') + '</div>' : '') +
+      '<div id="trres" class="stack"></div></div>';
+  }
+  window.trackOpen = function (q, from) {
+    TR.from = from || ''; TR.q = q || TR.q || ''; TR.res = null; TR.err = '';
+    modal(title(), formHTML());
+    paint();
+    if (TR.q) window.trackGo(TR.q);
+  };
+  window.trackFlight = (no, id) => window.trackOpen(no, id);
+  window.trackGo = async function (raw) {
+    const p = parse(raw);
+    clearTimeout(TR.timer);
+    if (!p) { TR.err = T('Enter a valid flight number or registration.', 'اكتب رقم رحلة أو تسجيل طائرة صحيح.'); TR.res = null; paint(); return; }
+    TR.q = p.label; TR.err = ''; TR.busy = true; paint();
+    const inp = $('trq'); if (inp) inp.value = p.label;
+    try {
+      const data = await fetchLive(p);
+      TR.res = model(p, data); TR.busy = false; remember(p.label);
+    } catch (e) {
+      TR.busy = false; TR.res = null;
+      TR.err = T('Could not reach the flight data service. Check your connection and try again.', 'تعذر الوصول لخدمة بيانات الرحلات. تأكد من الاتصال وحاول مرة ثانية.');
+    }
+    paint();
+    if (TR.res && TR.res.found && !TR.res.ground) TR.timer = setTimeout(() => { if (open() && TR.q === p.label) window.trackGo(p.label); }, 20000);
+  };
+
+  /* ---------- Home card ---------- */
+  window.trackCard = function () {
+    const rc = recent(), nd = typeof nextDuty === 'function' ? nextDuty() : null, next = nd && nd.no && ['FLT', 'LAY'].includes(nd.type) ? nd.no.replace(/\s+/g, '') : '';
+    return '<div class="card stack"><div class="row"><h2>' + T('Flight tracker', 'تتبع الرحلات') + '</h2></div>' +
+      '<form class="row" onsubmit="event.preventDefault();trackOpen($(\'trhome\').value)" style="gap:8px"><input id="trhome" class="ltr" dir="ltr" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="' + T('FLIGHT NUMBER OR REGISTRATION', 'رقم الرحلة أو تسجيل الطائرة') + '"><button class="btn primary" type="submit" style="white-space:nowrap">' + T('Track', 'تتبع') + '</button></form>' +
+      '<div class="row" style="justify-content:flex-start;flex-wrap:wrap;gap:6px">' +
+      (next ? '<button class="btn" style="min-height:34px;padding:4px 10px" onclick="trackOpen(\'' + esc(next) + '\')">✈ ' + T('My next: ', 'رحلتي: ') + esc(next) + '</button>' : '') +
+      rc.slice(0, 3).map(x => '<button class="btn" style="min-height:34px;padding:4px 10px" onclick="trackOpen(\'' + esc(x) + '\')">' + esc(x) + '</button>').join('') + '</div></div>';
+  };
+
+  /* ---------- styles ---------- */
+  const st = document.createElement('style');
+  st.textContent = '.trmap{width:100%;height:auto;background:var(--panel2);border:1px solid var(--line);border-radius:14px}.trmap .g{stroke:var(--line);stroke-width:.6}.trmap .todo{fill:none;stroke:var(--muted);stroke-width:1.6;stroke-dasharray:4 4}.trmap .done{fill:none;stroke:var(--mint);stroke-width:2.2}.trmap .ap{fill:var(--bg);stroke:var(--text);stroke-width:1.5}.trmap .apt{fill:var(--text);font:700 10px system-ui;text-anchor:middle}.trmap .pl{fill:var(--mint);stroke:#000;stroke-width:.6}.trbar{height:7px;background:var(--panel2);border-radius:9px;overflow:hidden;border:1px solid var(--line)}.trbar i{display:block;height:100%;background:var(--mint)}';
+  document.head.appendChild(st);
+
+  /* the inline script rendered Home before this file loaded; render again so the card appears */
+  try { if (typeof render === 'function') render(); } catch (e) {}
+})();

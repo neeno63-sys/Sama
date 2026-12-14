@@ -1,0 +1,211 @@
+'use strict';
+/**
+ * Portal adapter — the ONLY file that knows how the CAE crew portal works.
+ *
+ *   fetchRoster({username, password}) -> Promise<Array<Duty>>
+ *   throw Object.assign(new Error('AUTH'), {code:'AUTH'})  on wrong credentials
+ *
+ * Duty = { date:'YYYY-MM-DD', type:'FLT|LAY|SBY|OFF|TRN|LEAVE', no, origin, dest,
+ *          report:'HH:MM', std:'HH:MM', offset:'+03:00', minutes:Number,
+ *          nights, aircraft, hotel, service, crew }
+ *
+ * PORTAL_MODE=mock (default)  -> fake roster stored in data/mock-roster.json (edit it to simulate a change)
+ * PORTAL_MODE=live            -> liveFetch() below, which must be completed against the real portal.
+ */
+const fs = require('fs'), path = require('path');
+// trim: Windows "set X=live && node" keeps a trailing space in the value
+const MODE = String(process.env.PORTAL_MODE || 'mock').trim().toLowerCase();
+const DATA = process.env.DATA_DIR || path.join(__dirname, 'data');
+const PORTAL = {
+  login: 'https://communityportal.flightservices.cae.com/nextgen/auth/login',
+  app: 'https://caw-sv2.crew.flightservices.cae.com',
+};
+
+/* ---------- small HTTP helper with cookie jar + manual redirects (for liveFetch) ---------- */
+class Jar {
+  constructor() { this.c = new Map(); }
+  put(host, res) { for (const s of res.headers.getSetCookie?.() || []) { const [kv] = s.split(';'); const i = kv.indexOf('='); if (i > 0) this.c.set(host + '|' + kv.slice(0, i).trim(), kv.slice(i + 1)); } }
+  header(host) { return [...this.c].filter(([k]) => k.startsWith(host + '|')).map(([k, v]) => k.split('|')[1] + '=' + v).join('; '); }
+}
+async function request(jar, url, opts = {}, hops = 10) {
+  for (; hops > 0; hops--) {
+    const u = new URL(url);
+    const res = await fetch(url, { ...opts, redirect: 'manual', headers: { 'User-Agent': 'Mozilla/5.0 CrewPulse', Cookie: jar.header(u.host), ...opts.headers } });
+    jar.put(u.host, res);
+    if (res.status >= 300 && res.status < 400 && res.headers.get('location')) { url = new URL(res.headers.get('location'), url).href; opts = { method: 'GET' }; continue; }
+    return res;
+  }
+  throw new Error('Too many redirects');
+}
+
+/* ---------- LIVE: CAE / Flightscape community portal ----------
+ * Verified from a captured HAR (14 Dec 2026):
+ *   1) GET  {PORTAL}/community/ws/v1/auth/csrf-token         -> CSRF token (JWT, short-lived)
+ *   2) POST {PORTAL}/community/ws/v1/auth/authenticate        -> form: username, password
+ *           headers: csrf-token, cp-client=nextgen-ui, cp-client-version=2026.12.0
+ *   3) GET  {CREW}/?goto (session on the crew app), then GET {CREW}/rest/batch?includeUnpublished=true
+ * The roster JSON parsing (mapBatchToDuties) is still TODO: its shape was not captured.
+ */
+const PORTAL_HOST = 'https://communityportal.flightservices.cae.com';
+const CREW_HOST = 'https://caw-sv2.crew.flightservices.cae.com';
+const CP_HEADERS = { 'cp-client': 'nextgen-ui', 'cp-client-version': '2026.12.0', 'Accept': '*/*', 'Accept-Language': 'en-US,en;q=0.9,ar;q=0.8' };
+
+// One cookie store shared by both hosts (the portal and the crew app share the .cae.com session).
+class Cookies {
+  constructor() { this.m = new Map(); }
+  absorb(res) { for (const c of res.headers.getSetCookie?.() || []) { const kv = c.split(';')[0]; const i = kv.indexOf('='); if (i > 0) this.m.set(kv.slice(0, i).trim(), kv.slice(i + 1)); } }
+  header() { return [...this.m].map(([k, v]) => k + '=' + v).join('; '); }
+}
+async function hit(jar, url, opts = {}) {
+  let res = await fetch(url, { redirect: 'manual', ...opts, headers: { 'User-Agent': 'Mozilla/5.0 CrewPulse', Cookie: jar.header(), ...CP_HEADERS, ...(opts.headers || {}) } });
+  jar.absorb(res);
+  for (let i = 0; i < 8 && res.status >= 300 && res.status < 400 && res.headers.get('location'); i++) {
+    const next = new URL(res.headers.get('location'), url).href;
+    res = await fetch(next, { redirect: 'manual', headers: { 'User-Agent': 'Mozilla/5.0 CrewPulse', Cookie: jar.header(), ...CP_HEADERS } });
+    jar.absorb(res); url = next;
+  }
+  return res;
+}
+const findJwt = txt => (txt.match(/eyJ[\w-]+\.[\w-]+\.[\w-]+/) || [])[0];
+
+// Crew per flight. Only rank, name, staff number and seniority are kept; passports, visas, addresses etc. are ignored.
+const crewCache = new Map(); // activity id -> { t, text }
+const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+async function attachCrew(jar, json) {
+  let ok = 0, fail = 0;
+  for (const act of Object.values(json.schedule.activities)) {
+    if (act.activityType !== 'FLY') continue;
+    const hit0 = crewCache.get(act.id);
+    if (hit0 && Date.now() - hit0.t < 6 * 3600e3) { act.__crew = hit0.text; ok++; continue; }
+    try {
+      const fk = act.flightKey || {};
+      const ymd = String(act.scheduledStartDateTimeLocal || '').slice(0, 10).split('-');
+      const dateStr = ymd[0] + '-' + MON[Number(ymd[1]) - 1] + '-' + ymd[2];
+      const q = '?scheduledDepartureTime=' + encodeURIComponent(act.scheduledStartDateTime) + '&scheduledArrivalTime=' + encodeURIComponent(act.scheduledEndDateTime);
+      const url = CREW_HOST + '/rest/crewonflight/' + fk.flightNumber + '/' + dateStr + '/' + fk.departureAirportCode + '/' + fk.airlineCode + q;
+      const r = await hit(jar, url, { headers: { Accept: 'application/json' } });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const j = JSON.parse(await r.text());
+      const text = (j.crewOnFlightList || []).map(x => {
+        const m = x.crewMember || {};
+        const base = m.currentCrewBase || m.baseCode || m.crewBase || ''; return [m.rankCode || '', [m.firstName, m.lastName].filter(Boolean).join(' '), m.staffNumber ? 'ID ' + m.staffNumber : '', base ? 'BASE ' + base : ''].filter(Boolean).join(' · ');
+      }).join('\n');
+      crewCache.set(act.id, { t: Date.now(), text });
+      act.__crew = text; ok++;
+    } catch (e) { fail++; }
+  }
+  console.log('[crew] flights with crew: ' + ok + ', failed: ' + fail);
+}
+
+async function liveFetch({ username, password }) {
+  const jar = new Cookies();
+  // 1) CSRF token
+  const tr = await hit(jar, PORTAL_HOST + '/community/ws/v1/auth/csrf-token', { headers: { Accept: 'application/json' } });
+  const tok = findJwt(await tr.text());
+  if (!tok) throw Object.assign(new Error('تعذر جلب رمز الأمان من البوابة'), { code: 'CONFIG' });
+  // 2) Authenticate
+  const body = new URLSearchParams({ username, password }).toString();
+  const ar = await hit(jar, PORTAL_HOST + '/community/ws/v1/auth/authenticate', {
+    method: 'POST', body,
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8', 'csrf-token': tok, Origin: PORTAL_HOST, Referer: PORTAL_HOST + '/nextgen/auth/login' },
+  });
+  if (ar.status === 400 || ar.status === 401 || ar.status === 403) throw Object.assign(new Error('AUTH'), { code: 'AUTH' });
+  if (!ar.ok) throw Object.assign(new Error('فشل تسجيل الدخول للبوابة (HTTP ' + ar.status + ')'), { code: 'CONFIG' });
+  // 3) Open the crew app once so its session cookies are set, then read the schedule
+  await hit(jar, CREW_HOST + '/');
+  const br = await hit(jar, CREW_HOST + '/rest/batch?includeUnpublished=true', { headers: { Accept: 'application/json' } });
+  if (br.status === 401 || br.status === 403) throw Object.assign(new Error('AUTH'), { code: 'AUTH' });
+  if (!br.ok) throw Object.assign(new Error('تعذر سحب الجدول (HTTP ' + br.status + ')'), { code: 'CONFIG' });
+  const text = await br.text();
+  let json; try { json = JSON.parse(text); } catch (e) { json = null; }
+  const acts = json && json.schedule && json.schedule.activities ? Object.keys(json.schedule.activities).length : 0;
+  if (!acts) {
+    // Diagnostics only (no values): shows what the crew app returned to this session.
+    console.log('[portal] batch returned no activities. status=' + br.status + ' jsonKeys=' + (json ? Object.keys(json).slice(0, 8).join(',') : 'NOT_JSON') + ' cookies=' + [...jar.m.keys()].join(','));
+    throw Object.assign(new Error('البوابة رجعت جدول فاضي. تأكد إن حسابك فيه مناوبات، أو أرسل لي سطر [portal] اللي في نافذة السيرفر.'), { code: 'CONFIG' });
+  }
+  // Diagnostics (no personal values): activity types and how many rows we could map.
+  const types = {};
+  for (const x of Object.values(json.schedule.activities)) { const k = (x.activityType || "?") + "/" + (x.activitySubType || "?"); types[k] = (types[k] || 0) + 1; }
+  await attachCrew(jar, json);
+  const rows = mapBatchToDuties(json);
+  console.log("[portal] activities=" + acts + " types=" + JSON.stringify(types) + " mapped=" + rows.length);
+  if (!rows.length) throw Object.assign(new Error("البوابة رجعت " + acts + " نشاط لكن ما قدرنا نحولها لمناوبات. أرسل لي سطر [portal] من نافذة السيرفر."), { code: "CONFIG" });
+  rows.profileName = [json.profile && json.profile.firstName, json.profile && json.profile.lastName].filter(Boolean).join(' ');
+  return rows;
+}
+
+// Map the /rest/batch JSON (schedule.activities) to app Duty rows.
+//   FLY  -> FLT row (one per leg); the first leg of a duty gets the CHECK-IN time as Report
+//   HOTEL-> turns the leg that ends at that city into a LAY row with nights
+//   NON_OP OFF/STANDBY/LEAVE -> OFF / SBY / LEAVE rows
+function mapBatchToDuties(json) {
+  const s = json && json.schedule;
+  if (!s || !s.activities) throw Object.assign(new Error('رد الجدول غير متوقع من البوابة'), { code: 'CONFIG' });
+  const acts = Object.values(s.activities).filter(a => !a.canceled).sort((a, b) => (a.scheduledStartDateTime || '').localeCompare(b.scheduledStartDateTime || ''));
+  const loc = t => (t && t.length >= 22 ? { d: t.slice(0, 10), h: t.slice(11, 16), o: t.slice(16, 22) } : null);
+  const mins = (a, b) => Math.max(0, Math.round((Date.parse(b) - Date.parse(a)) / 60000));
+  const base = { offset: '+03:00', nights: 0, aircraft: '', hotel: '', service: '', crew: '', notes: '', alarm: true };
+  const checkIn = {};
+  for (const a of acts) if (a.activityType === 'CHECK' && a.activitySubType === 'IN') checkIn[a.dutyId] = a;
+  const firstFly = {};
+  for (const a of acts) if (a.activityType === 'FLY' && !(a.dutyId in firstFly)) firstFly[a.dutyId] = a.id;
+  const rows = [];
+  for (const a of acts) {
+    const st = loc(a.scheduledStartDateTimeLocal);
+    const en = loc(a.scheduledEndDateTimeLocal);
+    if (!st) continue;
+    const common = { ...base, offset: st.o, date: st.d };
+    if (a.activityType === 'FLY') {
+      const fk = a.flightKey || {};
+      const ci = checkIn[a.dutyId];
+      const report = firstFly[a.dutyId] === a.id && ci ? loc(ci.scheduledStartDateTimeLocal).h : st.h;
+      rows.push({ ...common, type: 'FLT', no: ((fk.airlineCode || 'SV') + (fk.flightNumber || '')).toUpperCase(),
+        origin: a.startAirportCode, dest: a.endAirportCode, report, std: st.h,
+        minutes: a.flightTime || mins(a.scheduledStartDateTime, a.scheduledEndDateTime),
+        aircraft: a.aircraftCode || '', equipment: a.equipmentTypeCode || '', crew: a.__crew || '', notes: a.subType === 'DEADHEAD' || a.activitySubType === 'DEADHEAD' ? 'Deadhead' : '',
+        _ref: a.id, _endUtc: a.scheduledEndDateTime, _endAirport: a.endAirportCode });
+    } else if (a.activityType === 'HOTEL' && en) {
+      rows.push({ ...common, type: 'HOTEL', origin: a.startAirportCode, dest: a.startAirportCode, _start: a.scheduledStartDateTime, _end: a.scheduledEndDateTime, _airport: a.startAirportCode });
+    } else if (a.activityType === 'NON_OP') {
+      const map = { OFF: 'OFF', STANDBY: 'SBY', LEAVE: 'LEAVE' };
+      const type = map[a.activitySubType];
+      if (!type) continue;
+      const durMin = en ? mins(a.scheduledStartDateTime, a.scheduledEndDateTime) : 0;
+      rows.push({ ...common, type, no: type === 'OFF' ? 'DAY OFF' : type === 'SBY' ? 'SB' : 'LEAVE', origin: '', dest: '',
+        report: type === 'OFF' ? '00:00' : st.h, std: type === 'OFF' ? '00:00' : st.h, minutes: type === 'OFF' ? 0 : durMin });
+    }
+  }
+  // Attach hotel stays to the leg that ended in that city (it becomes a layover row)
+  const hotels = rows.filter(r => r.type === 'HOTEL');
+  for (const h of hotels) {
+    const legs = rows.filter(r => r.type === 'FLT' && r._endAirport === h._airport && Date.parse(r._endUtc) <= Date.parse(h._start) + 3600000);
+    const leg = legs[legs.length - 1];
+    if (leg) { leg.type = 'LAY'; leg.nights = Math.max(1, Math.round((Date.parse(h._end) - Date.parse(h._start)) / 864e5)); }
+  }
+  return rows.filter(r => r.type !== 'HOTEL').map(({ _ref, _endUtc, _endAirport, _start, _end, _airport, ...r }) => r)
+    .sort((a, b) => (a.date + a.report).localeCompare(b.date + b.report));
+}
+
+/* ---------- MOCK ---------- */
+function mockFetch({ password }) {
+  if (password === 'wrong') throw Object.assign(new Error('AUTH'), { code: 'AUTH' });
+  const f = path.join(DATA, 'mock-roster.json');
+  if (!fs.existsSync(f)) {
+    const day = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+    const base = { offset: '+03:00', nights: 0, aircraft: '', hotel: '', service: '', crew: '' };
+    const r = [
+      { ...base, date: day(1), type: 'FLT', no: 'SV301', origin: 'JED', dest: 'CAI', report: '12:30', std: '14:00', minutes: 135, aircraft: 'A330-300' },
+      { ...base, date: day(2), type: 'OFF', no: 'DAY OFF', origin: 'JED', dest: 'JED', report: '00:00', std: '00:00', minutes: 0 },
+      { ...base, date: day(3), type: 'LAY', no: 'SV111', origin: 'JED', dest: 'LHR', report: '07:45', std: '09:15', minutes: 405, nights: 2, aircraft: 'B777-300ER', hotel: 'Mock London hotel' },
+      { ...base, date: day(6), type: 'FLT', no: 'SV1021', origin: 'JED', dest: 'RUH', report: '16:00', std: '17:15', minutes: 100, aircraft: 'A321neo' },
+    ];
+    fs.mkdirSync(DATA, { recursive: true });
+    fs.writeFileSync(f, JSON.stringify(r, null, 2));
+  }
+  return JSON.parse(fs.readFileSync(f, 'utf8'));
+}
+
+exports.mode = MODE;
+exports.Jar = Jar; exports.request = request; exports.PORTAL = PORTAL;
+exports.fetchRoster = async creds => (MODE === 'live' ? liveFetch(creds) : mockFetch(creds));

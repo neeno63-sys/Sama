@@ -1,0 +1,9 @@
+{
+  "name": "crewpulse-server",
+  "version": "3.0.0",
+  "private": true,
+  "description": "CrewPulse sync server: encrypted credential storage, roster polling, change detection, web-push",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=18.15" },
+  "optionalDependencies": { "web-push": "^3.6.7" }
+}

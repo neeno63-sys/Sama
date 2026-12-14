@@ -1,0 +1,107 @@
+/* CrewPulse — CAE crew-portal sync (talks to server/server.js). Loaded after the main script. */
+(function () {
+  const K = 'crewpulse-portal';
+  const P = window.P = { token: '', user: '', seq: -1, lastSync: null, err: '', authFailed: false, viewed: 0, notified: 0, unseen: 0, changes: [], busy: false, mode: '', offline: false };
+  try { const s = JSON.parse(localStorage.getItem(K) || '{}'); for (const k of ['token', 'user', 'seq', 'viewed', 'notified']) if (s[k] !== undefined) P[k] = s[k]; } catch (e) {}
+  const pSave = () => { try { localStorage.setItem(K, JSON.stringify({ token: P.token, user: P.user, seq: P.seq, viewed: P.viewed, notified: P.notified })); } catch (e) {} };
+  const ksa = t => new Date(t).toLocaleString('en-GB', { timeZone: 'Asia/Riyadh' }) + ' KSA';
+  const portalOpen = () => $('dialog').open && $('modalTitle').textContent === 'ربط بوابة CAE';
+
+  async function api(path, opts = {}) {
+    let r;
+    try { r = await fetch('/api' + path, { ...opts, headers: { 'Content-Type': 'application/json', ...(P.token ? { Authorization: 'Bearer ' + P.token } : {}) } }); }
+    catch (e) { P.offline = true; throw Error('تعذر الوصول للسيرفر'); }
+    P.offline = false;
+    let j = {}; try { j = await r.json(); } catch (e) {}
+    if (!r.ok) { const e = Error(j.error || 'خطأ ' + r.status); e.status = r.status; throw e; }
+    return j;
+  }
+
+  function applyRoster(list) {
+    const out = []; 
+    for (const r of list) { try { const d = normalize(r); d.id = r.id; d.src = 'portal'; d.demo = false; out.push(d); } catch (e) {} }
+    const k = d => [d.date, d.type, d.no, d.origin, d.dest].join('|'), pk = new Set(out.map(k));
+    S.duties = [...S.duties.filter(d => d.src !== 'portal' && !d.demo && !pk.has(k(d))), ...out];
+    save();
+    if (out.length && !out.some(d => d.date.slice(0, 7) === month)) { const today = new Date().toISOString().slice(0, 10); const up = out.map(d => d.date).sort(); month = ((up.find(x => x >= today)) || up[0]).slice(0, 7); }
+  }
+
+  function alertChanges(fresh) {
+    const text = fresh.length === 1 ? fresh[0].text : fresh.length + ' تغييرات جديدة في جدولك';
+    toast(text);
+    if (document.hidden && window.Notification && Notification.permission === 'granted' && navigator.serviceWorker)
+      navigator.serviceWorker.ready.then(r => r.showNotification('سما · تحديث الجدول', { body: text, icon: 'icon-192.png', tag: 'crewpulse-change', dir: 'rtl', lang: 'ar' })).catch(() => {});
+  }
+
+  function ingest(r) {
+    P.lastSync = r.lastSync; P.err = r.lastError || ''; P.authFailed = !!r.authFailed; P.changes = r.changes || []; P.mode = r.mode || P.mode; P.user = r.user || P.user; if (r.name && typeof S !== 'undefined' && !S.prefs.name) { S.prefs.name = r.name; save(); }
+    if (r.roster) applyRoster(r.roster);
+    P.seq = r.seq;
+    const fresh = P.changes.filter(c => c.ts > P.notified);
+    if (fresh.length) { P.notified = Math.max(...fresh.map(c => c.ts)); alertChanges(fresh); }
+    P.unseen = P.changes.filter(c => c.ts > P.viewed).length;
+    pSave();
+    if (!$('dialog').open) render(); else if (portalOpen() && P.token) openPortal(true);
+  }
+
+  async function pSync(manual) {
+    if (!P.token || P.busy) return;
+    P.busy = true;
+    try { ingest(manual ? await api('/sync', { method: 'POST' }) : await api('/roster?seq=' + P.seq)); if (manual) toast('تمت المزامنة'); }
+    catch (e) { if (e.status === 401) { P.token = ''; pSave(); render(); toast('انتهت الجلسة، سجّل الدخول من جديد'); } else if (manual) toast(e.message); }
+    finally { P.busy = false; }
+  }
+
+  window.openPortal = function (quiet) {
+    if (!P.token) {
+      modal('ربط بوابة CAE', `<div class="notice info">يُرسل اسم المستخدم وكلمة المرور إلى سيرفر التطبيق عبر HTTPS ويُحفظان <b>مشفّرين</b> هناك (لا يُحفظان في المتصفح). يجلب السيرفر جدولك تلقائيًا ويُنبّهك عند أي تغيير. يمكنك حذفهما في أي وقت.</div>
+      <form class="stack" onsubmit="portalLogin(event)">${field('اسم المستخدم', inp('username', '', 'text', 'required autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="200"'))}${field('كلمة المرور', inp('password', '', 'password', 'required autocomplete="current-password" maxlength="500"'))}
+      <label class="check"><input type="checkbox" required> أوافق على حفظ بيانات دخولي مشفّرة لجلب جدولي ومراقبة تغييراته.</label><button class="btn primary">ربط وجلب الجدول</button></form>`);
+      return;
+    }
+    if (!quiet) { P.viewed = Date.now(); P.unseen = 0; pSave(); }
+    const kind = { added: '＋', changed: '↻', removed: '－' };
+    modal('ربط بوابة CAE', `${P.mode === 'mock' ? '<div class="notice">وضع تجريبي: السيرفر يعمل ببيانات وهمية وليست من البوابة الحقيقية.</div>' : ''}
+      <div class="card stack"><div class="row"><span class="muted">الحساب</span><b class="ltr">${esc(P.user)}</b></div><div class="row"><span class="muted">آخر مزامنة</span><b class="ltr">${P.lastSync ? ksa(P.lastSync) : '—'}</b></div>${P.offline ? '<div class="notice">لا يوجد اتصال بالسيرفر حاليًا.</div>' : ''}${P.err ? `<div class="notice">${esc(P.err)}</div>` : ''}</div>
+      <div class="notice info">المناوبات القادمة من البوابة تتحدّث تلقائيًا، وأي تعديل يدوي عليها يُستبدل بنسخة البوابة.</div>
+      <div class="grid2"><button class="btn primary" onclick="pSyncNow()">${P.authFailed ? 'إعادة المحاولة' : 'مزامنة الآن'}</button><button class="btn" onclick="portalPush()">تفعيل الإشعارات</button></div>
+      <h3>آخر التغييرات</h3>${P.changes.map(c => `<div class="card row"><span>${kind[c.kind] || ''} ${esc(c.text)}</span><small class="ltr">${ksa(c.ts)}</small></div>`).join('') || '<div class="empty">لا توجد تغييرات بعد.</div>'}
+      <button class="btn danger" onclick="portalLogout()">قطع الربط وحذف بيانات الدخول</button>`);
+    render();
+  };
+  window.pSyncNow = () => pSync(true);
+
+  window.portalLogin = async function (e) {
+    e.preventDefault();
+    const f = e.target, btn = f.querySelector('button'); btn.disabled = true; btn.textContent = 'جارٍ التحقق…';
+    try {
+      const r = await api('/login', { method: 'POST', body: JSON.stringify({ username: f.username.value, password: f.password.value }) });
+      P.token = r.token; P.busy = false;
+      P.notified = P.viewed = Math.max(0, ...(r.changes || []).map(c => c.ts));
+      ingest(r); toast(r.mode === 'mock' ? 'تم الربط (وضع تجريبي)' : 'تم الربط وجلب الجدول'); openPortal(true);
+    } catch (err) { btn.disabled = false; btn.textContent = 'ربط وجلب الجدول'; toast(err.message); }
+  };
+
+  window.portalLogout = async function () {
+    if (!confirm('سيتم حذف بيانات الدخول من السيرفر وحذف الجدول المسحوب من البوابة من جهازك. متابعة؟')) return;
+    try { await api('/logout', { method: 'POST' }); } catch (e) { if (e.status !== 401) { toast(e.message); return; } }
+    P.token = ''; P.user = ''; P.seq = -1; P.changes = []; P.unseen = 0; pSave();
+    S.duties = S.duties.filter(d => d.src !== 'portal'); save(); closeModal(); render(); toast('تم قطع الربط وحذف البيانات');
+  };
+
+  const b64 = s => Uint8Array.from(atob((s + '='.repeat((4 - s.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+  window.portalPush = async function () {
+    try {
+      if (!window.Notification || !navigator.serviceWorker || !window.PushManager) throw Error('المتصفح لا يدعم الإشعارات (على الآيفون أضف التطبيق للشاشة الرئيسية أولًا)');
+      if (await Notification.requestPermission() !== 'granted') throw Error('لم يتم السماح بالإشعارات');
+      const { key } = await api('/push-key'), reg = await navigator.serviceWorker.ready;
+      const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(key) });
+      await api('/push', { method: 'POST', body: JSON.stringify({ subscription: sub }) });
+      toast('تم تفعيل إشعارات التحديث');
+    } catch (e) { toast(e.message); }
+  };
+
+  setInterval(() => { if (!document.hidden) pSync(false); }, 60000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) pSync(false); });
+  render(); setTimeout(() => pSync(false), 400);
+})();
