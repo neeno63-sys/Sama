@@ -1,6 +1,7 @@
 /* CrewPulse language dictionary: Arabic UI text -> English.
    Keys must match the Arabic strings exactly (after trimming). Missing keys fall back to Arabic. */
 window.EN = {
+'اضغط على اليوم لعرض التفاصيل':'Tap a day to see details',
 'عرض الطاقم':'View crew',
 'طاقم':'Crew',
 'لا يوجد طاقم مسجل لهذي الرحلة.':'No crew listed for this flight.',

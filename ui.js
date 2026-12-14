@@ -139,6 +139,63 @@
   // Tapping a flight anywhere opens its trip; other duties keep the original details
   window.detail = function (id) { const d = S.duties.find(x => x.id === id); if (d && isFlight(d)) return openTrip(id); return origDetail(id); };
 
+  /* ================= Roster calendar (compact, Crew Access style) ================= */
+  const CI = {
+    plane: '<svg viewBox="0 0 24 24" width="22" height="22"><path transform="rotate(90 12 12)" fill="currentColor" d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg>',
+    bed: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 20v-8a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v8M2 16h20M6 10V7a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3"/></svg>',
+    star: '<svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="m12 2.5 2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z"/></svg>',
+    clock: '<svg viewBox="0 0 24 24" width="22" height="22"><circle cx="12" cy="12" r="10" fill="currentColor"/><path d="M12 6.5V12H8" stroke="#0b0b0d" stroke-width="2.2" fill="none" stroke-linecap="round"/></svg>',
+    leave: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="15" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/><circle cx="15.5" cy="15" r="1.6" fill="currentColor"/></svg>',
+    book: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/></svg>'
+  };
+  function dayMap() {
+    const map = {}, base = S.prefs.base || 'JED';
+    const put = (k, v) => { if (!map[k] || v.r >= map[k].r) map[k] = v; };
+    S.duties.slice().sort((a, b) => repT(a) - repT(b)).forEach(d => {
+      if (isFlight(d)) {
+        put(d.date, { k: 'plane', code: d.dest, id: d.id, r: 5, cls: 'fl' });
+        if (d.type === 'LAY') for (let i = 1; i <= d.nights; i++) put(addDays(d.date, i), { k: 'bed', code: d.dest, id: d.id, r: 3, cls: 'lay' });
+      } else if (d.type === 'SBY') put(d.date, { k: 'clock', code: d.origin || base, id: d.id, r: 4, cls: 'sby' });
+      else if (d.type === 'OFF') put(d.date, { k: 'star', code: d.origin || base, id: d.id, r: 2, cls: 'off' });
+      else if (d.type === 'LEAVE') put(d.date, { k: 'leave', code: d.origin || base, id: d.id, r: 1, cls: 'lv' });
+      else put(d.date, { k: 'book', code: d.origin || base, id: d.id, r: 4, cls: 'trn' });
+    });
+    return map;
+  }
+  function segments() {
+    const out = pairings().map(P => { const L = P[P.length - 1]; let en = dkey(end(L), tz(L.dest)); if (en < P[0].date) en = P[0].date; return { st: P[0].date, en, cls: 'trip' }; });
+    S.duties.filter(d => d.type === 'SBY').forEach(d => out.push({ st: d.date, en: d.date, cls: 'sby' }));
+    return out;
+  }
+  window.weekRows = function (days, first) {
+    const map = dayMap(), segs = segments(), td = today();
+    const cells = [...Array(first).fill(null), ...Array.from({ length: days }, (_, i) => month + '-' + String(i + 1).padStart(2, '0'))];
+    while (cells.length % 7) cells.push(null);
+    let out = '<div class="cal2">';
+    for (let w = 0; w < cells.length / 7; w++) {
+      const row = cells.slice(w * 7, w * 7 + 7), ins = row.filter(Boolean), a = ins[0], b = ins[ins.length - 1];
+      let html = row.map((d, i) => {
+        if (!d) return '<span style="grid-column:' + (i + 1) + '"></span>';
+        const m = map[d];
+        return '<button class="cd ' + (m ? m.cls : '') + (d === td ? ' td' : '') + (selected === d ? ' sel' : '') + '" style="grid-column:' + (i + 1) + '" onclick="dayTap(\'' + d + '\')"><b>' + +d.slice(8) + '</b><i>' + (m ? CI[m.k] : '') + '</i><small>' + (m ? esc(m.code) : '&nbsp;') + '</small></button>';
+      }).join('');
+      const lanes = [];
+      segs.filter(s => s.en >= a && s.st <= b).forEach(s => {
+        let c0 = row.findIndex(d => d && d >= s.st), c1 = -1; row.forEach((d, i) => { if (d && d <= s.en) c1 = i; });
+        if (c0 < 0 || c1 < c0) return;
+        let L = lanes.findIndex(e => e < c0); if (L < 0) { L = lanes.length; lanes.push(-1); } lanes[L] = c1;
+        html += '<i class="ln ' + s.cls + (s.st < row[c0] ? ' cs' : '') + (s.en > row[c1] ? ' ce' : '') + '" style="grid-column:' + (c0 + 1) + '/span ' + (c1 - c0 + 1) + ';grid-row:' + (L + 2) + '"></i>';
+      });
+      out += '<div class="wk2">' + html + '</div>';
+    }
+    return out + '</div>';
+  };
+  window.dayTap = function (d) {
+    const m = dayMap()[d];
+    if (m && m.id) return detail(m.id);
+    selectDay(d);
+  };
+
   /* ================= copy staff ID with a visible confirmation (also inside open sheets) ================= */
   function miniToast(text) {
     const host = $('dialog') && $('dialog').open ? $('dialog') : document.body;
@@ -179,6 +236,10 @@
     '.tp-rest{display:flex;gap:10px;align-items:flex-start;background:#5fe0a012;border:1px solid #2f6b45;color:#5fe0a0;border-radius:16px;padding:12px}.tp-rest small{display:block;color:#5fe0a0b0;font-size:11.5px}',
     // flight page
     '.fd-head{display:grid;gap:12px}.fd-chip{background:#ffffff12;border-radius:9px;padding:4px 9px;font-size:12px;font-weight:700;direction:ltr;display:inline-flex;gap:5px;align-items:center}.fd-times{display:flex;justify-content:space-between;align-items:center;direction:ltr}.fd-times small{display:block;color:var(--muted);font-weight:700}.fd-times b{font-size:34px;color:var(--mint);font-weight:850;font-variant-numeric:tabular-nums}.fd-r{text-align:right}.fd-mid{display:grid;justify-items:center;color:#7aa8ff}.fd-mid small{color:#7aa8ff}.fd-crew{width:100%;background:#4f8ef0;border-color:#4f8ef0;color:#fff}',
+    '.legend{display:none}.cal2{margin:2px -6px 0}.wk2{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));column-gap:2px;row-gap:3px;direction:rtl;margin-bottom:8px}html[dir=ltr] .wk2{direction:ltr}',
+    '.cd{grid-row:1;display:grid;justify-items:center;gap:3px;padding:4px 0 2px;color:var(--text);background:none;border:0;border-radius:12px;min-width:0}.cd b{font-size:17px;font-weight:600;min-width:32px;padding:1px 6px;border-radius:999px;line-height:1.5}.cd i{height:22px;display:grid;place-items:center;color:#c9ced8}.cd small{font-size:11.5px;color:#c9ced8;letter-spacing:.3px}',
+    '.cd.td b{background:#ffffff26}.cd.sel{background:#ffffff0d}.cd.off i,.cd.lv i{color:#e0559a}.cd.sby i{color:#3fbf7f}.cd.lay i{color:#e9ecf2}.cd.trn i{color:#7aa8ff}',
+    '.wk2 .ln{height:4px;border-radius:9px;background:#5b6070;align-self:center;margin:0 6px}.wk2 .ln.cs{margin-inline-start:0;border-start-start-radius:0;border-end-start-radius:0}.wk2 .ln.ce{margin-inline-end:0;border-start-end-radius:0;border-end-end-radius:0}.wk2 .ln.sby{background:#3a3f4b}',
     '.light .nd-boxes b,.light .nd-cells{background:#00000008}',
     '#minitoast{position:fixed;left:50%;bottom:calc(28px + env(safe-area-inset-bottom));transform:translate(-50%,20px);background:#1f8f55;color:#fff;font-weight:700;font-size:14px;padding:9px 16px;border-radius:999px;opacity:0;pointer-events:none;transition:.2s;z-index:2147483001;direction:ltr;white-space:nowrap;box-shadow:0 6px 20px #0008}#minitoast.on{opacity:1;transform:translate(-50%,0)}'
   ].join('');
