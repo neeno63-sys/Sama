@@ -221,6 +221,40 @@ async function cobsMap(jar) {
   if (heads.length) log('[cobs] text: ' + [...new Set(heads)].slice(0, 30).join(' | '));
   return ls;
 }
+// parsed seat load: [{ cls:'J', route:'JEDRUH', ac:'320', cap:12, avail:1, booked:11 }]
+function parseLoad(tb) {
+  for (const t of tb || []) {
+    const h = (t[0] || []).map(x => x.toLowerCase()), ix = k => h.findIndex(x => x.includes(k));
+    const ci = ix('class'), cap = ix('capacity'), av = ix('available'), bk = ix('booked'), rt = ix('from'), ac = ix('aircraft');
+    if (ci < 0 || cap < 0) continue;
+    const rows = t.slice(1).filter(r => r[ci]).map(r => ({ cls: r[ci], route: rt >= 0 ? r[rt] : '', ac: ac >= 0 ? r[ac] : '', cap: parseInt(r[cap], 10) || 0, avail: av >= 0 ? parseInt(r[av], 10) || 0 : null, booked: bk >= 0 ? parseInt(r[bk], 10) || 0 : null }));
+    if (rows.length) return rows;
+  }
+  return null;
+}
+// COBS lines: dump the structure of the pages we will turn into the Lines screen (tables / headings only)
+async function cobsProbe(jar) {
+  const pages = [['list', COBS + 'Lines/List'], ['bidsheet', COBS + 'bidsheet/2026/12']];
+  const r0 = await signIn({}, COBS, jar);
+  const view = linkList(r0.html, r0.url).find(l => /Lines\/\d+\/View/i.test(l.abs)); if (view) pages.push(['view', view.abs]);
+  const pair = linkList(r0.html, r0.url).find(l => /GetLinePairings/i.test(l.abs)); if (pair) pages.push(['pairings', pair.abs]);
+  for (const [k, u] of pages) {
+    try {
+      const r = await signIn({}, u, jar);
+      const title = ((r.html.match(/<title[^>]*>([^<]*)/i) || [])[1] || '').trim();
+      const tb = tables(r.html);
+      log('[lines] ' + k + ' ' + shortPath(r.url) + ' title=' + title + ' tables=' + tb.length + ' bytes=' + r.html.length + (/Account\/Login/i.test(r.url) ? ' (LOGIN PAGE - session expired)' : ''));
+      tb.slice(0, 2).forEach((t, i) => log('[lines] ' + k + ' t' + i + ' rows=' + t.length + ': ' + t.slice(0, 4).map(x => x.join(' | ')).join(' // ').slice(0, 600)));
+      const cls = [...new Set([...r.html.matchAll(/class="([^"]{3,40})"/g)].map(m => m[1]))].filter(c => /line|pair|day|cal|leg|duty|credit|off|lay|bid/i.test(c)).slice(0, 25);
+      if (cls.length) log('[lines] ' + k + ' classes: ' + cls.join(', '));
+      const ajax = [...new Set([...r.html.matchAll(/["'](\/Apps\/FOP\/COBS\/[A-Za-z0-9_\/\-]+)["']/gi)].map(m => m[1]))].slice(0, 25);
+      if (ajax.length) log('[lines] ' + k + ' urls: ' + ajax.join(', '));
+      const txt = cellText(r.html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, ' ')).slice(0, 500);
+      log('[lines] ' + k + ' text: ' + txt);
+    } catch (e) { log('[lines] ' + k + ' failed ' + e.message); }
+  }
+}
+exports.parseLoad = parseLoad; exports.cobsProbe = cobsProbe;
 exports.cobsLogin = cobsLogin; exports.cobsMap = cobsMap;
 exports.flightCapacity = flightCapacity; exports.tables = tables;
 exports.signIn = signIn; exports.explore = explore; exports.exploreTargets = exploreTargets;

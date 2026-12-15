@@ -2,6 +2,7 @@
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
 const adapter = require('./adapter');
 const estaff = require('./estaff');
+const LOAD_CACHE = new Map();
 const ES_PENDING = new Map(); // user id -> sign-in waiting for approval in Microsoft Authenticator
 const esMsg = e => ({ AUTH: 'Wrong eStaff email or password', FLOW: 'Sign-in did not finish; send Diagnostics', LOCKED: 'Microsoft locked this sign-in for a while (too many tries). Wait 30 minutes.', TIMEOUT: 'Approval timed out, try again', MFAFAIL: e.message, SETUP: e.message, RELOGIN: 'eStaff session expired, connect again' }[e.code] || ('eStaff: ' + e.message));
 // keep only the signed-in session (cookies), never the password
@@ -354,7 +355,7 @@ async function api(req, res, url) {
         const jar = estaff.loadJar(dec(a.u.esJar));
         // seat loads for the next two flights in the roster
         const now = Date.now(), next = (a.u.roster || []).filter(d => ['FLT', 'LAY'].includes(d.type) && /^SV\d+/i.test(d.no || '') && Date.parse(d.date) > now - 2 * 864e5).sort((x, y) => (x.date + x.std).localeCompare(y.date + y.std)).slice(0, 2);
-        for (const d of next) await estaff.flightCapacity(jar, d.no, d.date).catch(e => console.log('[estaff] load', e.message));
+        if (a.u.cobs) await estaff.cobsProbe(jar).catch(e => console.log('[estaff] lines', e.message));
         a.u.esJar = enc(estaff.saveJar(jar)); save();
       } catch (e) { console.log('[estaff] targets', e.message); }
     }
@@ -400,6 +401,23 @@ async function api(req, res, url) {
       await estaff.cobsLogin(jar, staff, String(b.password));
       a.u.esJar = enc(estaff.saveJar(jar)); a.u.cobs = true; a.u.cobsAt = Date.now(); save();
       return send(res, 200, { ok: true, cobs: true });
+    } catch (e) { return send(res, e.code === 'RELOGIN' ? 401 : 502, { error: esMsg(e), code: e.code || 'ERR' }); }
+  }
+  // seat load for one flight (Travel Portal → Flight Capacity), cached 10 minutes
+  if (url.pathname === '/api/estaff/load') {
+    const a = authed(req); if (!a) return send(res, 401, { error: 'auth' });
+    if (!a.u.esJar) return send(res, 409, { error: 'Connect eStaff', code: 'NOJAR' });
+    const no = String(url.searchParams.get('no') || '').toUpperCase().replace(/\s/g, ''), date = String(url.searchParams.get('date') || '');
+    if (!/^[A-Z0-9]{2}\d{1,4}$/.test(no) || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return send(res, 400, { error: 'bad flight' });
+    const key = no + '|' + date, hit = LOAD_CACHE.get(key);
+    if (hit && Date.now() - hit.t < 10 * 60000) return send(res, 200, hit.v);
+    try {
+      const jar = estaff.loadJar(dec(a.u.esJar));
+      const r = await estaff.flightCapacity(jar, no, date);
+      a.u.esJar = enc(estaff.saveJar(jar)); save();
+      const v = { ok: true, no, date, cabins: r ? estaff.parseLoad(r.tables) : null, at: Date.now() };
+      LOAD_CACHE.set(key, { t: Date.now(), v });
+      return send(res, 200, v);
     } catch (e) { return send(res, e.code === 'RELOGIN' ? 401 : 502, { error: esMsg(e), code: e.code || 'ERR' }); }
   }
   if (url.pathname === '/api/estaff/status') { const a = authed(req); if (!a) return send(res, 401, { error: 'auth' }); return send(res, 200, { connected: !!a.u.esJar }); }
