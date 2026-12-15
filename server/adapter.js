@@ -140,7 +140,11 @@ async function attachCrew(jar, json, me) {
         if (!ci && now > reportMs) notCiSeen.set(key, now);
         const ciAt = ci ? ciTimeOf(ciRaw) : 0;
         const late = ci && (ciAt ? ciAt > reportMs + 60e3 : (notCiSeen.get(key) || 0) > reportMs);
-        return [x.actingRankCode || m.rankCode || '', [m.firstName, m.lastName].filter(Boolean).join(' '), m.staffNumber ? 'ID ' + m.staffNumber : '', base ? 'BASE ' + base : '', act ? 'ACT ' + act : '', ci ? (late ? 'CI LATE' : 'CI') : ''].filter(Boolean).join(' · ');
+        // seniority date (shown in Crew Access as "30 Sep 2005 · 21y 2m")
+        const senKey = Object.keys(m).find(k => /senior|dateOfJoin|joinDate|joiningDate|hireDate|hiringDate|employmentDate|dateOfHire|serviceDate/i.test(k) && /\d{4}-\d{2}-\d{2}/.test(String(m[k])));
+        if (!attachCrew._senLogged) { attachCrew._senLogged = true; console.log('[crew] seniority field: ' + (senKey || 'none. member keys=' + Object.keys(m).join(','))); }
+        const sen = senKey ? String(m[senKey]).match(/\d{4}-\d{2}-\d{2}/)[0] : '';
+        return [x.actingRankCode || m.rankCode || '', [m.firstName, m.lastName].filter(Boolean).join(' '), m.staffNumber ? 'ID ' + m.staffNumber : '', base ? 'BASE ' + base : '', act ? 'ACT ' + act : '', sen ? 'SEN ' + sen : '', ci ? (late ? 'CI LATE' : 'CI') : ''].filter(Boolean).join(' · ');
       }).join('\n');
       crewCache.set(act.id, { t: Date.now(), text });
       act.__crew = text; ok++;

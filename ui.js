@@ -67,7 +67,8 @@
   function crewParse(line) {
     const parts = String(line).split('·').map(x => x.trim());
     const id = (line.match(/\b\d{7,8}\b/) || [''])[0], base = (line.match(/BASE\s+([A-Z]{3})/) || [])[1] || '', act = (line.match(/\bACT\s+([A-Z]+)/) || [])[1] || '';
-    return { rank: parts[0] || '', name: parts.length > 2 ? parts[1] : '', id, base, act, ci: parts.some(x => x === 'CI' || x === 'CI LATE'), late: parts.some(x => x === 'CI LATE') };
+    const sen = (line.match(/SEN\s+(\d{4}-\d{2}-\d{2})/) || [])[1] || '';
+    return { rank: parts[0] || '', name: parts.length > 2 ? parts[1] : '', id, base, act, sen, ci: parts.some(x => x === 'CI' || x === 'CI LATE'), late: parts.some(x => x === 'CI LATE') };
   }
   let myIdCache = null;
   function myId() {
@@ -274,29 +275,56 @@
   /* ================= Crew: colored dot next to the name, tap name for notes + "flown together" ================= */
   let lastCrewFlight = '';
   const _crewView = window.crewView;
+  const RANK_NAME = { CA: 'Captain', CP: 'Captain', RC: 'Relief Captain', TRI: 'Training Captain', TRE: 'Examiner', FO: 'First Officer', SO: 'Second Officer', FE: 'Flight Engineer',
+    GD: 'Guest Director', SNF: 'SNF', YC: 'Guest Class Cabin Crew', BT: 'Butler', BC: 'Business Class Cabin Crew', FC: 'First Class Cabin Crew', PCC: 'PCC', COB: 'COB', IFS: 'In-flight Supervisor' };
+  const DECK = ['CA', 'CP', 'FO', 'SO', 'FE', 'RC', 'TRI', 'TRE'], ORD = ['CA', 'CP', 'RC', 'TRI', 'TRE', 'FO', 'SO', 'FE', 'COB', 'IFS', 'GD', 'PCC', 'SNF', 'CH', 'FC', 'FA1', 'PC', 'BC', 'BT', 'YC', 'FA', 'SF', 'JC'];
+  const isPos = p => /^(TVL|DH|PAX)$/.test(p.act);
+  function seniority(sen) {
+    if (!sen) return '';
+    const d = new Date(sen + 'T00:00:00Z'); if (isNaN(d)) return '';
+    const now = new Date(); let mo = (now.getUTCFullYear() - d.getUTCFullYear()) * 12 + now.getUTCMonth() - d.getUTCMonth(); if (now.getUTCDate() < d.getUTCDate()) mo--;
+    const y = Math.floor(mo / 12), m = mo % 12;
+    return d.getUTCDate().toString().padStart(2, '0') + ' ' + ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][d.getUTCMonth()] + ' ' + d.getUTCFullYear() + ' · ' + (y ? y + 'y ' : '') + m + 'm';
+  }
+  const baseSplit = arr => { const c = {}; arr.forEach(p => { if (p.base) c[p.base] = (c[p.base] || 0) + 1; }); return Object.entries(c).sort((a, b) => b[1] - a[1]).map(([k, v]) => k + ' ' + v).join(' · '); };
   window.crewView = function (id) {
     lastCrewFlight = id;
     const d = S.duties.find(x => x.id === id); if (!d) return;
     const L = (d.crew || '').split('\n').filter(Boolean).map(crewParse);
-    const deck = ['CA', 'CP', 'FO', 'SO', 'FE', 'RC', 'TRI', 'TRE'], ORD = ['CA', 'CP', 'RC', 'TRI', 'TRE', 'FO', 'SO', 'FE', 'COB', 'IFS', 'GD', 'SNF', 'CH', 'FC', 'FA1', 'PC', 'BC', 'BT', 'YC', 'FA', 'SF', 'JC'];
-    const ord = p => { const i = ORD.indexOf(p.rank); return i < 0 ? 99 : i; }, by = (a, b) => ord(a) - ord(b);
-    const pos = p => /^(TVL|DH|PAX)$/.test(p.act), work = L.filter(p => !pos(p));
-    const lateN = work.filter(p => p.late).length, ckd = work.filter(p => p.ci).length, hasCI = L.some(p => p.ci), me = myId();
-    const sec = (t, arr, cls) => arr.length ? '<h3 class="' + (cls || '') + '">' + t + ' <span class="muted">(' + arr.length + ')</span></h3>' + arr.sort(by).map(p => crewRow([p.rank, p.name, p.id ? 'ID ' + p.id : '', p.act ? 'ACT ' + p.act : '', p.ci ? (p.late ? 'CI LATE' : 'CI') : ''].filter(Boolean).join(' · '))).join('') : '';
-    modal(T('Crew ', 'طاقم ') + d.no + (isDH(d) ? ' · ' + T('you are deadheading', 'أنت ديدهد') : ''),
-      L.length ? (hasCI ? '<div class="ci-sum"><i class="ci-ok">✓</i> ' + T(ckd + ' of ' + work.length + ' working crew checked in', ckd + ' من ' + work.length + ' سجلوا حضور') + (lateN ? ' <span class="ci-late-sum"><i class="ci-ok ci-late">✓</i>' + lateN + ' late</span>' : '') + '</div>' : '') +
-        sec(T('Flight deck', 'قمرة القيادة'), work.filter(p => deck.includes(p.rank))) + sec(T('Cabin crew', 'طاقم الضيافة'), work.filter(p => !deck.includes(p.rank))) +
-        sec(T('Positioning · TVL (not working)', 'ركاب طاقم · TVL (غير عاملين)'), L.filter(pos), 'pos-h')
-        + (me ? '' : '')
+    const ord = p => { const i = ORD.indexOf(p.rank); return i < 0 ? 99 : i; }, by = (a, b) => ord(a) - ord(b) || String(a.sen || '9').localeCompare(String(b.sen || '9'));
+    const work = L.filter(p => !isPos(p)), pos = L.filter(isPos);
+    const lateN = work.filter(p => p.late).length, ckd = work.filter(p => p.ci).length, hasCI = L.some(p => p.ci);
+    const sec = (t, arr, cls) => arr.length ? '<div class="cw-h ' + (cls || '') + '"><span>' + t + '</span><i>' + arr.length + '</i>' + (baseSplit(arr) ? '<small>⌂ ' + baseSplit(arr) + '</small>' : '') + '</div>' + arr.sort(by).map(p => crewCard(p)).join('') : '';
+    // complement: how many of each rank are working this flight
+    const cab = work.filter(p => !DECK.includes(p.rank)), dk = work.filter(p => DECK.includes(p.rank));
+    const cnt = arr => { const c = {}; arr.forEach(p => c[p.rank] = (c[p.rank] || 0) + 1); return Object.entries(c).sort((a, b) => ORD.indexOf(a[0]) - ORD.indexOf(b[0])); };
+    const comp = L.length ? '<div class="cw-comp"><div class="cw-comp-h"><b>👥 ' + T('Cabin complement', 'طاقم الضيافة') + '</b><span>' + cab.length + '</span></div>' +
+      '<div class="cw-chips">' + cnt(cab).map(([r, n]) => '<span>' + esc(r) + ' <b>' + n + '</b></span>').join('') + '</div>' +
+      (dk.length ? '<div class="small muted">✈ ' + T('Cockpit', 'القمرة') + ': ' + dk.length + ' ' + T(dk.length === 1 ? 'pilot' : 'pilots', 'طيارين') + ' (' + cnt(dk).map(([r, n]) => r + ' ' + n).join(' · ') + ')</div>' : '') +
+      (d.aircraft || d.equipment ? '<div class="small muted ltr">' + esc([d.aircraft, d.equipment].filter(Boolean).join(' · ')) + '</div>' : '') + '</div>' : '';
+    modal(T('Crew on flight · ', 'طاقم ') + d.no,
+      L.length ? comp + (hasCI ? '<div class="ci-sum"><i class="ci-ok">✓</i> ' + T(ckd + ' of ' + work.length + ' working crew checked in', ckd + ' من ' + work.length + ' سجلوا حضور') + (lateN ? ' <span class="ci-late-sum"><i class="ci-ok ci-late">✓</i>' + lateN + ' late</span>' : '') + '</div>' : '') +
+        sec(T('Cockpit crew', 'القمرة'), dk) + sec(T('Cockpit crew TVL', 'القمرة TVL'), pos.filter(p => DECK.includes(p.rank)), 'pos-h') +
+        sec(T('Cabin crew', 'الضيافة'), cab) + sec(T('Cabin crew TVL', 'الضيافة TVL'), pos.filter(p => !DECK.includes(p.rank)), 'pos-h')
         : '<div class="empty">' + T('No crew listed for this flight.', 'لا يوجد طاقم مسجل لهذي الرحلة.') + '</div>');
   };
   const dotHTML = r => r ? '<i class="cdot ' + (r === 'bad' ? 'r' : 'g') + '"></i>' : '';
-  window.crewRow = function (line) {
-    const p = crewParse(line), n = p.id ? noteOf(p.id) : {}, tvl = /^(TVL|DH|PAX)$/.test(p.act);
-    return '<div class="crew-row' + (tvl ? ' tvl' : '') + (p.id && p.id === myId() ? ' me' : '') + '"><span class="rk">' + esc(p.rank) + '</span>' +
-      '<button class="nm" onclick="crewPerson(\'' + esc(p.id) + '\',\'' + encodeURIComponent(p.name) + '\',\'' + esc(p.rank) + '\')">' + (p.ci ? (p.late ? '<i class="ci-ok ci-late" title="Late check-in">✓</i>' : '<i class="ci-ok" title="Checked in">✓</i>') : '') + esc(p.name) + dotHTML(n.rating) + (n.note ? '<small class="has-note">✎</small>' : '') + '</button>' +
-      (p.id ? '<span class="pid" onclick="copyText(\'' + p.id + '\')">' + esc(p.id) + '</span>' : '<span></span>') + '</div>';
-  };
+  function crewCard(p) {
+    const n = p.id ? noteOf(p.id) : {}, tvl = isPos(p), me = p.id && p.id === myId(), deck = DECK.includes(p.rank);
+    const ini = p.name.split(/\s+/).filter(Boolean); const initials = ((ini[0] || '')[0] || '') + ((ini[1] || '')[0] || '');
+    const together = p.id && !me ? flownWith(p.id).filter(x => x.id !== lastCrewFlight).length : 0;
+    const open = 'crewPerson(\'' + esc(p.id) + '\',\'' + encodeURIComponent(p.name) + '\',\'' + esc(p.rank) + '\')';
+    return '<div class="cw-card' + (me ? ' me' : '') + '">' +
+      '<div class="cw-av ' + (deck ? 'dk' : 'cb') + '" onclick="' + open + '">' + esc(initials) + '<i class="' + (tvl ? 'tvl' : deck ? 'dk' : 'cb') + '">' + (tvl ? 'TVL' : esc(p.rank)) + '</i></div>' +
+      '<div class="cw-main"><div class="cw-name" onclick="' + open + '">' + esc(p.name) + dotHTML(n.rating) +
+        (p.ci ? (p.late ? ' <span class="cw-ci late">✓ C/I late</span>' : ' <span class="cw-ci">✓ C/I</span>') : '') + (me ? ' <span class="cw-you">YOU</span>' : '') + '</div>' +
+        '<div class="cw-tags"><span class="cw-rank ' + (deck ? 'dk' : '') + '">' + esc(RANK_NAME[p.rank] || p.rank) + '</span>' + (p.base ? '<span class="cw-base">⌂ ' + esc(p.base) + '</span>' : '') + '</div>' +
+        (p.id ? '<button class="cw-prn" onclick="copyText(\'' + p.id + '\')"><small>PRN</small> <b>' + esc(p.id) + '</b> ⧉</button>' : '') +
+        (p.sen ? '<div class="cw-sen">🎖 ' + seniority(p.sen) + '</div>' : '') + '</div>' +
+      '<div class="cw-side">' + (n.note ? '<button class="cw-btn note" onclick="' + open + '" title="Your note">✎</button>' : '') +
+        (p.id && !me ? '<button class="cw-btn hist" onclick="' + open + '" title="Flown together">↺' + (together ? '<i>' + together + '</i>' : '') + '</button>' : '') + '</div></div>';
+  }
+  window.crewRow = line => crewCard(crewParse(line));
   function flownWith(id) {
     return S.duties.filter(d => isFlight(d) && d.crew && d.crew.includes(id)).sort((a, b) => departure(b) - departure(a));
   }
@@ -611,6 +639,14 @@
     '.today{display:grid;gap:6px;padding:12px 14px}.td-row{display:grid;grid-template-columns:44px 10px 1fr;gap:8px;align-items:center;font-size:13.5px}.td-row span{color:var(--muted);font-variant-numeric:tabular-nums}.td-row i{width:8px;height:8px;border-radius:50%;background:#2a3648}.td-row.now i{background:#4cc2ff;box-shadow:0 0 8px #4cc2ff}.td-row.now b{color:#4cc2ff}.td-row.done{opacity:.5}.lay-crew{margin-top:6px;justify-self:start}',
     '.fd-chip.dh{background:#ff8a3d26;color:#ff9f5a}',
     '.tp-sby{border-inline-start-color:#3ddc97!important}.tp-sby .tp-ic{color:#3ddc97}.tp-badge.g{background:#3ddc9722;color:#3ddc97}.tp-dh{border-inline-start-color:#ff8a3d!important}.tp-dh .tp-ic,.tp-dh .tp-title{color:#ff9f5a}',
+    '.cw-comp{background:#ffffff08;border:1px solid #ffffff14;border-radius:14px;padding:12px;display:grid;gap:8px}.cw-comp-h{display:flex;justify-content:space-between;align-items:center}.cw-comp-h span{background:#ffffff14;border-radius:8px;padding:2px 9px;font-weight:800}.cw-chips{display:flex;flex-wrap:wrap;gap:6px}.cw-chips span{border:1px solid #ffffff22;border-radius:9px;padding:4px 10px;font-size:13px;font-weight:700}.cw-chips b{color:var(--mint)}',
+    '.cw-h{display:flex;align-items:center;gap:8px;margin:14px 2px 4px;font-weight:700;color:#aab6c8}.cw-h i{font-style:normal;background:#ffffff14;border-radius:50%;min-width:24px;height:24px;display:grid;place-items:center;font-size:12px;color:#fff}.cw-h small{color:#8a96a8;font-weight:700}.cw-h.pos-h>span{color:#ff9f5a}',
+    '.cw-card{display:grid;grid-template-columns:54px minmax(0,1fr) auto;gap:12px;align-items:start;background:#ffffff07;border:1px solid #ffffff12;border-radius:16px;padding:12px;margin:8px 0;direction:ltr}.cw-card.me{border-color:#3ddc9766;background:#3ddc970d}',
+    '.cw-av{position:relative;width:50px;height:50px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:17px;cursor:pointer;background:#7c8cff2e;color:#b8c1ff}.cw-av.dk{background:#ffc65c2e;color:#ffc65c}.cw-av i{position:absolute;right:-6px;bottom:-4px;font-style:normal;font-size:10px;font-weight:900;border-radius:6px;padding:2px 5px;background:#3b4bd6;color:#fff}.cw-av i.dk{background:#e2552d}.cw-av i.tvl{background:#ff8a1f}',
+    '.cw-main{min-width:0;display:grid;gap:6px}.cw-name{font-weight:800;font-size:14.5px;letter-spacing:.3px;line-height:1.3;cursor:pointer;word-break:break-word}.cw-ci{display:inline-block;font-size:11px;font-weight:800;color:#3ddc97;background:#3ddc971f;border-radius:20px;padding:2px 8px;vertical-align:2px}.cw-ci.late{color:#ff9f43;background:#ff9f431f}.cw-you{display:inline-block;font-size:11px;font-weight:800;color:#c9f27a;background:#c9f27a1f;border-radius:20px;padding:2px 8px;vertical-align:2px}',
+    '.cw-tags{display:flex;flex-wrap:wrap;gap:6px}.cw-rank{font-size:12px;font-weight:700;color:#9cb2ff;background:#7c8cff1c;border-radius:7px;padding:3px 8px}.cw-rank.dk{color:#ffb35c;background:#ffc65c1c}.cw-base{font-size:12px;font-weight:700;color:#c7cfdb;background:#ffffff10;border-radius:7px;padding:3px 8px}',
+    '.cw-prn{justify-self:start;background:#ffffff10;border:1px solid #ffffff1c;border-radius:9px;padding:5px 10px;color:#fff;font:inherit;font-size:14px;cursor:pointer}.cw-prn small{color:#8a96a8;font-weight:700;font-size:11px}.cw-prn b{font-weight:800;letter-spacing:.4px}.cw-sen{font-size:12px;color:#e8a66a;font-weight:600}',
+    '.cw-side{display:flex;flex-direction:column;gap:8px}.cw-btn{position:relative;width:38px;height:38px;border-radius:50%;border:0;font-size:16px;cursor:pointer;background:#4c8dff22;color:#7fb0ff}.cw-btn.hist{background:#ff5c8a1c;color:#ff7aa0}.cw-btn i{position:absolute;top:-4px;right:-4px;font-style:normal;background:#e8264f;color:#fff;font-size:10px;font-weight:800;border-radius:10px;min-width:17px;height:17px;display:grid;place-items:center;padding:0 4px}',
     '.ci-ok{display:inline-grid;place-items:center;width:16px;height:16px;border-radius:50%;background:#3ddc97;color:#04120b;font-style:normal;font-size:10px;font-weight:900;margin-inline-end:7px;vertical-align:1px}.ci-ok.ci-late{background:#ff9f43;color:#1a0d00}.ci-late-sum{margin-inline-start:auto;color:#ffb46b;display:inline-flex;align-items:center}.ci-sum{display:flex;align-items:center;gap:4px;background:#3ddc9712;border:1px solid #3ddc9744;color:#7ff0bd;border-radius:11px;padding:8px 11px;font-size:13px;font-weight:700}',
     '.crew-row.tvl{opacity:.75}.crew-row.tvl .rk{background:#ff8a3d22!important;color:#ff9f5a!important}h3.pos-h{color:#ff9f5a!important}.crew-row.me .nm{color:#4cc2ff}',
     '.crew-row{display:grid;grid-template-columns:44px minmax(0,1fr) auto;align-items:center;gap:10px;padding:11px 2px;font-size:14px;direction:ltr}.crew-row>span[style]{display:none}.crew-row .rk{font-size:12px;font-weight:800;color:var(--mint);background:#4cc2ff1a;border-radius:7px;padding:3px 0;text-align:center;min-width:0}.crew-row .nm{font-weight:600;font-size:13.5px;letter-spacing:.2px;white-space:normal;overflow:visible;line-height:1.3}.crew-row .bs{display:none}',
