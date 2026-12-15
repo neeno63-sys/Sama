@@ -333,6 +333,30 @@
         (p.id && !me ? '<button class="cw-btn hist" onclick="' + open + '" title="Flown together">↺' + (together ? '<i>' + together + '</i>' : '') + '</button>' : '') + '</div></div>';
   }
   window.crewRow = line => crewCard(crewParse(line));
+  /* ================= eStaff (company site) — for passenger loads ================= */
+  window.openEstaff = async function () {
+    const has = await (window.samaVault ? samaVault.load('estaff') : null);
+    modal('eStaff · Loads', '<div class="small muted">' + T('Sign in with your Saudia eStaff (Microsoft) account so Sama can read flight loads for your duties. Your login is stored encrypted on this phone and on the Sama server, and is only used to open eStaff for you.', '') + '</div>' +
+      (has ? '<div class="ci-sum"><i class="ci-ok">✓</i> ' + T('Saved: ', 'محفوظ: ') + esc(has.username) + '</div>' : '') +
+      '<form id="esform" class="stack" onsubmit="event.preventDefault();esConnect()" autocomplete="on"><input name="username" type="email" autocomplete="username" placeholder="eStaff email (name@saudia.com)" value="' + esc(has ? has.username : '') + '" required><input name="password" type="password" autocomplete="current-password" placeholder="Password" required>' +
+      '<button class="btn primary" type="submit">' + T('Connect eStaff', 'ربط') + '</button></form><div id="esmsg" class="small"></div>' +
+      (has ? '<button class="ghost-btn" onclick="esForget()">' + T('Remove eStaff login', 'حذف') + '</button>' : ''));
+  };
+  window.esConnect = async function (silent) {
+    const f = document.getElementById('esform'), m = document.getElementById('esmsg');
+    const creds = f ? { username: f.username.value.trim(), password: f.password.value } : await samaVault.load('estaff');
+    if (!creds) return;
+    if (m) m.textContent = T('Signing in to eStaff… this can take up to a minute.', '');
+    try {
+      const r = await fetch('/api/estaff/connect', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + P.token }, body: JSON.stringify(creds) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) { if (m) m.innerHTML = '<span style="color:#ff7a59">' + esc(j.error || 'Failed') + '</span>'; return false; }
+      await samaVault.save('estaff', creds);
+      if (m) m.innerHTML = '<span style="color:#3ddc97">' + T('Connected ✓ Now open 🔔 → Diagnostics and send it so loads can be wired up.', '') + '</span>';
+      return true;
+    } catch (e) { if (m) m.textContent = e.message; return false; }
+  };
+  window.esForget = async function () { try { await fetch('/api/estaff/disconnect', { method: 'POST', headers: { Authorization: 'Bearer ' + P.token } }); } catch (e) {} await samaVault.drop('estaff'); closeModal(); miniToast(T('eStaff login removed', '')); };
   // Diagnostics: field names/codes only (no personal data) so the user can paste them to support
   window.openDiag = async function () {
     modal(T('Diagnostics', 'تشخيص'), '<div class="small muted">' + T('Syncing with the portal…', 'جاري المزامنة…') + '</div>');
@@ -598,7 +622,7 @@
       if (nav) { nav.querySelectorAll('button').forEach(b => { if ((b.getAttribute('onclick') || '').includes("'pay'")) b.remove(); }); nav.style.gridTemplateColumns = 'repeat(' + nav.children.length + ',1fr)'; }
       if (tab === 'more') {
         const g = document.querySelector('#main .grid2');
-        if (g && !document.getElementById('paytile')) { const t = document.createElement('div'); t.innerHTML = tile('pay', T('Pay & allowances', 'البدلات'), T('Calculator', 'الحاسبة'), "go('pay')"); const el = t.firstElementChild; el.id = 'paytile'; g.prepend(el); const nt = document.createElement('div'); nt.innerHTML = tile('users', T('Crew notes', 'ملاحظات الزملاء'), T('Dots & history', 'النقاط والسجل'), 'openCrewNotes()'); g.prepend(nt.firstElementChild); const s2 = document.createElement('div'); s2.innerHTML = tile('map', T('Stations', 'المحطات'), T('Weather, hotel, notes', 'الطقس، الفندق، ملاحظات'), 'openStations()'); g.prepend(s2.firstElementChild); const e2 = document.createElement('div'); e2.innerHTML = tile('pay', T('Expenses', 'المصاريف'), T('Layover spending', 'مصاريف المبيت'), 'openExpenses()'); g.prepend(e2.firstElementChild); const l2 = document.createElement('div'); l2.innerHTML = tile('chart', T('My logbook', 'سجلي'), T('Yearly stats', 'إحصائيات سنوية'), 'openLogbook()'); g.prepend(l2.firstElementChild); const f2 = document.createElement('div'); f2.innerHTML = tile('users', T('Share with family', 'مشاركة مع الأهل'), T('Read-only link', 'رابط للعرض فقط'), 'openFamilyShare()'); g.prepend(f2.firstElementChild); const c2 = document.createElement('div'); c2.innerHTML = tile('calendar', T('Calendar sync', 'مزامنة التقويم'), T('Auto-updating', 'يتحدّث تلقائيًا'), 'openCalSync()'); g.prepend(c2.firstElementChild); }
+        if (g && !document.getElementById('paytile')) { const t = document.createElement('div'); t.innerHTML = tile('pay', T('Pay & allowances', 'البدلات'), T('Calculator', 'الحاسبة'), "go('pay')"); const el = t.firstElementChild; el.id = 'paytile'; g.prepend(el); const nt = document.createElement('div'); nt.innerHTML = tile('users', T('Crew notes', 'ملاحظات الزملاء'), T('Dots & history', 'النقاط والسجل'), 'openCrewNotes()'); g.prepend(nt.firstElementChild); const s2 = document.createElement('div'); s2.innerHTML = tile('map', T('Stations', 'المحطات'), T('Weather, hotel, notes', 'الطقس، الفندق، ملاحظات'), 'openStations()'); g.prepend(s2.firstElementChild); const e2 = document.createElement('div'); e2.innerHTML = tile('pay', T('Expenses', 'المصاريف'), T('Layover spending', 'مصاريف المبيت'), 'openExpenses()'); g.prepend(e2.firstElementChild); const l2 = document.createElement('div'); l2.innerHTML = tile('chart', T('My logbook', 'سجلي'), T('Yearly stats', 'إحصائيات سنوية'), 'openLogbook()'); g.prepend(l2.firstElementChild); const f2 = document.createElement('div'); f2.innerHTML = tile('users', T('Share with family', 'مشاركة مع الأهل'), T('Read-only link', 'رابط للعرض فقط'), 'openFamilyShare()'); g.prepend(f2.firstElementChild); const c2 = document.createElement('div'); c2.innerHTML = tile('calendar', T('Calendar sync', 'مزامنة التقويم'), T('Auto-updating', 'يتحدّث تلقائيًا'), 'openCalSync()'); g.prepend(c2.firstElementChild); const es = document.createElement('div'); es.innerHTML = tile('plane', T('eStaff · Loads', 'eStaff'), T('Connect company login', 'ربط حساب الشركة'), 'openEstaff()'); g.prepend(es.firstElementChild); }
       }
     } catch (e) {}
   };

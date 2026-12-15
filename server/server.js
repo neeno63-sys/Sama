@@ -1,6 +1,7 @@
 'use strict';
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
 const adapter = require('./adapter');
+const estaff = require('./estaff');
 
 const PORT = +process.env.PORT || 8080;
 const POLL_MS = Math.max(1, +process.env.POLL_MIN || 5) * 60000;
@@ -159,7 +160,7 @@ function authed(req) {
   const u = id && DB.users[id];
   return u && rnd && (u.tokens || []).includes(sha(rnd)) ? { id, u } : null;
 }
-const view = (u, seq) => ({ ok: true, seq: u.seq || 0, lastSync: u.lastSync || null, lastError: u.lastError || '', authFailed: !!u.authFailed, user: dec(u.u), name: u.name || '', mode: adapter.mode, changes: (u.changes || []).slice(0, 30), ...(+seq === (u.seq || 0) && u.synced ? { notModified: true } : { roster: u.roster || [] }) });
+const view = (u, seq) => ({ ok: true, seq: u.seq || 0, lastSync: u.lastSync || null, lastError: u.lastError || '', authFailed: !!u.authFailed, user: dec(u.u), name: u.name || '', estaff: !!u.es, mode: adapter.mode, changes: (u.changes || []).slice(0, 30), ...(+seq === (u.seq || 0) && u.synced ? { notModified: true } : { roster: u.roster || [] }) });
 
 /* ---------- live flight tracking proxy (free public ADS-B feeds; no key, no login needed) ---------- */
 const TRACK_MOCK = /^(1|true|mock)$/i.test((process.env.TRACK_MODE || '').trim());
@@ -330,7 +331,22 @@ async function api(req, res, url) {
   const a = authed(req);
   if (!a) return send(res, 401, { error: 'غير مسجل الدخول' });
   if (url.pathname === '/api/roster' && req.method === 'GET') return send(res, 200, view(a.u, url.searchParams.get('seq')));
-  if (url.pathname === '/api/diag') return send(res, 200, { lines: adapter.diag ? adapter.diag() : [] });
+  if (url.pathname === '/api/diag') return send(res, 200, { lines: (adapter.diag ? adapter.diag() : []).concat(estaff.diag()) });
+  if (url.pathname === '/api/estaff/connect' && req.method === 'POST') {
+    const a = authed(req); if (!a) return send(res, 401, { error: 'auth' });
+    let b; try { b = await body(req); } catch (e) { return send(res, 400, { error: 'bad request' }); }
+    const creds = b.username && b.password ? { username: String(b.username).trim(), password: String(b.password) } : (a.u.es ? JSON.parse(dec(a.u.es)) : null);
+    if (!creds) return send(res, 400, { error: 'Enter your eStaff email and password' });
+    try {
+      const r = await estaff.explore(creds);
+      a.u.es = enc(JSON.stringify(creds)); save();
+      return send(res, 200, { ok: true, ...r });
+    } catch (e) {
+      const msg = { AUTH: 'Wrong eStaff email or password', MFA: 'Your company asks for an extra verification (Authenticator) on this sign-in', FLOW: 'Sign-in did not finish; send Diagnostics' }[e.code] || ('eStaff: ' + e.message);
+      return send(res, e.code === 'AUTH' ? 401 : 502, { error: msg, code: e.code || 'ERR' });
+    }
+  }
+  if (url.pathname === '/api/estaff/disconnect' && req.method === 'POST') { const a = authed(req); if (!a) return send(res, 401, { error: 'auth' }); delete a.u.es; save(); return send(res, 200, { ok: true }); }
   if (url.pathname === '/api/sync' && req.method === 'POST') { a.u.authFailed = false; await syncUser(a.id); return send(res, 200, view(a.u, -1)); }
   if (url.pathname === '/api/push-key') return webpush ? send(res, 200, { key: VAPID.publicKey }) : send(res, 404, { error: 'الإشعارات في الخلفية غير مفعلة على السيرفر' });
   if (url.pathname === '/api/push' && req.method === 'POST') {

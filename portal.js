@@ -42,6 +42,12 @@
     return reloginP;
   }
   window.samaRelogin = relogin;
+  // generic encrypted store on this device (used for the eStaff login too)
+  window.samaVault = {
+    async save(k, obj) { const iv = crypto.getRandomValues(new Uint8Array(12)), ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await vaultKey(), new TextEncoder().encode(JSON.stringify(obj))); await idbPut('v:' + k, { iv, ct }); },
+    async load(k) { try { const c = await idbGet('v:' + k); if (!c) return null; return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: c.iv }, await vaultKey(), c.ct))); } catch (e) { return null; } },
+    async drop(k) { await idbDel('v:' + k); }
+  };
   async function lostSession() { if (await relogin()) return true; P.token = ''; pSave(); render(); return false; }
 
   async function api(path, opts = {}) {
