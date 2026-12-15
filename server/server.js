@@ -16,7 +16,7 @@ async function loadFor(a, no, date) {
 async function prefetchLoads(a) {
   if (!a.u.esJar) return;
   const now = Date.now(), next = (a.u.roster || []).filter(d => ['FLT', 'LAY'].includes(d.type) && /^SV\d+/i.test(d.no || '') && Date.parse(d.date) > now - 864e5).sort((x, y) => (x.date + x.std).localeCompare(y.date + y.std)).slice(0, 4);
-  for (const d of next) { const h = LOAD_CACHE.get(d.no + '|' + d.date); if (h && now - h.t < 90000) continue; await loadFor(a, d.no, d.date).catch(() => {}); }
+  await Promise.all(next.filter(d => { const h = LOAD_CACHE.get(d.no + '|' + d.date); return !(h && now - h.t < 90000); }).map(d => loadFor(a, d.no, d.date).catch(() => {})));
 }
 const ES_PENDING = new Map(); // user id -> sign-in waiting for approval in Microsoft Authenticator
 const esMsg = e => ({ AUTH: 'Wrong eStaff email or password', FLOW: 'Sign-in did not finish; send Diagnostics', LOCKED: 'Microsoft locked this sign-in for a while (too many tries). Wait 30 minutes.', TIMEOUT: 'Approval timed out, try again', MFAFAIL: e.message, SETUP: e.message, RELOGIN: 'eStaff session expired, connect again' }[e.code] || ('eStaff: ' + e.message));

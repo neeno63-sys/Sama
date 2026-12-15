@@ -329,13 +329,31 @@
       '<div class="cw-av ' + (deck ? 'dk' : 'cb') + '" onclick="' + open + '">' + esc(initials) + '<i class="' + (tvl ? 'tvl' : deck ? 'dk' : 'cb') + '">' + (tvl ? 'TVL' : esc(p.rank)) + '</i></div>' +
       '<div class="cw-main"><div class="cw-name" onclick="' + open + '">' + esc(p.name) + dotHTML(n.rating) +
         (p.ci ? (p.late ? ' <span class="cw-ci late">✓ C/I late</span>' : ' <span class="cw-ci">✓ C/I</span>') : '') + (me ? ' <span class="cw-you">YOU</span>' : '') + '</div>' +
-        '<div class="cw-tags"><span class="cw-rank ' + (deck ? 'dk' : '') + '">' + esc(RANK_NAME[p.rank] || p.rank) + '</span>' + (p.base ? '<span class="cw-base">⌂ ' + esc(p.base) + '</span>' : '') +
+        '<div class="cw-tags">' + (p.rank === 'COB' ? '<span class="cw-rank">' + T('Observer', 'أوبزيرفر') + '</span>' : '') + (p.base ? '<span class="cw-base">⌂ ' + esc(p.base) + '</span>' : '') +
         (p.id ? '<button class="cw-prn" onclick="copyText(\'' + p.id + '\')"><small>PRN</small> <b>' + esc(p.id) + '</b></button>' : '') + '</div>' +
         (p.sen ? '<div class="cw-sen">🎖 ' + seniority(p.sen) + '</div>' : '') + '</div>' +
       '<div class="cw-side">' + (n.note ? '<button class="cw-btn note" onclick="' + open + '" title="Your note">✎</button>' : '') +
         (p.id && !me ? '<button class="cw-btn hist" onclick="' + open + '" title="Flown together">↺' + (together ? '<i>' + together + '</i>' : '') + '</button>' : '') + '</div></div>';
   }
   window.crewRow = line => crewCard(crewParse(line));
+  /* ================= Swipe right from the left edge to go back ================= */
+  const tabHist = [];
+  if (typeof go === 'function') { const _go = go; window.go = function (t) { try { if (typeof tab !== 'undefined' && tab && tab !== t) { tabHist.push(tab); if (tabHist.length > 20) tabHist.shift(); } } catch (e) {} return _go.apply(this, arguments); }; }
+  window.goBack = function () {
+    const dlg = document.getElementById('dialog');
+    if (dlg && dlg.open) { closeModal(); return true; }
+    const t = tabHist.pop(); if (t) { const keep = tabHist.slice(); window.go(t); tabHist.length = 0; tabHist.push(...keep); return true; }
+    if (typeof tab !== 'undefined' && tab !== 'home') { window.go('home'); tabHist.length = 0; return true; }
+    return false;
+  };
+  (() => {
+    let sx = 0, sy = 0, st = 0, on = false, hint = null;
+    const show = dx => { if (!hint) { hint = document.createElement('div'); hint.className = 'swipe-hint'; hint.textContent = '‹'; document.body.appendChild(hint); } hint.style.opacity = Math.min(1, dx / 90); hint.style.transform = 'translateY(-50%) translateX(' + Math.min(40, dx / 3) + 'px)'; };
+    const hide = () => { if (hint) { hint.remove(); hint = null; } };
+    document.addEventListener('touchstart', e => { const t = e.touches[0]; on = t.clientX < 28 && e.touches.length === 1; sx = t.clientX; sy = t.clientY; st = Date.now(); }, { passive: true });
+    document.addEventListener('touchmove', e => { if (!on) return; const t = e.touches[0], dx = t.clientX - sx, dy = Math.abs(t.clientY - sy); if (dy > 60 && dy > dx) { on = false; hide(); return; } if (dx > 10) show(dx); }, { passive: true });
+    document.addEventListener('touchend', e => { if (!on) return; on = false; const t = e.changedTouches[0], dx = t.clientX - sx, dy = Math.abs(t.clientY - sy); hide(); if (dx > 80 && dy < 70 && Date.now() - st < 900) { if (navigator.vibrate) try { navigator.vibrate(8); } catch (x) {} goBack(); } }, { passive: true });
+  })();
   /* ================= Seat loads (eStaff Travel Portal) ================= */
   const LOADC = {};
   try { Object.assign(LOADC, JSON.parse(localStorage.getItem('sama-loads') || '{}')); } catch (e) {}
@@ -790,6 +808,8 @@
     '.es-mfa{display:grid;gap:6px;justify-items:center;text-align:center;border:1px solid #4cc2ff55;border-radius:14px;padding:14px;margin-top:8px;background:#4cc2ff0f}.es-num{font-size:44px;font-weight:900;letter-spacing:4px;color:#4cc2ff;line-height:1}',
     'input,select,textarea{font-size:16px!important}#dialog input,#dialog select{max-width:100%;box-sizing:border-box;width:100%}#dialog .row input{width:auto}#onboard input{max-width:100%;box-sizing:border-box}',
     '.ld-card{gap:10px}.ld-card h3{white-space:nowrap;margin:0}.ld-free{font-weight:800;color:#3ddc97;font-size:13px}.ld-free.full{color:#ff7a59}.ld-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.ld-c{border:1px solid #ffffff14;border-radius:12px;padding:10px;display:grid;gap:6px;background:#ffffff06}.ld-c b{font-size:22px;color:#3ddc97}.ld-c b.ld-full{color:#ff7a59}.ld-bar{height:5px;border-radius:5px;background:#ffffff14;overflow:hidden}.ld-bar i{display:block;height:100%;background:#3ddc97}.ld-bar i.hi{background:#ffc65c}.ld-bar i.over{background:#ff6a3d}.ld-n{color:#9aa6b8}.ld-n b{font-size:13px!important;color:#e8eef7!important}',
+    '.nav{left:0!important;right:0!important;margin:0 auto!important;transform:none!important;-webkit-transform:none!important;will-change:auto!important}',
+    '.swipe-hint{position:fixed;left:6px;top:50%;z-index:9999;width:38px;height:38px;border-radius:50%;background:#4cc2ff33;color:#4cc2ff;display:grid;place-items:center;font-size:28px;font-weight:700;pointer-events:none;transform:translateY(-50%)}',
     '.ci-ok{display:inline-grid;place-items:center;width:16px;height:16px;border-radius:50%;background:#3ddc97;color:#04120b;font-style:normal;font-size:10px;font-weight:900;margin-inline-end:7px;vertical-align:1px}.ci-ok.ci-late{background:#ff9f43;color:#1a0d00}.ci-late-sum{margin-inline-start:auto;color:#ffb46b;display:inline-flex;align-items:center}.ci-sum{display:flex;align-items:center;gap:4px;background:#3ddc9712;border:1px solid #3ddc9744;color:#7ff0bd;border-radius:11px;padding:8px 11px;font-size:13px;font-weight:700}',
     '.crew-row.tvl{opacity:.75}.crew-row.tvl .rk{background:#ff8a3d22!important;color:#ff9f5a!important}h3.pos-h{color:#ff9f5a!important}.crew-row.me .nm{color:#4cc2ff}',
     '.crew-row{display:grid;grid-template-columns:44px minmax(0,1fr) auto;align-items:center;gap:10px;padding:11px 2px;font-size:14px;direction:ltr}.crew-row>span[style]{display:none}.crew-row .rk{font-size:12px;font-weight:800;color:var(--mint);background:#4cc2ff1a;border-radius:7px;padding:3px 0;text-align:center;min-width:0}.crew-row .nm{font-weight:600;font-size:13.5px;letter-spacing:.2px;white-space:normal;overflow:visible;line-height:1.3}.crew-row .bs{display:none}',
