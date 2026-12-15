@@ -94,8 +94,12 @@ async function attachCrew(jar, json) {
         const base = m.currentCrewBase || m.baseCode || m.crewBase || '';
         // what this person does on the flight (FLY = working, TVL/DH = positioning) and whether they checked in
         const act = String(x.activityTypeCode || x.activityType || x.crewActivityTypeCode || x.dutyCode || m.activityTypeCode || '').toUpperCase();
-        const ciRaw = x.checkedIn ?? x.isCheckedIn ?? x.checkInStatus ?? x.checkinStatus ?? x.checkIn ?? x.checkInTime ?? x.checkedInTime;
-        const ci = ciRaw === true || (typeof ciRaw === 'string' && (/CHECK|IN|DONE|YES|TRUE/i.test(ciRaw) || /\d{2}:\d{2}/.test(ciRaw)) && !/NOT|NO_|FALSE|PENDING/i.test(ciRaw));
+        // find the check-in field by name (any key on the entry or member that talks about check-in / sign-on)
+        const ciKey = Object.keys(x).find(k => /check.?in|checked|sign.?on|signed|reported/i.test(k)) || Object.keys(m).find(k => /check.?in|checked|sign.?on|signed/i.test(k));
+        const ciRaw = ciKey ? (ciKey in x ? x[ciKey] : m[ciKey]) : undefined;
+        if (ciKey && !attachCrew._ciLogged) { attachCrew._ciLogged = true; console.log('[crew] checkin field: ' + ciKey + ' type=' + typeof ciRaw + (typeof ciRaw === 'boolean' || (typeof ciRaw === 'string' && ciRaw.length <= 20 && !/\d{4}/.test(ciRaw)) ? ' sample=' + ciRaw : '')); }
+        if (!ciKey && !attachCrew._ciLogged) { attachCrew._ciLogged = true; console.log('[crew] checkin field: none found. keys=' + Object.keys(x).join(',')); }
+        const ci = ciRaw === true || (ciRaw && typeof ciRaw === 'object' && Object.keys(ciRaw).length > 0) || (typeof ciRaw === 'string' && ciRaw !== '' && !/^(false|no|n|not.*|pending|none|null)$/i.test(ciRaw));
         return [x.actingRankCode || m.rankCode || '', [m.firstName, m.lastName].filter(Boolean).join(' '), m.staffNumber ? 'ID ' + m.staffNumber : '', base ? 'BASE ' + base : '', act ? 'ACT ' + act : '', ci ? 'CI' : ''].filter(Boolean).join(' · ');
       }).join('\n');
       crewCache.set(act.id, { t: Date.now(), text });
