@@ -28,6 +28,12 @@ async function esFinish(u, r, password) {
   if (password && staff) {
     try {
       await estaff.cobsLogin(r.jar, staff, password); cobs = true; await estaff.cobsMap(r.jar);
+      // whole base seniority list: crew id -> seniority date (for every crew card)
+      try {
+        const senMap = await estaff.cobsSeniorityList(r.jar);
+        u.crewInfo = u.crewInfo || {};
+        for (const [id, d] of Object.entries(senMap)) u.crewInfo[id] = { ...(u.crewInfo[id] || {}), hire: d, t: Date.now() };
+      } catch (e) { estaff.log('[senlist] failed: ' + e.message); }
       const mf = await estaff.cobsMyFile(r.jar);
       if (mf && !mf.expired && (mf.base || mf.seniorityDate)) { u.crewInfo = u.crewInfo || {}; u.crewInfo[staff] = { base: mf.base || '', hire: mf.seniorityDate || '', t: Date.now() }; }
     } catch (e) { estaff.log('[cobs] sign-in failed: ' + (e.code || '') + ' ' + e.message); }

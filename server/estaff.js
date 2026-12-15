@@ -379,6 +379,32 @@ async function cobsSeniorityProbe(jar) {
   }
 }
 exports.cobsSeniorityProbe = cobsSeniorityProbe;
+// Seniority list for a base/category (Crew ID + Seniority Date), from the COBS bid seniority page.
+// Returns { staffNumber: 'yyyy-mm-dd' }. Only the dates are kept; names are read but not stored or logged.
+const SEN_URL = 'https://saudia.sv.net/Apps/FOP/COBS/bidseniority/2026/12/JED/GD/13';
+function isoDate(v) {
+  const s = String(v || '').trim();
+  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+  const m = s.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/);          // Saudi dd/mm/yyyy
+  if (m) return m[3] + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0');
+  const d = Date.parse(s); return isNaN(d) ? '' : new Date(d).toISOString().slice(0, 10);
+}
+async function cobsSeniorityList(jar) {
+  const r = await request(jar, SEN_URL, { headers: { Accept: 'text/html, */*' } });
+  const t = await r.text();
+  const tb = tables(t)[0] || [];
+  const head = (tb[0] || []).map(h => String(h).trim().toLowerCase());
+  const iId = head.findIndex(h => /crew\s*id|staff/.test(h)), iDate = head.findIndex(h => /senior.*date/.test(h));
+  const out = Object.create(null);
+  if (iId < 0 || iDate < 0) { log('[senlist] status=' + r.status + ' rows=' + tb.length + ' columns not found'); return out; }
+  for (const row of tb.slice(1)) {
+    const id = String(row[iId] || '').replace(/\D/g, ''), d = isoDate(row[iDate]);
+    if (id && d) out[id] = d;
+  }
+  log('[senlist] status=' + r.status + ' rows=' + Object.keys(out).length + ' of ' + (tb.length - 1));
+  return out;
+}
+exports.cobsSeniorityList = cobsSeniorityList; exports.isoDate = isoDate;
 
 
 exports.cobsPerson = cobsPerson; exports.cobsPersonProbe = cobsPersonProbe;
