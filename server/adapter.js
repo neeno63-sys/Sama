@@ -102,7 +102,7 @@ async function probeCheckinApi(jar) {
   snips.slice(0, 10).forEach((x, i) => dlog('[cicode] ' + i + ': ' + x));
 }
 async function attachCrew(jar, json, me) {
-  attachCrew._diag = attachCrew._diag2 = attachCrew._ciLogged = attachCrew._senLogged = false; attachCrew._d3 = 0;
+  attachCrew._diag = attachCrew._diag2 = attachCrew._ciLogged = attachCrew._senLogged = false; attachCrew._d3 = 0; attachCrew._qlog = false;
   let ok = 0, fail = 0;
   for (const act of Object.values(json.schedule.activities)) {
     if (act.activityType !== 'FLY') continue;
@@ -116,7 +116,11 @@ async function attachCrew(jar, json, me) {
       const fk = act.flightKey || {};
       const ymd = String(act.scheduledStartDateTimeLocal || '').slice(0, 10).split('-');
       const dateStr = ymd[0] + '-' + MON[Number(ymd[1]) - 1] + '-' + ymd[2];
-      const q = '?scheduledDepartureTime=' + encodeURIComponent(act.scheduledStartDateTime) + '&scheduledArrivalTime=' + encodeURIComponent(act.scheduledEndDateTime) + (me ? '&cofStaffNumber=' + encodeURIComponent(me) : '');
+      // same query Crew Access itself sends (arrival airport, leg sequence, operational suffix, UTC ISO times)
+      const iso = t => { const d = new Date(t); return isNaN(d) ? t : d.toISOString(); };
+      const qp = { arrivalAirportCode: fk.arrivalAirportCode || act.endAirportCode, legSequenceNumber: fk.legSequenceNumber, operationalSuffix: fk.operationalSuffix, scheduledDepartureTime: iso(act.scheduledStartDateTime), scheduledArrivalTime: iso(act.scheduledEndDateTime) };
+      const q = '?' + Object.entries(qp).filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => k + '=' + encodeURIComponent(v)).join('&');
+      if (!attachCrew._qlog) { attachCrew._qlog = true; dlog('[cofq] params=' + Object.keys(qp).filter(k => qp[k] !== undefined && qp[k] !== null && qp[k] !== '').join(',') + ' | flightKey keys=' + Object.keys(fk).join(',')); }
       const url = CREW_HOST + '/rest/crewonflight/' + fk.flightNumber + '/' + dateStr + '/' + fk.departureAirportCode + '/' + fk.airlineCode + q;
       const r = await hit(jar, url, { headers: { Accept: 'application/json' } });
       if (!r.ok) throw new Error('HTTP ' + r.status);
@@ -207,7 +211,7 @@ async function liveFetch({ username, password }) {
   // Crew Access asks for the crew list with the user's own staff number (cofStaffNumber); that is what adds checkedIn per crew member
   const sch = json.schedule || {};
   const me = String((sch.crewMember && sch.crewMember.staffNumber) || sch.staffNumber || (json.crewMember && json.crewMember.staffNumber) || json.staffNumber || (/^\d{5,}$/.test(String(username || '').trim()) ? String(username).trim() : '')).trim();
-  dlog('[crew] own staff number ' + (me ? 'found' : 'NOT found') + ' (schedule keys: ' + Object.keys(sch).join(',') + ')');
+  if (0) dlog('[crew] own staff number ' + (me ? 'found' : 'NOT found') + ' (schedule keys: ' + Object.keys(sch).join(',') + ')');
   // fallback: the staff number that appears on almost every one of the user's flights is the user's own
   const meUse = me || liveFetch._me || '';
   await attachCrew(jar, json, meUse);
