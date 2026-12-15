@@ -671,10 +671,12 @@
   const ob = document.createElement('div'); ob.id = 'onboard'; ob.hidden = true; document.body.appendChild(ob);
   function showOnboard() {
     if (!window.P || P.token || sessionStorage.getItem('sama-ob-skip')) return;
+    // a saved login is being used to sign in silently; only ask if that fails
+    if (window.samaHasCred && window.samaHasCred() && window.samaRelogin && !showOnboard._tried) { showOnboard._tried = true; window.samaRelogin().then(ok => { if (!ok) showOnboard(); }); return; }
     ob.innerHTML = '<div class="ob-in"><img src="icon-192.png" alt=""><h1>' + T('Welcome to Sama', 'أهلًا بك في سما') + '</h1><p>' + T('Sign in with your Crew Access (CAE) account to load your roster, crew lists and alerts.', 'سجّل دخولك بحساب Crew Access (CAE) عشان نجيب جدولك والطاقم والتنبيهات.') + '</p>' +
       '<form id="obform" autocomplete="on" onsubmit="obLogin(event)"><input name="username" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="' + T('Crew Access username', 'اسم المستخدم') + '" required maxlength="100">' +
       '<input name="password" type="password" autocomplete="current-password" placeholder="' + T('Password', 'كلمة المرور') + '" required maxlength="200">' +
-      '<label class="ob-ok"><input type="checkbox" required> <span>' + T('I agree Sama keeps my login encrypted on its server to sync my roster.', 'أوافق إن سما تحفظ بيانات دخولي مشفّرة في سيرفرها لمزامنة جدولي.') + '</span></label>' +
+      '<label class="ob-ok"><input type="checkbox" required> <span>' + T('I agree Sama keeps my login encrypted (on this phone and its server) so I stay signed in and my roster syncs.', 'أوافق إن سما تحفظ بيانات دخولي مشفّرة في سيرفرها لمزامنة جدولي.') + '</span></label>' +
       '<div id="oberr" class="ob-err" hidden></div><button class="btn primary" type="submit">' + T('Sign in & load my roster', 'دخول وجلب جدولي') + '</button></form>' +
       '<small>' + T('Your phone can save this login in iCloud Keychain and fill it with Face ID. Sama is independent and not affiliated with Saudia or CAE.', 'جوالك يقدر يحفظ بيانات الدخول في Keychain ويعبيها بـ Face ID. سما تطبيق مستقل وغير تابع للسعودية أو CAE.') + '</small>' +
       '<button class="ob-skip" onclick="obSkip()">' + T('Not now', 'لاحقًا') + '</button></div>';

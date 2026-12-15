@@ -7,6 +7,43 @@
   const ksa = t => new Date(t).toLocaleString('en-GB', { timeZone: 'Asia/Riyadh' }) + ' KSA';
   const portalOpen = () => $('dialog').open && $('modalTitle').textContent === 'ربط بوابة CAE';
 
+  /* ---- Remembered login: kept on this device only, encrypted (AES-GCM) with a key the browser can't export (IndexedDB).
+     If the server forgets the session (restart / redeploy), Sama signs in again silently. ---- */
+  const VK = 'sama-cred-set';
+  const idb = () => new Promise((ok, no) => { const r = indexedDB.open('sama-vault', 1); r.onupgradeneeded = () => r.result.createObjectStore('v'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+  const idbGet = async k => { const db = await idb(); return new Promise((ok, no) => { const q = db.transaction('v').objectStore('v').get(k); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); }); };
+  const idbPut = async (k, v) => { const db = await idb(); return new Promise((ok, no) => { const t = db.transaction('v', 'readwrite'); t.objectStore('v').put(v, k); t.oncomplete = () => ok(); t.onerror = () => no(t.error); }); };
+  const idbDel = async k => { const db = await idb(); return new Promise(ok => { const t = db.transaction('v', 'readwrite'); t.objectStore('v').delete(k); t.oncomplete = () => ok(); t.onerror = () => ok(); }); };
+  async function vaultKey() { let k = await idbGet('key'); if (!k) { k = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']); await idbPut('key', k); } return k; }
+  async function saveCred(username, password) {
+    try { const iv = crypto.getRandomValues(new Uint8Array(12)), ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await vaultKey(), new TextEncoder().encode(JSON.stringify({ username, password })));
+      await idbPut('cred', { iv, ct }); localStorage.setItem(VK, '1'); } catch (e) {}
+  }
+  async function loadCred() {
+    try { const c = await idbGet('cred'); if (!c) return null; return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: c.iv }, await vaultKey(), c.ct))); } catch (e) { return null; }
+  }
+  async function forgetCred() { try { localStorage.removeItem(VK); await idbDel('cred'); } catch (e) {} }
+  window.samaHasCred = () => { try { return localStorage.getItem(VK) === '1'; } catch (e) { return false; } };
+  let reloginP = null;
+  // returns true if we got a fresh token
+  function relogin() {
+    if (reloginP) return reloginP;
+    reloginP = (async () => {
+      const c = await loadCred(); if (!c) return false;
+      try {
+        const r = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(c) });
+        const j = await r.json().catch(() => ({}));
+        if (r.status === 401) { await forgetCred(); return false; }   // password changed: ask again
+        if (!r.ok || !j.token) return false;
+        P.token = j.token; P.busy = false; pSave(); ingest(j); setTimeout(() => window.portalPushSilent && window.portalPushSilent(), 500);
+        return true;
+      } catch (e) { return false; }
+    })().finally(() => setTimeout(() => { reloginP = null; }, 0));
+    return reloginP;
+  }
+  window.samaRelogin = relogin;
+  async function lostSession() { if (await relogin()) return true; P.token = ''; pSave(); render(); return false; }
+
   async function api(path, opts = {}) {
     let r;
     try { r = await fetch('/api' + path, { ...opts, headers: { 'Content-Type': 'application/json', ...(P.token ? { Authorization: 'Bearer ' + P.token } : {}) } }); }
@@ -48,7 +85,7 @@
     if (!P.token || P.busy) return;
     P.busy = true;
     try { ingest(manual ? await api('/sync', { method: 'POST' }) : await api('/roster?seq=' + P.seq)); if (manual) toast('تمت المزامنة'); }
-    catch (e) { if (e.status === 401) { P.token = ''; pSave(); render(); toast('انتهت الجلسة، سجّل الدخول من جديد'); } else if (manual) toast(e.message); }
+    catch (e) { if (e.status === 401) { P.busy = false; if (!(await lostSession())) toast('Session ended, please sign in again'); } else if (manual) toast(e.message); }
     finally { P.busy = false; }
   }
 
@@ -76,7 +113,7 @@
     const f = e.target, btn = f.querySelector('button'); btn.disabled = true; btn.textContent = 'جارٍ التحقق…';
     try {
       const r = await api('/login', { method: 'POST', body: JSON.stringify({ username: f.username.value, password: f.password.value }) });
-      P.token = r.token; P.busy = false;
+      P.token = r.token; P.busy = false; saveCred(f.username.value, f.password.value);
       P.notified = P.viewed = Math.max(0, ...(r.changes || []).map(c => c.ts));
       ingest(r); toast(r.mode === 'mock' ? 'تم الربط (وضع تجريبي)' : 'تم الربط وجلب الجدول'); openPortal(true);
     } catch (err) { btn.disabled = false; btn.textContent = 'ربط وجلب الجدول'; toast(err.message); }
@@ -85,7 +122,7 @@
   window.portalLogout = async function () {
     if (!confirm('سيتم حذف بيانات الدخول من السيرفر وحذف الجدول المسحوب من البوابة من جهازك. متابعة؟')) return;
     try { await api('/logout', { method: 'POST' }); } catch (e) { if (e.status !== 401) { toast(e.message); return; } }
-    P.token = ''; P.user = ''; P.seq = -1; P.changes = []; P.unseen = 0; pSave();
+    P.token = ''; P.user = ''; P.seq = -1; P.changes = []; P.unseen = 0; pSave(); forgetCred();
     S.duties = S.duties.filter(d => d.src !== 'portal'); save(); closeModal(); render(); toast('تم قطع الربط وحذف البيانات');
   };
 
@@ -128,9 +165,10 @@
     if (Date.now() - lastPull < 3 * 60000) return pSync(false);
     lastPull = Date.now();
     P.busy = true;
-    try { ingest(await api('/sync', { method: 'POST' })); } catch (e) { if (e.status === 401) { P.token = ''; pSave(); render(); } else { P.busy = false; return pSync(false); } }
+    try { ingest(await api('/sync', { method: 'POST' })); } catch (e) { if (e.status === 401) { P.busy = false; lostSession(); } else { P.busy = false; return pSync(false); } }
     finally { P.busy = false; }
   }
+  if (!P.token && window.samaHasCred()) relogin().then(ok => { if (!ok) render(); });
   render(); setTimeout(autoPull, 400); setTimeout(() => window.portalPushSilent(), 2500);
   setInterval(autoPull, 3 * 60000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { autoPull(); window.portalPushSilent(); } });
