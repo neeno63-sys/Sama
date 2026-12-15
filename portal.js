@@ -168,7 +168,7 @@
   let lastPull = 0;
   async function autoPull() {
     if (!P.token || P.busy || document.hidden) return;
-    if (Date.now() - lastPull < 3 * 60000) return pSync(false);
+    if (Date.now() - lastPull < 60000) return pSync(false);
     lastPull = Date.now();
     P.busy = true;
     try { ingest(await api('/sync', { method: 'POST' })); } catch (e) { if (e.status === 401) { P.busy = false; lostSession(); } else { P.busy = false; return pSync(false); } }
@@ -176,6 +176,6 @@
   }
   if (!P.token && window.samaHasCred()) relogin().then(ok => { if (!ok) render(); });
   render(); setTimeout(autoPull, 400); setTimeout(() => window.portalPushSilent(), 2500);
-  setInterval(autoPull, 3 * 60000);
+  setInterval(autoPull, 60000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { autoPull(); window.portalPushSilent(); } });
 })();

@@ -180,10 +180,15 @@ function tables(html) {
   return [...html.matchAll(/<table\b[\s\S]*?<\/table>/gi)].map(t => [...t[0].matchAll(/<tr\b[\s\S]*?<\/tr>/gi)].map(r => [...r[0].matchAll(/<t[hd]\b[^>]*>([\s\S]*?)<\/t[hd]>/gi)].map(c => cellText(c[1]))).filter(r => r.some(Boolean)));
 }
 const MONS = ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
-async function flightCapacity(jar, flightNo, ymd) {
-  const r0 = await signIn({}, TP, jar); let html = r0.html;
+const TP_PAGE = new WeakMap(); let TP_FMT = 0;
+async function flightCapacity(jar, flightNo, ymd, cache) {
+  // reuse the portal page we already have (saves a round trip); fetch it only the first time
+  let html = cache && cache.html;
+  if (!html) { const r0 = await signIn({}, TP, jar); html = r0.html; }
   const [y, mo, d] = ymd.split('-'), fmts = [d + '/' + mo + '/' + y, d + '-' + mo + '-' + y, ymd, d + MONS[+mo - 1] + y.slice(2), d + '-' + MONS[+mo - 1] + '-' + y];
-  for (const dt of fmts) {
+  const order = [TP_FMT, ...fmts.keys()].filter((v, i, a) => a.indexOf(v) === i);
+  for (const fi of order) {
+    const dt = fmts[fi];
     const f = aspForm(html);
     for (const k of Object.keys(f)) if (/\$Btn|\$Button|Link$/.test(k)) delete f[k];
     const key = k => Object.keys(f).find(x => x.endsWith(k)) || ('ctl00$MainContent$' + k);
@@ -194,7 +199,8 @@ async function flightCapacity(jar, flightNo, ymd) {
     const tb = tables(h).filter(t => t.length > 1 && t.some(r => r.some(c => /^\d{1,3}$/.test(c))));
     const err = cellText((h.match(/<span[^>]*(?:Err|Msg|lbl)[^>]*>([\s\S]*?)<\/span>/i) || [])[1] || '').slice(0, 80);
     log('[load] SV' + String(flightNo).replace(/^SV/i, '') + ' ' + dt + ' → status ' + res.status + ' tables=' + tb.length + (err ? ' msg="' + err + '"' : ''));
-    if (tb.length) { tb.slice(0, 2).forEach((t, i) => log('[load] table' + i + ': ' + t.slice(0, 12).map(r => r.join(' | ')).join(' // ').slice(0, 700))); return { format: dt, tables: tb }; }
+    if (tb.length) { TP_FMT = fi; if (cache) cache.html = h; return { format: dt, tables: tb }; }
+    if (/Account\/Login|login\.microsoftonline/i.test(res.url || '') || !/TxtFlightNoCap/.test(h)) { if (cache) cache.html = null; const r1 = await signIn({}, TP, jar); html = r1.html; continue; }
     html = h;
   }
   return null;
@@ -234,25 +240,32 @@ function parseLoad(tb) {
 }
 // COBS lines: dump the structure of the pages we will turn into the Lines screen (tables / headings only)
 async function cobsProbe(jar) {
-  const pages = [['list', COBS + 'Lines/List'], ['bidsheet', COBS + 'bidsheet/2026/12']];
   const r0 = await signIn({}, COBS, jar);
-  const view = linkList(r0.html, r0.url).find(l => /Lines\/\d+\/View/i.test(l.abs)); if (view) pages.push(['view', view.abs]);
-  const pair = linkList(r0.html, r0.url).find(l => /GetLinePairings/i.test(l.abs)); if (pair) pages.push(['pairings', pair.abs]);
-  for (const [k, u] of pages) {
+  const view = linkList(r0.html, r0.url).find(l => /Lines\/\d+\/View/i.test(l.abs));
+  if (!view) { log('[lines] no lines link on COBS home' + (/Account\/Login/i.test(r0.url) ? ' (COBS session expired)' : '')); return; }
+  const pkg = (view.abs.match(/Lines\/(\d+)\/View/i) || [])[1];
+  const v = await signIn({}, view.abs, jar);
+  // the lines table is loaded by the page with an AJAX call: Lines/{id}/Get
+  for (const [k, u, method] of [['get', COBS + 'Lines/' + pkg + '/Get', 'GET'], ['getpost', COBS + 'Lines/' + pkg + '/Get', 'POST']]) {
     try {
-      const r = await signIn({}, u, jar);
-      const title = ((r.html.match(/<title[^>]*>([^<]*)/i) || [])[1] || '').trim();
-      const tb = tables(r.html);
-      log('[lines] ' + k + ' ' + shortPath(r.url) + ' title=' + title + ' tables=' + tb.length + ' bytes=' + r.html.length + (/Account\/Login/i.test(r.url) ? ' (LOGIN PAGE - session expired)' : ''));
-      tb.slice(0, 2).forEach((t, i) => log('[lines] ' + k + ' t' + i + ' rows=' + t.length + ': ' + t.slice(0, 4).map(x => x.join(' | ')).join(' // ').slice(0, 600)));
-      const cls = [...new Set([...r.html.matchAll(/class="([^"]{3,40})"/g)].map(m => m[1]))].filter(c => /line|pair|day|cal|leg|duty|credit|off|lay|bid/i.test(c)).slice(0, 25);
-      if (cls.length) log('[lines] ' + k + ' classes: ' + cls.join(', '));
-      const ajax = [...new Set([...r.html.matchAll(/["'](\/Apps\/FOP\/COBS\/[A-Za-z0-9_\/\-]+)["']/gi)].map(m => m[1]))].slice(0, 25);
-      if (ajax.length) log('[lines] ' + k + ' urls: ' + ajax.join(', '));
-      const txt = cellText(r.html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, ' ')).slice(0, 500);
-      log('[lines] ' + k + ' text: ' + txt);
+      const res = await request(jar, u, { method, headers: { 'X-Requested-With': 'XMLHttpRequest', Accept: 'application/json, text/javascript, */*', ...(method === 'POST' ? { 'Content-Type': 'application/x-www-form-urlencoded' } : {}) }, body: method === 'POST' ? 'draw=1&start=0&length=10' : undefined });
+      const t = await res.text(), ct = res.headers.get('content-type') || '';
+      let shape = '';
+      try { const j = JSON.parse(t); const arr = Array.isArray(j) ? j : (j.data || j.Data || j.lines || j.Lines || Object.values(j).find(Array.isArray) || []); shape = 'json keys=' + (Array.isArray(j) ? '[array]' : Object.keys(j).join(',')) + ' rows=' + arr.length + (arr[0] ? ' row0 keys=' + (typeof arr[0] === 'object' ? Object.keys(arr[0]).join(',') : typeof arr[0]) : ''); if (arr[0]) shape += ' sample=' + JSON.stringify(arr[0]).replace(/"[A-Z][A-Z ,.'-]{6,}"/g, '"NAME"').slice(0, 700); } catch (e) { shape = 'text ' + cellText(t).slice(0, 200); }
+      log('[lines] ' + k + ' → ' + res.status + ' ' + ct.split(';')[0] + ' bytes=' + t.length + ' ' + shape);
+      if (/json/.test(ct) && t.length > 50) break;
     } catch (e) { log('[lines] ' + k + ' failed ' + e.message); }
   }
+  // how the page asks for a line's pairings (the script that calls GetLinePairings)
+  const sn = [...v.html.matchAll(/GetLinePairings[\s\S]{0,260}/g)].slice(0, 2).map(m => m[0].replace(/\s+/g, ' '));
+  sn.forEach((x, i) => log('[lines] pairings call ' + i + ': ' + x));
+  // seniority list (names are not logged: only the column headers and the number of rows)
+  const sen = linkList(v.html, v.url).find(l => /seniority/i.test(l.text + ' ' + l.abs));
+  if (sen) {
+    const r = await signIn({}, sen.abs, jar);
+    const tb = tables(r.html);
+    log('[lines] seniority page ' + shortPath(r.url) + ' tables=' + tb.length + (tb[0] ? ' headers=' + (tb[0][0] || []).join(' | ') + ' rows=' + tb[0].length : '') + ' urls=' + [...new Set([...r.html.matchAll(/["'](\/Apps\/FOP\/COBS\/[A-Za-z0-9_\/\-]+)["']/gi)].map(m => m[1]))].filter(x => /senior|list|get/i.test(x)).slice(0, 8).join(','));
+  } else log('[lines] no seniority link');
 }
 exports.parseLoad = parseLoad; exports.cobsProbe = cobsProbe;
 exports.cobsLogin = cobsLogin; exports.cobsMap = cobsMap;

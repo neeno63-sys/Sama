@@ -86,7 +86,7 @@ async function probeCheckinApi(jar) {
   if (probeCheckinApi._done) return; probeCheckinApi._done = true;
   const html = await (await hit(jar, CREW_HOST + '/')).text();
   const srcs = [...html.matchAll(/<script[^>]+src=["']([^"']+)["']/g)].map(m => new URL(m[1], CREW_HOST + '/').href).slice(0, 25);
-  const found = new Set(), all = new Set(), snips = [], apiMap = new Map(), loadSn = [];
+  const found = new Set(), all = new Set(), snips = [], apiMap = new Map(), loadSn = [], scSn = [];
   for (const u of srcs) {
     try {
       const js = await (await hit(jar, u)).text();
@@ -96,6 +96,8 @@ async function probeCheckinApi(jar) {
       // full API map of the Crew Access web app: NAME:"".concat(BASE,"/path")
       for (const m of js.matchAll(/([A-Z][A-Z0-9_]{2,60})\s*:\s*""\.concat\(\s*[\w.]+\s*,\s*"([^"]{2,120})"/g)) apiMap.set(m[1], m[2]);
       for (const m of js.matchAll(/([A-Z][A-Z0-9_]{2,60})\s*:\s*"(\/[a-z][\w\-\/:{}.]{2,120})"/g)) if (!apiMap.has(m[1])) apiMap.set(m[1], m[2]);
+      // Crew Access 'Search crew': how it is called (may give each crew member's base)
+      for (const re of [/SEARCH_CREW_CREWS(?!=|\s*:)/g, /SEARCH_CREW_LEGS_V5(?!=|\s*:)/g]) { let n = 0; for (const m of js.matchAll(re)) { if (n++ >= 2 || scSn.length >= 4) break; scSn.push(js.slice(Math.max(0, m.index - 80), m.index + 420).replace(/\s+/g, ' ')); } }
       // Crew Access has a /load-data page: find how it asks for loads
       for (const re of [/LOAD_DATA(?!=)/g, /loadData|seatLoad|paxLoad|bookedSeats|booked:|capacity:/g]) { let n = 0; for (const m of js.matchAll(re)) { if (n++ >= 3 || loadSn.length >= 8) break; loadSn.push(js.slice(Math.max(0, m.index - 150), m.index + 250).replace(/\s+/g, ' ')); } }
       { const i = js.indexOf('URLS.GET.CREW_ON_FLIGHT'); if (0 && i > 0 && !probeCheckinApi._full) { probeCheckinApi._full = true; const chunk = js.slice(i, i + 2400).replace(/\s+/g, ' '); for (let k = 0; k < chunk.length; k += 300) dlog('[cofreq] ' + (k / 300) + ': ' + chunk.slice(k, k + 300)); } }
@@ -104,7 +106,7 @@ async function probeCheckinApi(jar) {
       }
     } catch (e) {}
   }
-  loadSn.forEach((x, i) => dlog('[load] ' + i + ': ' + x));
+  scSn.forEach((x, i) => dlog('[searchcrew] ' + i + ': ' + x));
   const ents = [...apiMap].map(([k, v]) => k + '=' + v);
   const hot = ents.filter(e => /BID|LINE|PBS|AWARD|PREF|PAIRING|TRIP|SWAP|TRADE|LEGAL|FTL|ROSTER|PERIOD|MONTH/i.test(e));
   if (0) for (let i = 0; i < hot.length && i < 120; i += 8) dlog('[api*] ' + hot.slice(i, i + 8).join(' ; '));
@@ -179,7 +181,7 @@ async function attachCrew(jar, json, me) {
         const senKey = Object.keys(m).find(k => /senior|dateOfJoin|joinDate|joiningDate|hireDate|hiringDate|employmentDate|dateOfHire|serviceDate/i.test(k) && /\d{4}-\d{2}-\d{2}/.test(String(m[k])));
         if (!attachCrew._senLogged) { attachCrew._senLogged = true; dlog('[crew] seniority field: ' + (senKey || 'none. member keys=' + Object.keys(m).join(','))); }
         const sen = senKey ? String(m[senKey]).match(/\d{4}-\d{2}-\d{2}/)[0] : '';
-        return [x.actingRankCode || m.rankCode || '', [m.firstName, m.lastName].filter(Boolean).join(' '), m.staffNumber ? 'ID ' + m.staffNumber : '', base ? 'BASE ' + base : '', act ? 'ACT ' + act : '', sen ? 'SEN ' + sen : '', ci ? (late ? 'CI LATE' : 'CI') : ''].filter(Boolean).join(' · ');
+        return [x.actingRankCode || m.rankCode || '', [m.firstName, m.lastName].filter(Boolean).join(' '), m.staffNumber ? 'ID ' + m.staffNumber : '', base ? 'BASE ' + base : '', act ? 'ACT ' + act : '', sen ? 'SEN ' + sen : '', Number.isFinite(+m.seniorityNumber) && +m.seniorityNumber > 0 ? 'SNO ' + (+m.seniorityNumber) : '', ci ? (late ? 'CI LATE' : 'CI') : ''].filter(Boolean).join(' · ');
       }).join('\n');
       crewCache.set(act.id, { t: Date.now(), text });
       act.__crew = text; ok++;

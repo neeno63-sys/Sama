@@ -2,7 +2,22 @@
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
 const adapter = require('./adapter');
 const estaff = require('./estaff');
-const LOAD_CACHE = new Map();
+const LOAD_CACHE = new Map(), ES_JARS = new Map(); // live session per user, so each request skips decrypting / re-opening pages
+async function loadFor(a, no, date) {
+  let st = ES_JARS.get(a.id);
+  if (!st) { st = { jar: estaff.loadJar(dec(a.u.esJar)), tp: {} }; ES_JARS.set(a.id, st); }
+  const r = await estaff.flightCapacity(st.jar, no, date, st.tp);
+  a.u.esJar = enc(estaff.saveJar(st.jar)); save();
+  const v = { ok: true, no, date, cabins: r ? estaff.parseLoad(r.tables) : null, at: Date.now() };
+  LOAD_CACHE.set(no + '|' + date, { t: Date.now(), v });
+  return v;
+}
+// warm the cache for the next flights so the app shows loads instantly
+async function prefetchLoads(a) {
+  if (!a.u.esJar) return;
+  const now = Date.now(), next = (a.u.roster || []).filter(d => ['FLT', 'LAY'].includes(d.type) && /^SV\d+/i.test(d.no || '') && Date.parse(d.date) > now - 864e5).sort((x, y) => (x.date + x.std).localeCompare(y.date + y.std)).slice(0, 4);
+  for (const d of next) { const h = LOAD_CACHE.get(d.no + '|' + d.date); if (h && now - h.t < 90000) continue; await loadFor(a, d.no, d.date).catch(() => {}); }
+}
 const ES_PENDING = new Map(); // user id -> sign-in waiting for approval in Microsoft Authenticator
 const esMsg = e => ({ AUTH: 'Wrong eStaff email or password', FLOW: 'Sign-in did not finish; send Diagnostics', LOCKED: 'Microsoft locked this sign-in for a while (too many tries). Wait 30 minutes.', TIMEOUT: 'Approval timed out, try again', MFAFAIL: e.message, SETUP: e.message, RELOGIN: 'eStaff session expired, connect again' }[e.code] || ('eStaff: ' + e.message));
 // keep only the signed-in session (cookies), never the password
@@ -15,7 +30,7 @@ async function esFinish(u, r, password) {
     catch (e) { console.log('[estaff] cobs', e.message); }
   }
   u.esJar = enc(estaff.saveJar(r.jar)); u.cobs = cobs; delete u.es; save();
-  return { ok: true, cobs };
+  return { ok: true, cobs, jar: estaff.saveJar(r.jar) };
 }
 
 const PORT = +process.env.PORT || 8080;
@@ -399,8 +414,8 @@ async function api(req, res, url) {
     try {
       const jar = estaff.loadJar(dec(a.u.esJar));
       await estaff.cobsLogin(jar, staff, String(b.password));
-      a.u.esJar = enc(estaff.saveJar(jar)); a.u.cobs = true; a.u.cobsAt = Date.now(); save();
-      return send(res, 200, { ok: true, cobs: true });
+      a.u.esJar = enc(estaff.saveJar(jar)); a.u.cobs = true; a.u.cobsAt = Date.now(); ES_JARS.delete(a.id); save();
+      return send(res, 200, { ok: true, cobs: true, jar: estaff.saveJar(jar) });
     } catch (e) { return send(res, e.code === 'RELOGIN' ? 401 : 502, { error: esMsg(e), code: e.code || 'ERR' }); }
   }
   // seat load for one flight (Travel Portal → Flight Capacity), cached 10 minutes
@@ -410,18 +425,20 @@ async function api(req, res, url) {
     const no = String(url.searchParams.get('no') || '').toUpperCase().replace(/\s/g, ''), date = String(url.searchParams.get('date') || '');
     if (!/^[A-Z0-9]{2}\d{1,4}$/.test(no) || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return send(res, 400, { error: 'bad flight' });
     const key = no + '|' + date, hit = LOAD_CACHE.get(key);
-    if (hit && Date.now() - hit.t < 10 * 60000) return send(res, 200, hit.v);
-    try {
-      const jar = estaff.loadJar(dec(a.u.esJar));
-      const r = await estaff.flightCapacity(jar, no, date);
-      a.u.esJar = enc(estaff.saveJar(jar)); save();
-      const v = { ok: true, no, date, cabins: r ? estaff.parseLoad(r.tables) : null, at: Date.now() };
-      LOAD_CACHE.set(key, { t: Date.now(), v });
-      return send(res, 200, v);
-    } catch (e) { return send(res, e.code === 'RELOGIN' ? 401 : 502, { error: esMsg(e), code: e.code || 'ERR' }); }
+    if (hit && Date.now() - hit.t < 90000) return send(res, 200, hit.v);
+    try { return send(res, 200, await loadFor(a, no, date)); }
+    catch (e) { return send(res, e.code === 'RELOGIN' ? 401 : 502, { error: esMsg(e), code: e.code || 'ERR' }); }
   }
+  if (url.pathname === '/api/estaff/restore' && req.method === 'POST') {
+    const a = authed(req); if (!a) return send(res, 401, { error: 'auth' });
+    let b = {}; try { b = await body(req); } catch (e) {}
+    if (!b.jar || String(b.jar).length > 60000) return send(res, 400, { error: 'missing' });
+    a.u.esJar = enc(String(b.jar)); a.u.cobs = !!b.cobs; ES_JARS.delete(a.id); save();
+    return send(res, 200, { ok: true });
+  }
+  if (url.pathname === '/api/estaff/prefetch' && req.method === 'POST') { const a = authed(req); if (!a) return send(res, 401, { error: 'auth' }); prefetchLoads(a).catch(() => {}); return send(res, 200, { ok: true }); }
   if (url.pathname === '/api/estaff/status') { const a = authed(req); if (!a) return send(res, 401, { error: 'auth' }); return send(res, 200, { connected: !!a.u.esJar }); }
-  if (url.pathname === '/api/estaff/disconnect' && req.method === 'POST') { const a = authed(req); if (!a) return send(res, 401, { error: 'auth' }); delete a.u.es; delete a.u.esJar; save(); return send(res, 200, { ok: true }); }
+  if (url.pathname === '/api/estaff/disconnect' && req.method === 'POST') { const a = authed(req); if (!a) return send(res, 401, { error: 'auth' }); delete a.u.es; delete a.u.esJar; ES_JARS.delete(a.id); save(); return send(res, 200, { ok: true }); }
   if (url.pathname === '/api/sync' && req.method === 'POST') { a.u.authFailed = false; await syncUser(a.id); return send(res, 200, view(a.u, -1)); }
   if (url.pathname === '/api/push-key') return webpush ? send(res, 200, { key: VAPID.publicKey }) : send(res, 404, { error: 'الإشعارات في الخلفية غير مفعلة على السيرفر' });
   if (url.pathname === '/api/push' && req.method === 'POST') {

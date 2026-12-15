@@ -74,8 +74,8 @@
   function crewParse(line) {
     const parts = String(line).split('·').map(x => x.trim());
     const id = (line.match(/\b\d{7,8}\b/) || [''])[0], base = (line.match(/BASE\s+([A-Z]{3})/) || [])[1] || '', act = (line.match(/\bACT\s+([A-Z]+)/) || [])[1] || '';
-    const sen = (line.match(/SEN\s+(\d{4}-\d{2}-\d{2})/) || [])[1] || '';
-    return { rank: parts[0] || '', name: parts.length > 2 ? parts[1] : '', id, base, act, sen, ci: parts.some(x => x === 'CI' || x === 'CI LATE'), late: parts.some(x => x === 'CI LATE') };
+    const sen = (line.match(/SEN\s+(\d{4}-\d{2}-\d{2})/) || [])[1] || ''; const sno = (line.match(/SNO\s+(\d+)/) || [])[1] || '';
+    return { rank: parts[0] || '', name: parts.length > 2 ? parts[1] : '', id, base, act, sen, sno, ci: parts.some(x => x === 'CI' || x === 'CI LATE'), late: parts.some(x => x === 'CI LATE') };
   }
   let myIdCache = null;
   function myId() {
@@ -331,18 +331,29 @@
         (p.ci ? (p.late ? ' <span class="cw-ci late">✓ C/I late</span>' : ' <span class="cw-ci">✓ C/I</span>') : '') + (me ? ' <span class="cw-you">YOU</span>' : '') + '</div>' +
         '<div class="cw-tags"><span class="cw-rank ' + (deck ? 'dk' : '') + '">' + esc(RANK_NAME[p.rank] || p.rank) + '</span>' + (p.base ? '<span class="cw-base">⌂ ' + esc(p.base) + '</span>' : '') +
         (p.id ? '<button class="cw-prn" onclick="copyText(\'' + p.id + '\')"><small>PRN</small> <b>' + esc(p.id) + '</b></button>' : '') + '</div>' +
-        (p.sen ? '<div class="cw-sen">🎖 ' + seniority(p.sen) + '</div>' : '') + '</div>' +
+        (p.sen ? '<div class="cw-sen">🎖 ' + seniority(p.sen) + '</div>' : p.sno ? '<div class="cw-sen">🎖 ' + T('Seniority #', 'الأقدمية #') + esc(p.sno) + '</div>' : '') + '</div>' +
       '<div class="cw-side">' + (n.note ? '<button class="cw-btn note" onclick="' + open + '" title="Your note">✎</button>' : '') +
         (p.id && !me ? '<button class="cw-btn hist" onclick="' + open + '" title="Flown together">↺' + (together ? '<i>' + together + '</i>' : '') + '</button>' : '') + '</div></div>';
   }
   window.crewRow = line => crewCard(crewParse(line));
   /* ================= Seat loads (eStaff Travel Portal) ================= */
   const LOADC = {};
-  window.getLoad = async function (d, force) {
+  try { Object.assign(LOADC, JSON.parse(localStorage.getItem('sama-loads') || '{}')); } catch (e) {}
+  const saveLoads = () => { try { const now = Date.now(); for (const k of Object.keys(LOADC)) if (now - LOADC[k].t > 2 * 864e5) delete LOADC[k]; localStorage.setItem('sama-loads', JSON.stringify(LOADC)); } catch (e) {} };
+  window.cachedLoad = d => { const c = d && LOADC[d.no + '|' + d.date]; return c ? c.v : null; };
+  // the server lost the eStaff session (restart): give it back the one this phone keeps
+  async function esRestore() { try { const v = await samaVault.load('esjar'); if (!v || !v.jar) return false; const r = await fetch('/api/estaff/restore', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + P.token }, body: JSON.stringify(v) }); return r.ok; } catch (e) { return false; } }
+  window.esRestore = esRestore;
+  window.getLoad = async function (d, force, retried) {
     if (!d || !/^[A-Z0-9]{2}\d{1,4}$/i.test(d.no || '') || !(window.P && P.token)) return null;
     const k = d.no + '|' + d.date, c = LOADC[k];
-    if (!force && c && Date.now() - c.t < 10 * 60000) return c.v;
-    try { const r = await fetch('/api/estaff/load?no=' + encodeURIComponent(d.no) + '&date=' + d.date, { headers: { Authorization: 'Bearer ' + P.token } }); const j = await r.json(); if (r.status === 409) return { none: true }; if (!r.ok) return { err: j.error }; LOADC[k] = { t: Date.now(), v: j }; return j; } catch (e) { return { err: e.message }; }
+    if (!force && c && Date.now() - c.t < 90000) return c.v;
+    try {
+      const r = await fetch('/api/estaff/load?no=' + encodeURIComponent(d.no) + '&date=' + d.date, { headers: { Authorization: 'Bearer ' + P.token } }); const j = await r.json();
+      if (r.status === 409) { if (!retried && await esRestore()) return getLoad(d, true, true); return { none: true }; }
+      if (!r.ok) return c ? c.v : { err: j.error };
+      LOADC[k] = { t: Date.now(), v: j }; saveLoads(); return j;
+    } catch (e) { return c ? c.v : { err: e.message }; }
   };
   const CABN = { J: 'Business', C: 'Business', F: 'First', Y: 'Guest', W: 'Premium' };
   window.loadHTML = function (j) {
@@ -359,7 +370,13 @@
   window.flightDetail = function (id) {
     const r = _fd.apply(this, arguments);
     const d = S.duties.find(x => x.id === id), el = document.getElementById('fdload');
-    if (d && el && isFlight(d)) { el.innerHTML = '<div class="card ld-card"><div class="row"><h3>' + T('Seat load', 'الحمولة') + '</h3><span class="small muted">…</span></div></div>'; getLoad(d).then(j => { const e2 = document.getElementById('fdload'); if (e2) e2.innerHTML = loadHTML(j); }); }
+    if (d && el && isFlight(d)) {
+      const c = cachedLoad(d);
+      el.innerHTML = c ? loadHTML(c) : '<div class="card ld-card"><div class="row"><h3>' + T('Seat load', 'الحمولة') + '</h3><span class="small muted">…</span></div></div>';
+      const upd = force => getLoad(d, force).then(j => { const e2 = document.getElementById('fdload'); if (e2 && j) e2.innerHTML = loadHTML(j); });
+      upd(!!c);
+      clearInterval(window._ldT); window._ldT = setInterval(() => { if (!document.getElementById('fdload')) return clearInterval(window._ldT); if (!document.hidden) upd(true); }, 60000);
+    }
     return r;
   };
   /* iOS: after the keyboard closes the fixed bottom bar can be left mid-screen; nudge it back */
@@ -381,7 +398,7 @@
   };
   const esApi = async (path, body) => { const r = await fetch('/api/estaff/' + path, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + P.token }, body: JSON.stringify(body || {}) }); return { ok: r.ok, j: await r.json().catch(() => ({})) }; };
   const esSay = (html, color) => { const m = document.getElementById('esmsg'); if (m) m.innerHTML = '<span style="color:' + (color || 'inherit') + '">' + html + '</span>'; };
-  const esDone = async (username, j) => { const prev = await samaVault.load('estaff'); await samaVault.save('estaff', { username, password: window._esPw || (prev && prev.password) || '' }); window._esPw = ''; esSay(T('Connected ✓ eStaff', '') + (j && j.cobs ? T(' · eCrew (COBS) ✓', '') : T(' · eCrew (COBS) not signed in', '')), '#3ddc97'); const b = document.getElementById('esbtn'); if (b) b.disabled = false; };
+  const esDone = async (username, j) => { if (j && j.jar) await samaVault.save('esjar', { jar: j.jar, cobs: !!j.cobs }); const prev = await samaVault.load('estaff'); await samaVault.save('estaff', { username, password: window._esPw || (prev && prev.password) || '' }); window._esPw = ''; esSay(T('Connected ✓ eStaff', '') + (j && j.cobs ? T(' · eCrew (COBS) ✓', '') : T(' · eCrew (COBS) not signed in', '')), '#3ddc97'); const b = document.getElementById('esbtn'); if (b) b.disabled = false; };
   window.esConnect = async function () {
     const f = document.getElementById('esform'); if (!f) return;
     const username = f.username.value.trim(), password = f.password.value, b = document.getElementById('esbtn'); window._esPw = password;
@@ -425,9 +442,12 @@
       const c = await samaVault.load('estaff'); if (!c || !c.password) return;
       localStorage.setItem('sama-es-refresh', String(Date.now()));
       const r = await esApi('refresh', { password: c.password });
-      if (!r.ok && r.j.code === 'RELOGIN') localStorage.setItem('sama-es-expired', '1'); else if (r.ok) localStorage.removeItem('sama-es-expired');
+      if (!r.ok && r.j.code === 'NOJAR' && await esRestore()) return;
+      if (!r.ok && r.j.code === 'RELOGIN') localStorage.setItem('sama-es-expired', '1'); else if (r.ok) { localStorage.removeItem('sama-es-expired'); if (r.j.jar) await samaVault.save('esjar', { jar: r.j.jar, cobs: true }); }
     } catch (e) {}
   }
+  const warm = async () => { try { if (!(window.P && P.token) || document.hidden) return; const st = await (await fetch('/api/estaff/status', { headers: { Authorization: 'Bearer ' + P.token } })).json().catch(() => ({})); if (!st.connected) { if (!(await esRestore())) return; } let r = await fetch('/api/estaff/prefetch', { method: 'POST', headers: { Authorization: 'Bearer ' + P.token } }); } catch (e) {} };
+  setTimeout(warm, 2500); setInterval(warm, 2 * 60000);
   setTimeout(esRefresh, 4000); setInterval(esRefresh, 5 * 60000); document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(esRefresh, 1500); });
   window.esForget = async function () { try { await fetch('/api/estaff/disconnect', { method: 'POST', headers: { Authorization: 'Bearer ' + P.token } }); } catch (e) {} await samaVault.drop('estaff'); closeModal(); miniToast(T('eStaff login removed', '')); };
   // Diagnostics: field names/codes only (no personal data) so the user can paste them to support
