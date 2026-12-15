@@ -791,6 +791,42 @@
     } catch (e) {}
   };
 
+  /* ================= Home: next two flights (time, aircraft, load) + calmer look ================= */
+  const _home = window.home;
+  const loadTried = new Map();
+  window.home = function () {
+    const base = _home ? _home.apply(this, arguments) : '';
+    try {
+      const now = Date.now();
+      const next = S.duties.filter(d => isFlight(d) && departure(d) > now).sort((a, b) => departure(a) - departure(b)).slice(0, 2);
+      if (!next.length) return base;
+      const cards = next.map(d => {
+        const j = cachedLoad(d); let ld = '—';
+        if (j && j.cabins && j.cabins.length) {
+          const cap = j.cabins.reduce((a, c) => a + (c.cap || 0), 0), bk = j.cabins.reduce((a, c) => a + (c.booked || 0), 0);
+          ld = bk + ' / ' + cap + (cap - bk < 0 ? ' · over ' + (bk - cap) : ' · ' + (cap - bk) + ' free');
+        }
+        return '<div class="nx-card" onclick="detail(\'' + d.id + '\')"><div class="nx-top"><b>' + esc(d.no || '') + '</b><span>' + esc(d.date || '') + '</span></div>' +
+          '<div class="nx-route"><span>' + esc(d.origin || '—') + '</span><i>→</i><span>' + esc(d.dest || '—') + '</span></div>' +
+          '<div class="nx-grid"><div><small>Departs</small><b class="ltr">' + esc(d.std || '--:--') + '</b></div><div><small>Aircraft</small><b>' + esc(d.equipment || d.aircraft || '—') + '</b></div><div><small>Load</small><b class="ltr">' + esc(ld) + '</b></div></div></div>';
+      }).join('');
+      // fetch missing loads once per flight per minute (no render loop when eStaff is not connected)
+      next.forEach(d => {
+        const k = d.no + '|' + d.date, last = loadTried.get(k) || 0;
+        if (!cachedLoad(d) && Date.now() - last > 60000) { loadTried.set(k, Date.now()); getLoad(d).then(() => { if (tab === 'home') render(); }).catch(() => {}); }
+      });
+      return '<div class="nx-wrap"><div class="nx-head">Next flights</div>' + cards + '</div>' + base;
+    } catch (e) { return base; }
+  };
+  const calm = document.createElement('style');
+  calm.textContent = '.nx-wrap{display:grid;gap:10px;margin-bottom:14px}.nx-head{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}' +
+    '.nx-card{border:1px solid var(--line);border-radius:16px;padding:14px;background:var(--panel);cursor:pointer}' +
+    '.nx-top{display:flex;justify-content:space-between;align-items:baseline}.nx-top b{font-size:17px}.nx-top span{color:var(--muted);font-size:12px}' +
+    '.nx-route{display:flex;align-items:center;gap:10px;font-size:19px;font-weight:700;margin:6px 0 12px}.nx-route i{color:var(--muted);font-style:normal;font-weight:400}' +
+    '.nx-grid{display:grid;grid-template-columns:1fr 1fr 1.5fr;gap:8px}.nx-grid small{display:block;color:var(--muted);font-size:11px;margin-bottom:2px}.nx-grid b{font-size:14px}' +
+    '.primary{background:#e8edf5!important;color:#06101c!important}.tile>svg{background:#ffffff0f!important;color:#c9d3e3!important}.hero,.hero.next,.nd{background:#0d141f!important;border-color:#1d2838!important}';
+  document.head.appendChild(calm);
+
   /* ================= styles (incl. smaller icons) ================= */
   const st = document.createElement('style');
   st.textContent = [
