@@ -131,7 +131,9 @@
     const m = { p, ac, duty, oc, dc, o, d, mock: !!data.mock, found: !!ac, errors: data.errors || [], src: data.src || '', landed: data.landed || null };
     // No live signal but this is the user's own flight and it should be airborne now -> estimate from the schedule
     if (!ac && duty && ['FLT', 'LAY'].includes(duty.type)) {
-      const dep = departure(duty), arr = end(duty), now = Date.now(), O = AP[duty.origin], D = AP[duty.dest];
+      // use the portal's estimated / actual times when the flight is delayed (never assume it left on schedule)
+      const dly = (+duty.delay || 0) * 60000, dep = departure(duty) + dly, arr = end(duty) + dly, now = Date.now(), O = AP[duty.origin], D = AP[duty.dest];
+      if (now <= dep && now > dep - 12 * 3600e3) Object.assign(m, { notYet: true, etdMs: dep, delayed: dly > 0 });
       if (now > dep && now < arr && O && D) {
         const f = (now - dep) / (arr - dep), pts = gcPoints(O, D, 200), i = Math.min(199, Math.round(f * 200)), a = pts[i], b = pts[i + 1];
         const brg = (deg(Math.atan2(Math.sin(rad(b[1] - a[1])) * Math.cos(rad(b[0])), Math.cos(rad(a[0])) * Math.sin(rad(b[0])) - Math.sin(rad(a[0])) * Math.cos(rad(b[0])) * Math.cos(rad(b[1] - a[1])))) + 360) % 360;
@@ -239,6 +241,7 @@
     h += '<div class="card stack"><div class="row"><div><b class="ltr" style="font-size:20px">' + esc(m.call) + '</b><div class="small muted ltr">' + esc([m.reg, m.type].filter(Boolean).join(' · ')) + '</div></div><span class="pill ' + (m.ground ? '' : 'FLT') + '">' + status + '</span></div>';
     if (m.duty && m.p.kind === 'reg' && m.call && callsignOf(m.duty.no) !== m.call) h += '<div class="notice">' + T('Your aircraft ' + esc(m.reg || m.p.label) + ' is now operating ' + esc(m.call) + ', not ' + esc(m.duty.no) + '.', 'طائرتك ' + esc(m.reg || m.p.label) + ' تشغّل الآن رحلة ' + esc(m.call) + '، وليست رحلتك ' + esc(m.duty.no) + '.') + '</div>';
     if (m.ground && landedLine(m)) h += '<div class="landed">✓ ' + landedLine(m) + '</div>';
+    if (m.notYet && !m.found) h += '<div class="notice">' + (m.delayed ? T('Delayed · not departed yet. New departure ', 'متأخرة · لم تقلع بعد. الإقلاع الجديد ') : T('Not departed yet. Departure ', 'لم تقلع بعد. الإقلاع ')) + fmtT(m.etdMs, tzOf(m.duty.origin) || 'UTC') + ' LT</div>';
     if (m.est) h += '<div class="notice">' + T('No live signal right now (outside ADS-B coverage). Position and time remaining are estimated from your roster schedule.', 'لا توجد إشارة مباشرة الآن (خارج تغطية ADS-B). الموقع والوقت المتبقي تقديريان حسب جدولك.') + '</div>';
     if (m.oc || m.dc) h += '<div class="route"><span>' + esc(m.oc || '—') + '</span><span class="plane">✈</span><span>' + esc(m.dc || '—') + '</span></div>';
     if (m.prog != null) h += '<div class="trbar"><i style="width:' + Math.round(m.prog * 100) + '%"></i></div><div class="row small muted"><span>' + Math.round(m.prog * 100) + '%</span><span class="ltr">' + num(m.left) + ' nm ' + T('to go', 'متبقي') + '</span></div>';
@@ -261,9 +264,9 @@
     if (!m) return btn;
     let h = '';
     if (!m.found) {
-      const past = m.duty && end(m.duty) < Date.now();
+      const past = m.duty && end(m.duty) + (+m.duty.delay || 0) * 60000 < Date.now();
       if (m.landed) return h + '<div class="landed">✓ ' + landedLine(m) + '</div>' + btn;
-      h += '<div class="row"><span class="muted small">' + (past ? T('Landed · scheduled arrival ', 'وصلت · الوصول المجدول ') + fmtT(end(m.duty), tzOf(m.duty.dest) || 'UTC') + ' LT' + (cityOf(m.duty.dest) ? ' · ' + esc(cityOf(m.duty.dest)) : '') : T('No live position yet', 'لا يوجد موقع مباشر حاليًا')) + '</span>' + pill(past ? T('Landed', 'وصلت') : T('Scheduled', 'مجدولة')) + '</div>';
+      h += '<div class="row"><span class="muted small">' + (past ? T('Landed · scheduled arrival ', 'وصلت · الوصول المجدول ') + fmtT(end(m.duty), tzOf(m.duty.dest) || 'UTC') + ' LT' + (cityOf(m.duty.dest) ? ' · ' + esc(cityOf(m.duty.dest)) : '') : (m.notYet ? (m.delayed ? T('Delayed · not departed · new departure ', 'متأخرة · لم تقلع · الإقلاع ') : T('Not departed yet · departure ', 'لم تقلع بعد · الإقلاع ')) + fmtT(m.etdMs, tzOf(m.duty.origin) || 'UTC') + ' LT' : T('No live position yet', 'لا يوجد موقع مباشر حاليًا'))) + '</span>' + pill(past ? T('Landed', 'وصلت') : m.delayed ? T('Delayed', 'متأخرة') : T('Scheduled', 'مجدولة')) + '</div>';
       if (m.p.kind === 'reg' && !past) h += diag(m);
       return h + btn + (past ? '' : fr24(m));
     }

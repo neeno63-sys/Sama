@@ -14,7 +14,7 @@
   const longDur = ms => { let m = Math.max(0, Math.round(ms / M)), d = Math.floor(m / 1440), h = Math.floor(m % 1440 / 60), mm = m % 60; return [d ? d + T(d > 1 ? ' days' : ' day', ' يوم') : '', h ? h + 'h' : '', mm ? mm + 'min' : ''].filter(Boolean).join(' ') || '0min'; };
   const repT = d => { let r = report(d), dp = departure(d); return r > dp ? r - 864e5 : r; };
   // later legs of a duty (you checked in for the first leg): count down to departure, not report
-  const cdT = d => d.cont ? departure(d) : repT(d);
+  const cdT = d => d.cont ? departure(d) + (+d.delay || 0) * 60000 : repT(d);
   const regOf = d => { const m = String(d.aircraft || '').toUpperCase().replace(/\s+/g, '').match(/^HZ-?([A-Z0-9]{3,4})$/); return m ? 'HZ' + m[1] : ''; };
   const acLine = d => [d.equipment, regOf(d) || (d.aircraft && !regOf(d) ? d.aircraft : '')].filter(Boolean).join(' · ');
   const service = d => d.service || (d.minutes >= 360 ? T('Long haul', 'رحلة طويلة') : d.minutes >= 180 ? T('Medium haul', 'رحلة متوسطة') : T('Short haul', 'رحلة قصيرة'));

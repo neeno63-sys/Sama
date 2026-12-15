@@ -202,5 +202,84 @@ async function flightCapacity(jar, flightNo, ymd, cache) {
   }
   return null;
 }
+/* ---------- COBS / eCrew (own login: staff number + the same eStaff password) ---------- */
+const COBS = 'https://saudia.sv.net/Apps/FOP/COBS/';
+async function cobsLogin(jar, staffId, password) {
+  const r0 = await signIn({}, COBS + 'Account/Login', jar);
+  const f = aspForm(r0.html); f.LoginId = staffId; f.Password = password;
+  const res = await request(jar, COBS + 'Account/Login', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: form(f) });
+  const h = await res.text(), title = ((h.match(/<title[^>]*>([^<]*)/i) || [])[1] || '').trim();
+  const err = cellText((h.match(/validation-summary-errors[\s\S]*?<li>([\s\S]*?)<\/li>/i) || h.match(/class="[^"]*(?:text-danger|alert)[^"]*"[^>]*>([\s\S]*?)<\//i) || [])[1] || '').slice(0, 100);
+  log('[cobs] login → ' + res.status + ' title=' + title + (err ? ' msg="' + err + '"' : ''));
+  if (/Login/i.test(title) && /name="Password"/i.test(h)) { const e = new Error(err || 'COBS did not accept the staff number / password'); e.code = 'COBSAUTH'; throw e; }
+  return { html: h, url: res.url || COBS };
+}
+async function cobsMap(jar) {
+  const r = await signIn({}, COBS, jar);
+  const title = ((r.html.match(/<title[^>]*>([^<]*)/i) || [])[1] || '').trim();
+  log('[cobs] home title=' + title + ' at ' + shortPath(r.url));
+  const ls = [...new Set(linkList(r.html, r.url).filter(l => /sv\.net/i.test(l.abs)).map(l => (l.text || '-') + ' => ' + shortPath(l.abs)))];
+  for (let i = 0; i < ls.length && i < 80; i += 8) log('[cobs] links: ' + ls.slice(i, i + 8).join(' | '));
+  const heads = [...r.html.matchAll(/<(h1|h2|h3|h4|th|label|button)\b[^>]*>([\s\S]*?)<\/\1>/gi)].map(m => cellText(m[2])).filter(x => x && x.length < 40);
+  if (heads.length) log('[cobs] text: ' + [...new Set(heads)].slice(0, 30).join(' | '));
+  return ls;
+}
+// parsed seat load: [{ cls:'J', route:'JEDRUH', ac:'320', cap:12, avail:1, booked:11 }]
+function parseLoad(tb) {
+  for (const t of tb || []) {
+    const h = (t[0] || []).map(x => x.toLowerCase()), ix = k => h.findIndex(x => x.includes(k));
+    const ci = ix('class'), cap = ix('capacity'), av = ix('available'), bk = ix('booked'), rt = ix('from'), ac = ix('aircraft');
+    if (ci < 0 || cap < 0) continue;
+    const rows = t.slice(1).filter(r => r[ci]).map(r => ({ cls: r[ci], route: rt >= 0 ? r[rt] : '', ac: ac >= 0 ? r[ac] : '', cap: parseInt(r[cap], 10) || 0, avail: av >= 0 ? parseInt(r[av], 10) || 0 : null, booked: bk >= 0 ? parseInt(r[bk], 10) || 0 : null }));
+    if (rows.length) return rows;
+  }
+  return null;
+}
+// COBS lines: dump the structure of the pages we will turn into the Lines screen (tables / headings only)
+async function cobsProbe(jar) {
+  const r0 = await signIn({}, COBS, jar);
+  const view = linkList(r0.html, r0.url).find(l => /Lines\/\d+\/View/i.test(l.abs));
+  if (!view) { log('[lines] no lines link on COBS home' + (/Account\/Login/i.test(r0.url) ? ' (COBS session expired)' : '')); return; }
+  const pkg = (view.abs.match(/Lines\/(\d+)\/View/i) || [])[1];
+  const v = await signIn({}, view.abs, jar);
+  // the lines table is loaded by the page with an AJAX call: Lines/{id}/Get
+  for (const [k, u, method] of [['get', COBS + 'Lines/' + pkg + '/Get', 'GET'], ['getpost', COBS + 'Lines/' + pkg + '/Get', 'POST']]) {
+    try {
+      const res = await request(jar, u, { method, headers: { 'X-Requested-With': 'XMLHttpRequest', Accept: 'application/json, text/javascript, */*', ...(method === 'POST' ? { 'Content-Type': 'application/x-www-form-urlencoded' } : {}) }, body: method === 'POST' ? 'draw=1&start=0&length=10' : undefined });
+      const t = await res.text(), ct = res.headers.get('content-type') || '';
+      let shape = '';
+      try { const j = JSON.parse(t); const arr = Array.isArray(j) ? j : (j.data || j.Data || j.lines || j.Lines || Object.values(j).find(Array.isArray) || []); shape = 'json keys=' + (Array.isArray(j) ? '[array]' : Object.keys(j).join(',')) + ' rows=' + arr.length + (arr[0] ? ' row0 keys=' + (typeof arr[0] === 'object' ? Object.keys(arr[0]).join(',') : typeof arr[0]) : ''); if (arr[0]) shape += ' sample=' + JSON.stringify(arr[0]).replace(/"[A-Z][A-Z ,.'-]{6,}"/g, '"NAME"').slice(0, 700); } catch (e) { shape = 'text ' + cellText(t).slice(0, 200); }
+      log('[lines] ' + k + ' → ' + res.status + ' ' + ct.split(';')[0] + ' bytes=' + t.length + ' ' + shape);
+      if (/json/.test(ct) && t.length > 50) break;
+    } catch (e) { log('[lines] ' + k + ' failed ' + e.message); }
+  }
+  // how the page asks for a line's pairings (the script that calls GetLinePairings)
+  const sn = [...v.html.matchAll(/GetLinePairings[\s\S]{0,260}/g)].slice(0, 2).map(m => m[0].replace(/\s+/g, ' '));
+  sn.forEach((x, i) => log('[lines] pairings call ' + i + ': ' + x));
+  // seniority list (names are not logged: only the column headers and the number of rows)
+  const sen = linkList(v.html, v.url).find(l => /seniority/i.test(l.text + ' ' + l.abs));
+  if (sen) {
+    const r = await signIn({}, sen.abs, jar);
+    const tb = tables(r.html);
+    log('[lines] seniority page ' + shortPath(r.url) + ' tables=' + tb.length + (tb[0] ? ' headers=' + (tb[0][0] || []).join(' | ') + ' rows=' + tb[0].length : '') + ' urls=' + [...new Set([...r.html.matchAll(/["'](\/Apps\/FOP\/COBS\/[A-Za-z0-9_\/\-]+)["']/gi)].map(m => m[1]))].filter(x => /senior|list|get/i.test(x)).slice(0, 8).join(','));
+  } else log('[lines] no seniority link');
+}
+exports.parseLoad = parseLoad; exports.cobsProbe = cobsProbe;
+exports.cobsLogin = cobsLogin; exports.cobsMap = cobsMap;
+// eCrew pages where a GD/purser picks a crew member (evaluations, line checks): find how they look a person up
+async function cobsCrewProbe(jar) {
+  for (const [k, u] of [['eval', COBS + 'Evaluations/Create'], ['linecheck', COBS + 'LineChecks/Create'], ['myfile', COBS + 'MyFile'], ['apps', 'https://apps.sv.net/']]) {
+    try {
+      const r = await signIn({}, u, jar);
+      const title = ((r.html.match(/<title[^>]*>([^<]*)/i) || [])[1] || '').trim();
+      const fields = [...r.html.matchAll(/<(input|select|textarea)\b[^>]*>/gi)].map(m => (attr(m[0], 'name') || attr(m[0], 'id') || '?') + ':' + (m[1].toLowerCase() === 'input' ? (attr(m[0], 'type') || 'text') : m[1].toLowerCase())).filter(x => !/^__|RequestVerificationToken/.test(x));
+      const labels = [...r.html.matchAll(/<(label|th|dt|h4|h5|strong)\b[^>]*>([\s\S]*?)<\/\1>/gi)].map(m => cellText(m[2])).filter(x => x && x.length < 35);
+      const urls = [...new Set([...r.html.matchAll(/["'](\/Apps\/FOP\/COBS\/[A-Za-z0-9_\/\-?=]+)["']/gi)].map(m => m[1]))].filter(x => /crew|staff|emp|search|find|lookup|get|auto/i.test(x));
+      log('[crewsrc] ' + k + ' ' + shortPath(r.url) + ' title=' + title + ' | fields=' + fields.slice(0, 20).join(',') + ' | labels=' + [...new Set(labels)].slice(0, 30).join(' / ') + ' | ajax=' + urls.slice(0, 15).join(','));
+      if (k === 'apps') { const ls = [...new Set(linkList(r.html, r.url).map(l => (l.text || '-') + ' => ' + shortPath(l.abs)))]; for (let i = 0; i < ls.length && i < 40; i += 8) log('[crewsrc] apps links: ' + ls.slice(i, i + 8).join(' | ')); }
+    } catch (e) { log('[crewsrc] ' + k + ' failed ' + e.message); }
+  }
+}
+exports.cobsCrewProbe = cobsCrewProbe;
 exports.flightCapacity = flightCapacity; exports.tables = tables;
 exports.signIn = signIn; exports.explore = explore; exports.exploreTargets = exploreTargets;

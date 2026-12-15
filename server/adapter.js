@@ -118,13 +118,11 @@ async function probeSearchCrew(jar, staff) {
   if (probeSearchCrew._done || !staff) return; probeSearchCrew._done = true;
   const R = CREW_HOST + '/rest';
   const tries = [
-    ['GET', R + '/v5/search-crew/settings'],
-    ['GET', R + '/searchCrew/crews?staffNumber=' + staff],
-    ['GET', R + '/searchCrew/crews?searchText=' + staff],
-    ['GET', R + '/searchCrew/crews?query=' + staff],
-    ['POST', R + '/searchCrew/crews', { staffNumber: staff }],
-    ['POST', R + '/searchCrew/crews', { searchText: staff }],
-    ['POST', R + '/v5/search-crew/legs', { staffNumber: staff }],
+    ['GET', R + '/searchCrew/crews?date=' + new Date().toISOString().slice(0, 10) + '&staffNumber=' + staff],
+    ['GET', R + '/searchCrew/crews?date=' + new Date().toISOString().slice(0, 10) + '&searchText=' + staff],
+    ['GET', R + '/searchCrew/crews?date=' + new Date().toISOString().slice(0, 10) + '&query=' + staff],
+    ['GET', R + '/searchCrew/crews?date=' + new Date().toISOString().slice(0, 10)],
+    ['GET', R + '/v5/search-crew/legs?date=' + new Date().toISOString().slice(0, 10) + '&staffNumber=' + staff],
   ];
   const keysOf = j => { const arr = Array.isArray(j) ? j : (Object.values(j || {}).find(Array.isArray) || []); const o = arr[0] || j; const flat = (x, p) => Object.keys(x || {}).flatMap(k => x[k] && typeof x[k] === 'object' && !Array.isArray(x[k]) && p.length < 1 ? flat(x[k], p + k + '.') : [p + k + (Array.isArray(x[k]) ? '[' + (x[k][0] && typeof x[k][0] === 'object' ? Object.keys(x[k][0]).join('/') : '') + ']' : '')]); return (Array.isArray(j) ? 'array ' : 'object ') + 'rows=' + arr.length + ' fields=' + flat(o, '').join(',').slice(0, 700); };
   for (const [m, u, b] of tries) {
