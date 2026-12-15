@@ -328,7 +328,9 @@
         : '<div class="empty">' + T('No crew listed for this flight.', 'لا يوجد طاقم مسجل لهذي الرحلة.') + '</div>');
   };
   const dotHTML = r => r ? '<i class="cdot ' + (r === 'bad' ? 'r' : 'g') + '"></i>' : '';
-  function crewCard(p) {
+  // rank colours: GD green, SNF sky, PC/BT navy, YC (tourist/economy) blue
+  const rankGroup = r => ({ GD: 'gd', SNF: 'snf', PC: 'pc', BT: 'pc', YC: 'yc' }[String(r || '').toUpperCase()] || 'x');
+    function crewCard(p) {
     const n = p.id ? noteOf(p.id) : {}, tvl = isPos(p), me = p.id && p.id === myId(), deck = DECK.includes(p.rank);
     const ini = p.name.split(/\s+/).filter(Boolean); const initials = ((ini[0] || '')[0] || '') + ((ini[1] || '')[0] || '');
     const together = p.id && !me ? flownWith(p.id).filter(x => x.id !== lastCrewFlight).length : 0;
@@ -337,7 +339,7 @@
     const base = p.base || (info && info.base) || '';
     const hire = p.join ? seniority(p.join) : (info && info.hire) ? seniority(info.hire) : (p.sen ? seniority(p.sen) : '');
     return '<div class="cw-card' + (me ? ' me' : '') + (p.rank === 'COB' ? ' cob' : '') + '">' +
-      '<div class="cw-av ' + (deck ? 'dk' : 'cb') + '" onclick="' + open + '">' + esc(initials) + '<i class="' + (tvl ? 'tvl' : deck ? 'dk' : 'cb') + '">' + (tvl ? 'TVL' : esc(p.rank)) + '</i></div>' +
+      '<div class="cw-av rg-' + rankGroup(p.rank) + ' ' + (deck ? 'dk' : 'cb') + '" onclick="' + open + '">' + esc(initials) + '<i class="rgb-' + rankGroup(p.rank) + ' ' + (tvl ? 'tvl' : deck ? 'dk' : 'cb') + '">' + (tvl ? 'TVL' : esc(p.rank)) + '</i></div>' +
       '<div class="cw-main"><div class="cw-name" onclick="' + open + '">' + esc(p.name) + dotHTML(n.rating) +
         (p.ci ? (p.late ? ' <span class="cw-ci late">✓ C/I late</span>' : ' <span class="cw-ci">✓ C/I</span>') : '') + (me ? ' <span class="cw-you">YOU</span>' : '') + '</div>' +
         '<div class="cw-tags">' + (p.rank === 'COB' ? '<span class="cw-rank">' + T('Observer', 'أوبزيرفر') + '</span>' : '') + (base ? '<span class="cw-base">⌂ ' + esc(base) + '</span>' : '') +
@@ -819,6 +821,15 @@
   }
   const _render2 = window.render;
   window.render = function () { _render2.apply(this, arguments); try { placeNextStrip(); } catch (e) {} };
+  const rankCss = document.createElement('style');
+  rankCss.textContent = [
+    '.cw-av.rg-gd{background:#3ddc9718!important;box-shadow:inset 0 0 0 1.5px #3ddc97}.rgb-gd{background:#3ddc97!important;color:#03140c!important}',
+    '.cw-av.rg-snf{background:#4cc2ff18!important;box-shadow:inset 0 0 0 1.5px #4cc2ff}.rgb-snf{background:#4cc2ff!important;color:#031523!important}',
+    '.cw-av.rg-pc{background:#1d3a8a33!important;box-shadow:inset 0 0 0 1.5px #3b5fc0}.rgb-pc{background:#1d3a8a!important;color:#e6edff!important}',
+    '.cw-av.rg-yc{background:#3d6bff18!important;box-shadow:inset 0 0 0 1.5px #3d6bff}.rgb-yc{background:#3d6bff!important;color:#fff!important}',
+    '.cw-av i{font-style:normal;font-weight:800;letter-spacing:.02em}'
+  ].join('');
+  document.head.appendChild(rankCss);
   const calm = document.createElement('style');
   calm.textContent = '.nx-wrap{margin:10px 0 14px;border:1px solid var(--line);border-radius:14px;padding:10px 12px;background:var(--panel);display:grid;gap:8px}'+
     '.nx-head{font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}'+
