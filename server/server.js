@@ -51,7 +51,7 @@ function prepare(list) {
   if (!Array.isArray(list)) throw Error('بيانات الجدول غير صالحة');
   const seen = new Map();
   return list.slice(0, 5000).map(r => {
-    const d = { date: String(r.date || ''), type: String(r.type || 'FLT').toUpperCase(), no: String(r.no || ''), origin: String(r.origin || ''), dest: String(r.dest || ''), report: String(r.report || '00:00'), std: String(r.std || r.report || '00:00'), offset: String(r.offset || '+03:00'), minutes: Number(r.minutes || 0), nights: Number(r.nights || 0), aircraft: String(r.aircraft || ''), equipment: String(r.equipment || ''), hotel: String(r.hotel || ''), service: String(r.service || ''), crew: String(r.crew || '') };
+    const d = { date: String(r.date || ''), type: String(r.type || 'FLT').toUpperCase(), no: String(r.no || ''), origin: String(r.origin || ''), dest: String(r.dest || ''), report: String(r.report || '00:00'), std: String(r.std || r.report || '00:00'), offset: String(r.offset || '+03:00'), minutes: Number(r.minutes || 0), nights: Number(r.nights || 0), aircraft: String(r.aircraft || ''), equipment: String(r.equipment || ''), hotel: String(r.hotel || ''), service: String(r.service || ''), crew: String(r.crew || ''), notes: String(r.notes || '').slice(0, 200) };
     const k = keyOf(d), n = seen.get(k) || 0; seen.set(k, n + 1);
     d.id = 'p' + crypto.createHash('sha1').update(k + '#' + n).digest('hex').slice(0, 16);
     return d;

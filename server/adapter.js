@@ -180,7 +180,7 @@ function mapBatchToDuties(json) {
       rows.push({ ...common, type: 'FLT', no: ((fk.airlineCode || 'SV') + (fk.flightNumber || '')).toUpperCase(),
         origin: a.startAirportCode, dest: a.endAirportCode, report, std: st.h,
         minutes: a.flightTime || mins(a.scheduledStartDateTime, a.scheduledEndDateTime),
-        aircraft: a.aircraftCode || '', equipment: a.equipmentTypeCode || '', crew: a.__crew || '', notes: /DEADHEAD|^DH$|^TVL$|PAX|POSITION/i.test(String(a.subType || a.activitySubType || a.flyType || '')) || a.deadhead === true || a.isDeadhead === true ? 'Deadhead' : '',
+        aircraft: a.aircraftCode || '', equipment: a.equipmentTypeCode || '', crew: a.__crew || '', notes: a.activitySubType === 'DEADHEAD' || a.activityTypeCode === 'TVL' || /DEADHEAD/i.test(String(a.subType || '')) ? 'Deadhead' : '',
         _ref: a.id, _endUtc: a.scheduledEndDateTime, _endAirport: a.endAirportCode });
     } else if (a.activityType === 'HOTEL' && en) {
       rows.push({ ...common, type: 'HOTEL', origin: a.startAirportCode, dest: a.startAirportCode, _start: a.scheduledStartDateTime, _end: a.scheduledEndDateTime, _airport: a.startAirportCode });
