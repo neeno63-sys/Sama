@@ -280,6 +280,43 @@ async function cobsCrewProbe(jar) {
     } catch (e) { log('[crewsrc] ' + k + ' failed ' + e.message); }
   }
 }
+
+// Look up ONE crew member's base + seniority date from eCrew My File (nothing else is read or kept).
+// Returns { base, seniorityDate } or null. Access is whatever the signed-in account is allowed to see.
+const AFTER = (html, label) => {
+  // value in the cell / tag right after a label cell, for the page shapes eCrew uses
+  const re = new RegExp('>\\s*' + label.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&') + '\\s*<\\/[^>]+>\\s*<[^>]+>([\\s\\S]{0,60}?)<', 'i');
+  const m = html.match(re); return m ? cellText(m[1]) : '';
+};
+async function cobsPerson(jar, empId) {
+  for (const t of ['MyFile?empId=' + empId, 'MyFile/Index?empId=' + empId, 'MyFile/' + empId, 'CrewFile?empId=' + empId]) {
+    try {
+      const r = await signIn({}, COBS + t, jar);
+      if (/Account\/Login/i.test(r.url)) return { expired: true };
+      const h = r.html;
+      if (!/Seniority Date/i.test(h)) continue;
+      const sen = AFTER(h, 'Seniority Date');
+      // base: the 3-letter code in the header line "JED, Guest Director 9 Z"
+      const hdr = cellText((h.match(/>\s*([A-Z]{3})\s*,\s*[^<]{2,40}<\/[^>]+>/) || [])[0] || '');
+      const base = (hdr.match(/\b([A-Z]{3})\b/) || [])[1] || (AFTER(h, 'Base').match(/[A-Z]{3}/) || [''])[0];
+      // only the empId on the page tells us whose file it is
+      const onPage = (h.match(/empId=(\d+)/) || [])[1] || '';
+      return { base, seniorityDate: sen, onPage, forId: String(empId) };
+    } catch (e) { return { err: e.message }; }
+  }
+  return null;
+}
+async function cobsPersonProbe(jar, otherId, meId) {
+  // test with one colleague's id (not the user's own) so we know whether other files are visible
+  const target = otherId && String(otherId) !== String(meId) ? otherId : meId;
+  const r = await cobsPerson(jar, target);
+  if (!r) return log('[person] no My File shape worked');
+  if (r.expired) return log('[person] COBS session expired');
+  if (r.err) return log('[person] error ' + r.err);
+  // log only: did it load, is it the right person, base present, seniority present (not the actual date)
+  log('[person] id=' + (String(target) === String(meId) ? 'self' : 'other') + ' served=' + (r.onPage === String(target) ? 'match' : r.onPage ? 'DIFFERENT(' + (r.onPage === String(meId) ? 'own file' : '?') + ')' : 'unknown') + ' base=' + (r.base || 'none') + ' seniorityDate=' + (r.seniorityDate ? 'found' : 'none'));
+}
+exports.cobsPerson = cobsPerson; exports.cobsPersonProbe = cobsPersonProbe;
 exports.cobsCrewProbe = cobsCrewProbe;
 exports.flightCapacity = flightCapacity; exports.tables = tables;
 exports.signIn = signIn; exports.explore = explore; exports.exploreTargets = exploreTargets;
