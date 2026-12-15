@@ -64,7 +64,7 @@
     '.an-list details{border-top:1px solid rgba(255,255,255,.07);padding:8px 0}.an-list summary{cursor:pointer;list-style:none;display:grid;gap:2px}' +
     '.an-list summary::-webkit-details-marker{display:none}.an-ar{direction:rtl;text-align:right;color:var(--muted);font-size:13px}' +
     '.an-tag{font-size:11px;color:#8e8e98}.an-txt{font-size:14px;line-height:1.5;margin-top:6px}.an-h{font-size:12px;letter-spacing:1.5px;color:#8e8e98;margin:14px 0 2px}' +
-    '.an-bar{display:flex;gap:8px;margin:0 0 12px}.an-bar button{flex:1}';
+    '.an-bar{display:flex;justify-content:flex-end;margin:0 0 10px}.an-mini{padding:4px 10px!important;font-size:12px!important;opacity:.9}';
   document.head.appendChild(st);
 
   // Flight-specific body text: the welcome script is filled from the roster, the rest is the PDF note.
@@ -73,11 +73,13 @@
     return item.note ? esc2(item.note) : '<span class="muted">Read as written in the company script.</span>';
   }
 
+  // Only the welcome and landing scripts appear inside a flight, to keep it short.
+  const KEEP = it => /^Welcome announcement/.test(it.en) || /^Landing announcement \((cabin crew|FAIC)\)/.test(it.en);
   function listFor(d) {
-    return (window.ANN_SECTIONS || []).map(sec => '<div class="an-h">' + esc2(sec[0]).toUpperCase() + '</div><div class="an-list">' +
-      sec[1].map(it => '<details><summary><b>' + esc2(it.en) + '</b><span class="an-ar">' + esc2(it.ar) + '</span>' +
+    return (window.ANN_SECTIONS || []).map(sec => sec[1].filter(KEEP).length ? '<div class="an-h">' + esc2(sec[0]).toUpperCase() + '</div><div class="an-list">' +
+      sec[1].filter(KEEP).map(it => '<details><summary><b>' + esc2(it.en) + '</b><span class="an-ar">' + esc2(it.ar) + '</span>' +
         '<span class="an-tag">' + esc2(it.t === 'FAIC' ? 'GD / FAIC' : it.t === 'DEL' ? 'Delegated crew' : it.t === 'REC' ? 'Pre-recorded' : 'Reference') + ' · ' + esc2(it.when || '') + '</span></summary>' +
-        '<div class="an-txt">' + bodyOf(it, d) + '</div></details>').join('') + '</div>').join('');
+        '<div class="an-txt">' + bodyOf(it, d) + '</div></details>').join('') + '</div>' : '').join('');
   }
 
   function upcoming() {
@@ -96,7 +98,7 @@
   window.openAnnounceFor = function (id) {
     const d = S.duties.find(x => x.id === id);
     if (!d) return;
-    modal('Announcements · ' + (d.no || ''), factsOf(d) + listFor(d));
+    modal('Announcements · ' + (d.no || ''), '<div class="an-bar"><button class="btn an-mini" onclick="trackOpen(\'' + esc2(String(d.no || '').replace(/\s+/g, '')) + '\')">Track plane</button></div>' + factsOf(d) + listFor(d));
   };
 
   // Flight detail: the announcements and the live plane button sit inside each flight.
@@ -108,8 +110,7 @@
       const body = document.getElementById('modalBody');
       if (d && body && !body.querySelector('.an-bar')) {
         const no = String(d.no || '').replace(/\s+/g, '');
-        body.insertAdjacentHTML('afterbegin', '<div class="an-bar"><button class="btn" onclick="openAnnounceFor(\'' + esc2(d.id) + '\')">Announcements</button>' +
-          '<button class="btn primary" onclick="trackOpen(\'' + esc2(no) + '\')">Track plane</button></div>');
+        body.insertAdjacentHTML('afterbegin', '<div class="an-bar"><button class="btn an-mini" onclick="openAnnounceFor(\'' + esc2(d.id) + '\')">Announcements</button></div>');
       }
     } catch (e) {}
     return r;
