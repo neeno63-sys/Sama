@@ -101,13 +101,13 @@ async function probeCheckinApi(jar) {
   snips.slice(0, 6).forEach((x, i) => dlog('[cicode] ' + i + ': ' + x));
 }
 async function attachCrew(jar, json, me) {
-  attachCrew._diag = attachCrew._diag2 = attachCrew._ciLogged = attachCrew._senLogged = false;
+  attachCrew._diag = attachCrew._diag2 = attachCrew._ciLogged = attachCrew._senLogged = false; attachCrew._d3 = 0;
   let ok = 0, fail = 0;
   for (const act of Object.values(json.schedule.activities)) {
     if (act.activityType !== 'FLY') continue;
     const hit0 = crewCache.get(act.id);
     const soon = Math.abs(Date.parse(act.scheduledStartDateTime || 0) - Date.now()) < 12 * 3600e3;
-    if (hit0 && Date.now() - hit0.t < (soon ? 10 * 60e3 : 6 * 3600e3)) { act.__crew = hit0.text; ok++; continue; }
+    if (hit0 && Date.now() - hit0.t < (soon ? 2 * 60e3 : 6 * 3600e3)) { act.__crew = hit0.text; ok++; continue; }
     // report time of this duty (its CHECK-IN activity); check-in opens 60 min before it and is late after it
     const ciAct = Object.values(json.schedule.activities).find(a => a.activityType === 'CHECK' && a.activitySubType === 'IN' && a.dutyId === act.dutyId);
     const reportMs = Date.parse((ciAct && ciAct.scheduledStartDateTime) || 0) || (Date.parse(act.scheduledStartDateTime || 0) - 75 * 60e3);
@@ -122,6 +122,13 @@ async function attachCrew(jar, json, me) {
       const j = JSON.parse(await r.text());
       const list = j.crewOnFlightList || [];
       if (list.length && !attachCrew._vals) { attachCrew._vals = true; const v = k => [...new Set(list.map(x => typeof x[k] === 'object' ? JSON.stringify(x[k]).slice(0, 60) : String(x[k])))].join('|'); console.log('[crew] values crewOnFlightType=' + v('crewOnFlightType') + ' crewType=' + v('crewType') + ' crewCategory=' + v('crewCategory') + ' member keys=' + Object.keys(list[0].crewMember || {}).join(',')); }
+      if (Math.abs(Date.parse(act.scheduledStartDateTime || 0) - Date.now()) < 8 * 3600e3 && (attachCrew._d3 = (attachCrew._d3 || 0) + 1) <= 3) {
+        const keys = new Set(); list.forEach(x => Object.keys(x).forEach(k => keys.add(k)));
+        const mkeys = new Set(); list.forEach(x => Object.keys(x.crewMember || {}).forEach(k => mkeys.add(k)));
+        const ca = (j.customAttributes || []).map(a => [a.key, a.label, a.type, (typeof a.value === 'string' && a.value.length <= 16) || typeof a.value === 'boolean' || typeof a.value === 'number' ? a.value : typeof a.value].join(':')).join(' ; ');
+        const b0 = (list[0].crewMember || {}).crewBases; const bShape = JSON.stringify(b0, (k, v) => typeof v === 'string' && !/^[A-Z]{3}$/.test(v) && !/^\d{4}-\d{2}/.test(v) ? 's' : v).slice(0, 200);
+        dlog('[diag3] ' + (act.flightKey || {}).flightNumber + ' dep ' + String(act.scheduledStartDateTime).slice(11, 16) + 'Z | n=' + list.length + ' | entry keys=' + [...keys].join(',') + ' | member+ ' + [...mkeys].filter(k => !Object.keys(list[0].crewMember || {}).includes(k)).join(',') + ' | custom=' + ca.slice(0, 600) + ' | bases=' + bShape);
+      }
       if (list[0] && !attachCrew._diag2) { attachCrew._diag2 = true;
         const vals = k => [...new Set(list.map(x => { const v = x[k]; return v && typeof v === 'object' ? 'obj{' + Object.keys(v).join('/') + '}' : String(v); }))].join('|');
         const shape = v => Array.isArray(v) ? (v[0] && typeof v[0] === 'object' ? '[' + Object.keys(v[0]).join('/') + ']' : '[' + typeof v[0] + ']') : v && typeof v === 'object' ? '{' + Object.keys(v).join('/') + '}' : typeof v;
@@ -133,7 +140,7 @@ async function attachCrew(jar, json, me) {
       const text = list.map(x => {
         const m = x.crewMember || {};
         // crewBases is a list; take the entry valid today (or the last one) and its 3-letter base code
-        const pickBase = arr => { if (!Array.isArray(arr) || !arr.length) return ''; const now = Date.now();
+        const pickBase = arr => { if (arr && !Array.isArray(arr) && typeof arr === 'object') arr = arr.crewBases || arr.crewTemporaryBases || arr.items || Object.values(arr).find(Array.isArray); if (!Array.isArray(arr) || !arr.length) return ''; const now = Date.now();
           const cur = arr.find(b => { const st = Date.parse(b.startDate || b.validFrom || b.fromDate || 0), en = Date.parse(b.endDate || b.validTo || b.toDate || '2999-01-01'); return (isNaN(st) || st <= now) && (isNaN(en) || en >= now); }) || arr[arr.length - 1];
           if (typeof cur === 'string') return cur; const k = Object.keys(cur || {}).find(k => /code|base|station|airport/i.test(k) && /^[A-Z]{3}$/.test(String(cur[k]))); return k ? cur[k] : ''; };
         const base = m.currentCrewBase || m.baseCode || m.crewBase || pickBase(m.crewTemporaryBases) || pickBase(m.crewBases) || '';
