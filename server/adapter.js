@@ -51,23 +51,20 @@ const CREW_HOST = 'https://caw-sv2.crew.flightservices.cae.com';
 // staffNumber -> base, built from Crew Access searchCrew (querying each base airport returns the crew based there)
 const BASES = ['JED', 'RUH', 'DMM', 'MED', 'AHB', 'ELQ', 'GIZ', 'TUF'];
 const BASE_MAP = { map: Object.create(null), t: 0, airports: new Set() };
-async function buildBaseMap(jar) {
-  if (Date.now() - BASE_MAP.t < 12 * 3600e3 && Object.keys(BASE_MAP.map).length) return BASE_MAP.map;
-  const date = new Date().toISOString().slice(0, 10), fresh = Object.create(null); let got = 0;
-  for (const ap of BASES) {
-    try {
-      const r = await hit(jar, CREW_HOST + '/rest/searchCrew/crews?date=' + date + '&airportCode=' + ap, { headers: { Accept: 'application/json' } });
-      if (!r.ok) continue;
-      const arr = await r.json().catch(() => null);
-      if (!Array.isArray(arr)) continue;
-      for (const c of arr) { const id = String(c.staffNumber || c.staffId || ''); if (id) { fresh[id] = ap; got++; } }
-      BASE_MAP.airports.add(ap);
-    } catch (e) {}
-  }
-  if (got) { BASE_MAP.map = fresh; BASE_MAP.t = Date.now(); dlog('[basemap] built: ' + Object.keys(fresh).length + ' crew across ' + [...BASE_MAP.airports].join(',')); }
-  return BASE_MAP.map;
-}
-exports.baseOf = id => BASE_MAP.map[String(id)] || '';
+// Removed: searchCrew ignores airportCode (every airport returns the same list), so a per-airport map
+// marked everyone with the last airport (RUH). Base now comes only from the crew member's own fields.
+// Hire date (DIV_JOIN_DT) is read from the flight crew data itself.
+const joinOf = m => {
+  let v = '';
+  const pick = (k, val) => { if (!v && /join/i.test(String(k)) && /^\d{4}-\d{2}-\d{2}/.test(String(val || ''))) v = String(val).slice(0, 10); };
+  const ca = m.crewAttributes;
+  if (Array.isArray(ca)) ca.forEach(a => { if (a && typeof a === 'object') { const k = a.name || a.attributeName || a.code || a.key || ''; pick(k, a.value ?? a.attributeValue ?? a.val); } });
+  else if (ca && typeof ca === 'object') Object.entries(ca).forEach(([k, val]) => pick(k, val));
+  Object.entries(m).forEach(([k, val]) => pick(k, val));
+  return v;
+};
+exports.joinOf = joinOf;
+exports.baseOf = () => '';
 
 const CP_HEADERS = { 'cp-client': 'nextgen-ui', 'cp-client-version': '2026.12.0', 'Accept': '*/*', 'Accept-Language': 'en-US,en;q=0.9,ar;q=0.8' };
 
@@ -208,7 +205,8 @@ async function attachCrew(jar, json, me) {
         const pickBase = arr => { if (arr && !Array.isArray(arr) && typeof arr === 'object') arr = arr.crewBases || arr.crewTemporaryBases || arr.items || Object.values(arr).find(Array.isArray); if (!Array.isArray(arr) || !arr.length) return ''; const now = Date.now();
           const cur = arr.find(b => { const st = Date.parse(b.startDate || b.validFrom || b.fromDate || 0), en = Date.parse(b.endDate || b.validTo || b.toDate || '2999-01-01'); return (isNaN(st) || st <= now) && (isNaN(en) || en >= now); }) || arr[arr.length - 1];
           if (typeof cur === 'string') return cur; const k = Object.keys(cur || {}).find(k => /code|base|station|airport/i.test(k) && /^[A-Z]{3}$/.test(String(cur[k]))); return k ? cur[k] : ''; };
-        const base = m.currentCrewBase || m.baseCode || m.crewBase || pickBase(m.crewTemporaryBases) || pickBase(m.crewBases) || BASE_MAP.map[String(m.staffNumber || '')] || '';
+        const base = m.currentCrewBase || m.baseCode || m.crewBase || pickBase(m.crewTemporaryBases) || pickBase(m.crewBases) || '';
+        const hire = joinOf(m);
         // what this person does on the flight (FLY = working, TVL/DH = positioning) and whether they checked in
         const act = String(x.activityTypeCode || x.activityType || x.crewActivityTypeCode || x.dutyCode || m.activityTypeCode || '').toUpperCase();
         // find the check-in field by name (any key on the entry or member that talks about check-in / sign-on)
@@ -228,7 +226,7 @@ async function attachCrew(jar, json, me) {
         const senKey = Object.keys(m).find(k => /senior|dateOfJoin|joinDate|joiningDate|hireDate|hiringDate|employmentDate|dateOfHire|serviceDate/i.test(k) && /\d{4}-\d{2}-\d{2}/.test(String(m[k])));
         if (!attachCrew._senLogged) { attachCrew._senLogged = true; dlog('[crew] seniority field: ' + (senKey || 'none. member keys=' + Object.keys(m).join(','))); }
         const sen = senKey ? String(m[senKey]).match(/\d{4}-\d{2}-\d{2}/)[0] : '';
-        return [x.actingRankCode || m.rankCode || '', [m.firstName, m.lastName].filter(Boolean).join(' '), m.staffNumber ? 'ID ' + m.staffNumber : '', base ? 'BASE ' + base : '', act ? 'ACT ' + act : '', sen ? 'SEN ' + sen : '', Number.isFinite(+m.seniorityNumber) && +m.seniorityNumber > 0 ? 'SNO ' + (+m.seniorityNumber) : '', ci ? (late ? 'CI LATE' : 'CI') : ''].filter(Boolean).join(' · ');
+        return [x.actingRankCode || m.rankCode || '', [m.firstName, m.lastName].filter(Boolean).join(' '), m.staffNumber ? 'ID ' + m.staffNumber : '', base ? 'BASE ' + base : '', act ? 'ACT ' + act : '', sen ? 'SEN ' + sen : '', Number.isFinite(+m.seniorityNumber) && +m.seniorityNumber > 0 ? 'SNO ' + (+m.seniorityNumber) : '', hire ? 'HIRE ' + hire : '', ci ? (late ? 'CI LATE' : 'CI') : ''].filter(Boolean).join(' · ');
       }).join('\n');
       crewCache.set(act.id, { t: Date.now(), text });
       act.__crew = text; ok++;
@@ -273,10 +271,7 @@ async function liveFetch({ username, password }) {
   if (0) dlog('[crew] own staff number ' + (me ? 'found' : 'NOT found') + ' (schedule keys: ' + Object.keys(sch).join(',') + ')');
   // fallback: the staff number that appears on almost every one of the user's flights is the user's own
   const meUse = me || liveFetch._me || '';
-  await buildBaseMap(jar).catch(() => {});   // staffNumber -> base, so crew cards show ⌂ JED etc.
   await attachCrew(jar, json, meUse);
-  probeCheckinApi(jar).catch(e => console.log('[url] failed: ' + e.message));
-  probeSearchCrew(jar, meUse || liveFetch._me).catch(e => dlog('[searchcrew] failed ' + e.message));
   if (!me) {
     const cnt = {};
     for (const a of Object.values(json.schedule.activities)) for (const m of String(a.__crew || '').matchAll(/ID (\d+)/g)) cnt[m[1]] = (cnt[m[1]] || 0) + 1;

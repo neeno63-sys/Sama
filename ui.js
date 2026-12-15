@@ -75,7 +75,8 @@
     const parts = String(line).split('·').map(x => x.trim());
     const id = (line.match(/\b\d{7,8}\b/) || [''])[0], base = (line.match(/BASE\s+([A-Z]{3})/) || [])[1] || '', act = (line.match(/\bACT\s+([A-Z]+)/) || [])[1] || '';
     const sen = (line.match(/SEN\s+(\d{4}-\d{2}-\d{2})/) || [])[1] || ''; const sno = (line.match(/SNO\s+(\d+)/) || [])[1] || '';
-    return { rank: parts[0] || '', name: parts.length > 2 ? parts[1] : '', id, base, act, sen, sno, ci: parts.some(x => x === 'CI' || x === 'CI LATE'), late: parts.some(x => x === 'CI LATE') };
+    const join = (line.match(/HIRE\s+(\d{4}-\d{2}-\d{2})/) || [])[1] || '';
+    return { rank: parts[0] || '', name: parts.length > 2 ? parts[1] : '', id, base, act, sen, sno, join, ci: parts.some(x => x === 'CI' || x === 'CI LATE'), late: parts.some(x => x === 'CI LATE') };
   }
   let myIdCache = null;
   function myId() {
@@ -334,7 +335,7 @@
     const open = 'crewPerson(\'' + esc(p.id) + '\',\'' + encodeURIComponent(p.name) + '\',\'' + esc(p.rank) + '\')';
     const info = (p.id && window.CREWINFO) ? CREWINFO[p.id] : null;        // base + hire date from eCrew
     const base = p.base || (info && info.base) || '';
-    const hire = (info && info.hire) ? seniority(info.hire) : (p.sen ? seniority(p.sen) : '');
+    const hire = (info && info.hire) ? seniority(info.hire) : (p.join ? seniority(p.join) : (p.sen ? seniority(p.sen) : ''));
     return '<div class="cw-card' + (me ? ' me' : '') + (p.rank === 'COB' ? ' cob' : '') + '">' +
       '<div class="cw-av ' + (deck ? 'dk' : 'cb') + '" onclick="' + open + '">' + esc(initials) + '<i class="' + (tvl ? 'tvl' : deck ? 'dk' : 'cb') + '">' + (tvl ? 'TVL' : esc(p.rank)) + '</i></div>' +
       '<div class="cw-main"><div class="cw-name" onclick="' + open + '">' + esc(p.name) + dotHTML(n.rating) +
