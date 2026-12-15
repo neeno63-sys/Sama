@@ -86,7 +86,7 @@ async function probeCheckinApi(jar) {
   if (probeCheckinApi._done) return; probeCheckinApi._done = true;
   const html = await (await hit(jar, CREW_HOST + '/')).text();
   const srcs = [...html.matchAll(/<script[^>]+src=["']([^"']+)["']/g)].map(m => new URL(m[1], CREW_HOST + '/').href).slice(0, 25);
-  const found = new Set(), all = new Set(), snips = [], apiMap = new Map();
+  const found = new Set(), all = new Set(), snips = [], apiMap = new Map(), loadSn = [];
   for (const u of srcs) {
     try {
       const js = await (await hit(jar, u)).text();
@@ -96,17 +96,20 @@ async function probeCheckinApi(jar) {
       // full API map of the Crew Access web app: NAME:"".concat(BASE,"/path")
       for (const m of js.matchAll(/([A-Z][A-Z0-9_]{2,60})\s*:\s*""\.concat\(\s*[\w.]+\s*,\s*"([^"]{2,120})"/g)) apiMap.set(m[1], m[2]);
       for (const m of js.matchAll(/([A-Z][A-Z0-9_]{2,60})\s*:\s*"(\/[a-z][\w\-\/:{}.]{2,120})"/g)) if (!apiMap.has(m[1])) apiMap.set(m[1], m[2]);
-      { const i = js.indexOf('URLS.GET.CREW_ON_FLIGHT'); if (i > 0 && !probeCheckinApi._full) { probeCheckinApi._full = true; const chunk = js.slice(i, i + 2400).replace(/\s+/g, ' '); for (let k = 0; k < chunk.length; k += 300) dlog('[cofreq] ' + (k / 300) + ': ' + chunk.slice(k, k + 300)); } }
+      // Crew Access has a /load-data page: find how it asks for loads
+      for (const re of [/LOAD_DATA(?!=)/g, /loadData|seatLoad|paxLoad|bookedSeats|booked:|capacity:/g]) { let n = 0; for (const m of js.matchAll(re)) { if (n++ >= 3 || loadSn.length >= 8) break; loadSn.push(js.slice(Math.max(0, m.index - 150), m.index + 250).replace(/\s+/g, ' ')); } }
+      { const i = js.indexOf('URLS.GET.CREW_ON_FLIGHT'); if (0 && i > 0 && !probeCheckinApi._full) { probeCheckinApi._full = true; const chunk = js.slice(i, i + 2400).replace(/\s+/g, ' '); for (let k = 0; k < chunk.length; k += 300) dlog('[cofreq] ' + (k / 300) + ': ' + chunk.slice(k, k + 300)); } }
       for (const re of []) {
         let n = 0; for (const m of js.matchAll(re)) { if (n++ >= 4) break; snips.push(js.slice(Math.max(0, m.index - 260), m.index + 200).replace(/\s+/g, ' ')); }
       }
     } catch (e) {}
   }
+  loadSn.forEach((x, i) => dlog('[load] ' + i + ': ' + x));
   const ents = [...apiMap].map(([k, v]) => k + '=' + v);
   const hot = ents.filter(e => /BID|LINE|PBS|AWARD|PREF|PAIRING|TRIP|SWAP|TRADE|LEGAL|FTL|ROSTER|PERIOD|MONTH/i.test(e));
-  for (let i = 0; i < hot.length && i < 120; i += 8) dlog('[api*] ' + hot.slice(i, i + 8).join(' ; '));
+  if (0) for (let i = 0; i < hot.length && i < 120; i += 8) dlog('[api*] ' + hot.slice(i, i + 8).join(' ; '));
   const rest = ents.filter(e => !hot.includes(e));
-  for (let i = 0; i < rest.length && i < 160; i += 10) dlog('[api] ' + rest.slice(i, i + 10).join(' ; '));
+  if (0) for (let i = 0; i < rest.length && i < 160; i += 10) dlog('[api] ' + rest.slice(i, i + 10).join(' ; '));
 }
 async function attachCrew(jar, json, me) {
   attachCrew._diag = attachCrew._diag2 = attachCrew._ciLogged = attachCrew._senLogged = false; attachCrew._d3 = 0; attachCrew._qlog = false;
