@@ -91,14 +91,12 @@ async function probeCheckinApi(jar) {
       for (const m of js.matchAll(/["'`](\/?(?:rest|api)\/[A-Za-z0-9_\-\/{}$.:]{2,120})["'`]/g)) all.add(m[1]);
       for (const m of js.matchAll(/["'`]([A-Za-z0-9_\-\/{}$.:]*(?:check.?in|checkIn|reportStatus|signOn|crewStatus)[A-Za-z0-9_\-\/{}$.:]*)["'`]/gi)) if (m[1].length < 120) found.add(m[1]);
       // code around the crew-on-flight call and check-in URLs (shows the real request paths and params)
-      for (const re of [/crewonflight/gi, /["'`]\/checkin/g, /["'`]\/check-in\//g, /checkedIn|isCheckedIn|checkInStatus|checkInTime/g]) {
+      for (const re of [/cofStaffNumber/g, /crewonflight\//gi]) {
         let n = 0; for (const m of js.matchAll(re)) { if (n++ >= 4) break; snips.push(js.slice(Math.max(0, m.index - 140), m.index + 160).replace(/\s+/g, ' ')); }
       }
     } catch (e) {}
   }
-  console.log('[probe] scripts=' + srcs.length + ' checkin-strings: ' + [...found].slice(0, 40).join(' , '));
-  snips.slice(0, 16).forEach((x, i) => console.log('[probe2] ' + i + ': ' + x));
-  console.log('[probe] rest paths: ' + [...all].filter(x => /crew|flight|check|duty|status/i.test(x)).slice(0, 60).join(' , '));
+  snips.slice(0, 10).forEach((x, i) => console.log('[url] ' + i + ': ' + x));
 }
 async function attachCrew(jar, json, me) {
   let ok = 0, fail = 0;
@@ -121,6 +119,7 @@ async function attachCrew(jar, json, me) {
       const j = JSON.parse(await r.text());
       const list = j.crewOnFlightList || [];
       if (list.length && !attachCrew._vals) { attachCrew._vals = true; const v = k => [...new Set(list.map(x => typeof x[k] === 'object' ? JSON.stringify(x[k]).slice(0, 60) : String(x[k])))].join('|'); console.log('[crew] values crewOnFlightType=' + v('crewOnFlightType') + ' crewType=' + v('crewType') + ' crewCategory=' + v('crewCategory') + ' member keys=' + Object.keys(list[0].crewMember || {}).join(',')); }
+      if (list[0] && !attachCrew._diag) { attachCrew._diag = true; const e0 = list[0], m0 = e0.crewMember || {}; console.log('[diag] me=' + (me ? 'yes' : 'NO') + ' | entry keys=' + Object.keys(e0).join(',') + ' | member keys=' + Object.keys(m0).join(',') + ' | top keys=' + Object.keys(j).join(',')); }
       if (list[0] && !attachCrew._logged) { attachCrew._logged = true; console.log('[crew] entry fields: ' + Object.keys(list[0]).join(',') + ' | member fields: ' + Object.keys(list[0].crewMember || {}).join(',')); }
       const text = list.map(x => {
         const m = x.crewMember || {};
@@ -190,6 +189,7 @@ async function liveFetch({ username, password }) {
   // fallback: the staff number that appears on almost every one of the user's flights is the user's own
   const meUse = me || liveFetch._me || '';
   await attachCrew(jar, json, meUse);
+  probeCheckinApi(jar).catch(e => console.log('[url] failed: ' + e.message));
   if (!me) {
     const cnt = {};
     for (const a of Object.values(json.schedule.activities)) for (const m of String(a.__crew || '').matchAll(/ID (\d+)/g)) cnt[m[1]] = (cnt[m[1]] || 0) + 1;
