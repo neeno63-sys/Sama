@@ -746,12 +746,17 @@
     const td = dkey(Date.now(), 'Asia/Riyadh'), now = Date.now();
     const P2 = pairings().find(P => P.some(l => dkey(departure(l), tz(l.origin)) === td || (l.type === 'LAY' && departure(l) < now && repT(P[P.indexOf(l) + 1] || l) > now)));
     if (!P2) return '';
-    const it = items(P2).filter(x => x.k !== 'gap' && (onDay(x, td) || (x.from <= now && x.to >= now)));
+    // home base is JED: no hotel line there, only away from base (layovers)
+    const it = items(P2).filter(x => x.k !== 'gap' && !(x.k === 'hotel' && x.at === 'JED') && (onDay(x, td) || (x.from <= now && x.to >= now))).slice(0, 4);
     if (!it.length) return '';
     const lbl = x => x.k === 'flight' ? esc(x.leg.no) + ' ' + esc(x.leg.origin) + '→' + esc(x.leg.dest) : x.k === 'report' ? T('Report', 'التحضير') + ' ' + esc(x.at) : x.k === 'release' ? T('Release', 'الانصراف') + ' ' + esc(x.at) : T('Hotel', 'الفندق') + ' ' + esc(x.at);
     return '<div class="card today"><div class="row"><b>' + T('Today', 'اليوم') + '</b><span class="muted small">' + f(now, 'Asia/Riyadh', { weekday: 'long', day: 'numeric', month: 'short' }) + '</span></div>' +
       it.map(x => '<div class="td-row' + (x.from <= now && x.to >= now ? ' now' : x.to < now ? ' done' : '') + '"><span class="ltr">' + hhmm(x.from, x.z) + '</span><i></i><b>' + lbl(x) + '</b></div>').join('') + '</div>';
   }
+
+  const todayCss = document.createElement('style');
+  todayCss.textContent = '.card.today{padding:10px 12px!important;margin-bottom:10px}.card.today .row{margin-bottom:4px}.card.today .td-row{padding:3px 0!important;font-size:12.5px;gap:8px}.card.today .td-row b{font-size:12.5px;font-weight:600}.card.today .td-row span{font-size:12px}';
+  document.head.appendChild(todayCss);
 
   /* ================= Layover status on Home ================= */
   function layoverNow() {
