@@ -331,20 +331,21 @@
   // rank colours: GD green, SNF sky, PC/BT navy, YC (tourist/economy) blue
   const rankGroup = r => ({ GD: 'gd', SNF: 'snf', PC: 'pc', BT: 'pc', YC: 'yc' }[String(r || '').toUpperCase()] || 'x');
     function crewCard(p) {
-    const n = p.id ? noteOf(p.id) : {}, tvl = isPos(p), me = p.id && p.id === myId(), deck = DECK.includes(p.rank);
-    const ini = p.name.split(/\s+/).filter(Boolean); const initials = ((ini[0] || '')[0] || '') + ((ini[1] || '')[0] || '');
+    const n = p.id ? noteOf(p.id) : {}, tvl = isPos(p), me = p.id && p.id === myId();
     const together = p.id && !me ? flownWith(p.id).filter(x => x.id !== lastCrewFlight).length : 0;
     const open = 'crewPerson(\'' + esc(p.id) + '\',\'' + encodeURIComponent(p.name) + '\',\'' + esc(p.rank) + '\')';
-    const info = (p.id && window.CREWINFO) ? CREWINFO[p.id] : null;        // base + hire date from eCrew
+    const info = (p.id && window.CREWINFO) ? CREWINFO[p.id] : null;        // base + hire date (Crew Access, else eCrew)
     const base = p.base || (info && info.base) || '';
     const hire = p.join ? seniority(p.join) : (info && info.hire) ? seniority(info.hire) : (p.sen ? seniority(p.sen) : '');
-    return '<div class="cw-card' + (me ? ' me' : '') + (p.rank === 'COB' ? ' cob' : '') + '">' +
-      '<div class="cw-av rg-' + rankGroup(p.rank) + ' ' + (deck ? 'dk' : 'cb') + '" onclick="' + open + '">' + esc(initials) + '<i class="rgb-' + rankGroup(p.rank) + ' ' + (tvl ? 'tvl' : deck ? 'dk' : 'cb') + '">' + (tvl ? 'TVL' : esc(p.rank)) + '</i></div>' +
-      '<div class="cw-main"><div class="cw-name" onclick="' + open + '">' + esc(p.name) + dotHTML(n.rating) +
+    const grp = tvl ? 'tvl' : rankGroup(p.rank), rk = tvl ? 'TVL' : (p.rank || '');
+    return '<div class="cw2' + (me ? ' me' : '') + '"><i class="cw2-rail rl-' + grp + '"></i><div class="cw2-main">' +
+      '<div class="cw2-name" onclick="' + open + '">' + esc(p.name) + dotHTML(n.rating) +
         (p.ci ? (p.late ? ' <span class="cw-ci late">✓ C/I late</span>' : ' <span class="cw-ci">✓ C/I</span>') : '') + (me ? ' <span class="cw-you">YOU</span>' : '') + '</div>' +
-        '<div class="cw-tags">' + (p.rank === 'COB' ? '<span class="cw-rank">' + T('Observer', 'أوبزيرفر') + '</span>' : '') + (base ? '<span class="cw-base">⌂ ' + esc(base) + '</span>' : '') +
-        (p.id ? '<button class="cw-prn" onclick="copyText(\'' + p.id + '\')"><small>PRN</small> <b>' + esc(p.id) + '</b></button>' : '') + '</div>' +
-        (hire ? '<div class="cw-sen">🎖 ' + hire + '</div>' : '') + '</div>' +
+      '<div class="cw2-meta"><span class="cw2-rk c-' + grp + '">' + esc(rk) + '</span>' +
+        (p.id ? '<button class="cw-prn" onclick="copyText(\'' + p.id + '\')"><small>PRN</small> <b>' + esc(p.id) + '</b></button>' : '') +
+        (base ? '<span>⌂ ' + esc(base) + '</span>' : '') +
+        (hire ? '<span class="cw2-sen">' + hire + '</span>' : '') +
+        (p.rank === 'COB' ? '<span>' + T('Observer', 'أوبزيرفر') + '</span>' : '') + '</div></div>' +
       '<div class="cw-side">' + (n.note ? '<button class="cw-btn note" onclick="' + open + '" title="Your note">✎</button>' : '') +
         (p.id && !me ? '<button class="cw-btn hist" onclick="' + open + '" title="Flown together">↺' + (together ? '<i>' + together + '</i>' : '') + '</button>' : '') + '</div></div>';
   }
@@ -830,6 +831,15 @@
     '.cw-av i{font-style:normal;font-weight:800;letter-spacing:.02em}'
   ].join('');
   document.head.appendChild(rankCss);
+  const cw2Css = document.createElement('style');
+  cw2Css.textContent = ['.cw2{display:grid;grid-template-columns:4px minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px 10px 12px 0;background:var(--panel);border:1px solid var(--line);border-radius:14px;margin-bottom:8px}',
+    '.cw2.me{border-color:#3ddc9766}.cw2-rail{align-self:stretch;border-radius:4px;background:var(--line)}',
+    '.rl-gd{background:#3ddc97!important}.rl-snf{background:#4cc2ff!important}.rl-pc{background:#3b5fc0!important}.rl-yc{background:#3d6bff!important}.rl-tvl{background:#ff9a4d!important}',
+    '.cw2-main{min-width:0}.cw2-name{font-size:15px;font-weight:600;letter-spacing:.01em;cursor:pointer}',
+    '.cw2-meta{font-size:12px;color:var(--muted);display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:4px;font-variant-numeric:tabular-nums}',
+    '.cw2-rk{font-size:11px;font-weight:700;letter-spacing:.06em}.c-gd{color:#3ddc97}.c-snf{color:#4cc2ff}.c-pc{color:#7f97e6}.c-yc{color:#6f94ff}.c-tvl{color:#ff9a4d}.c-x{color:var(--muted)}',
+    '.cw2-sen{color:#b7a6ff}'].join('');
+  document.head.appendChild(cw2Css);
   const calm = document.createElement('style');
   calm.textContent = '.nx-wrap{margin:10px 0 14px;border:1px solid var(--line);border-radius:14px;padding:10px 12px;background:var(--panel);display:grid;gap:8px}'+
     '.nx-head{font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}'+
