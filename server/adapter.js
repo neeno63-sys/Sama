@@ -131,7 +131,7 @@ async function probeSearchCrew(jar, staff) {
     try {
       const res = await hit(jar, u, m === 'POST' ? { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(b) } : { headers: { Accept: 'application/json' } });
       const t = await res.text(); let info = 'bytes=' + t.length;
-      try { info += ' ' + keysOf(JSON.parse(t)); } catch (e) { info += ' text=' + t.replace(/\s+/g, ' ').slice(0, 120); }
+      try { const j = JSON.parse(t); info += ' ' + keysOf(j); if (j.explanation || j.cause) info += ' | explanation=' + String(j.explanation || '').replace(/\d{6,}/g, 'ID').slice(0, 220) + ' | cause=' + String(j.cause || '').replace(/\d{6,}/g, 'ID').slice(0, 160); } catch (e) { info += ' text=' + t.replace(/\s+/g, ' ').slice(0, 120); }
       dlog('[searchcrew] ' + m + ' ' + u.replace(CREW_HOST, '').replace(staff, 'ID') + ' → ' + res.status + ' ' + info);
     } catch (e) { dlog('[searchcrew] ' + u + ' failed ' + e.message); }
   }

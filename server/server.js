@@ -370,7 +370,7 @@ async function api(req, res, url) {
         const jar = estaff.loadJar(dec(a.u.esJar));
         // seat loads for the next two flights in the roster
         const now = Date.now(), next = (a.u.roster || []).filter(d => ['FLT', 'LAY'].includes(d.type) && /^SV\d+/i.test(d.no || '') && Date.parse(d.date) > now - 2 * 864e5).sort((x, y) => (x.date + x.std).localeCompare(y.date + y.std)).slice(0, 2);
-        if (a.u.cobs) await estaff.cobsProbe(jar).catch(e => console.log('[estaff] lines', e.message));
+        await estaff.cobsCrewProbe(jar).catch(e => console.log('[estaff] crewsrc', e.message));
         a.u.esJar = enc(estaff.saveJar(jar)); save();
       } catch (e) { console.log('[estaff] targets', e.message); }
     }
