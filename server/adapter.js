@@ -236,7 +236,25 @@ async function liveFetch({ username, password }) {
 //   FLY  -> FLT row (one per leg); the first leg of a duty gets the CHECK-IN time as Report
 //   HOTEL-> turns the leg that ends at that city into a LAY row with nights
 //   NON_OP OFF/STANDBY/LEAVE -> OFF / SBY / LEAVE rows
+// Actual / estimated times from the portal (field names auto-detected; Crew Access shows them as the red time with the schedule struck through)
+const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
+function liveTimes(a) {
+  const c = [];
+  const scan = (o, pre, depth) => { for (const [k, v] of Object.entries(o || {})) {
+    if (v && typeof v === 'object' && !Array.isArray(v) && depth < 2) scan(v, pre + k + '.', depth + 1);
+    else if (typeof v === 'string' && ISO.test(v)) c.push([pre + k, v]);
+  } };
+  scan(a, '', 0);
+  const ok = k => !/scheduled|publish|creat|modif|updat|check|report|release|valid|birth|expir/i.test(k);
+  const find = (dir, kinds) => { for (const kind of kinds) { const hit = c.find(([k]) => ok(k) && new RegExp(kind, 'i').test(k) && dir.test(k.split('.').pop())); if (hit) return { key: hit[0], ms: Date.parse(hit[1]), kind: /actual|off|out|on|in/i.test(kind) ? 'ACT' : 'EST' }; } return null; };
+  const dep = find(/start|depart|off|out/i, ['actual', 'estimated', 'expected', 'revised', 'latest']);
+  const arr = find(/end|arriv|on$|in$|landing/i, ['actual', 'estimated', 'expected', 'revised', 'latest']);
+  return { dep, arr, keys: c.map(([k]) => k).filter(k => !/^scheduled/i.test(k)) };
+}
+const hhmmAt = (ms, off) => { const m = /([+-])(\d{2}):?(\d{2})/.exec(off || '+00:00'); const o = m ? (m[1] === '-' ? -1 : 1) * (+m[2] * 60 + +m[3]) : 0; return new Date(ms + o * 60000).toISOString().slice(11, 16); };
+
 function mapBatchToDuties(json) {
+  mapBatchToDuties._tl = false;
   const s = json && json.schedule;
   if (!s || !s.activities) throw Object.assign(new Error('رد الجدول غير متوقع من البوابة'), { code: 'CONFIG' });
   const acts = Object.values(s.activities).filter(a => !a.canceled).sort((a, b) => (a.scheduledStartDateTime || '').localeCompare(b.scheduledStartDateTime || ''));
@@ -261,7 +279,16 @@ function mapBatchToDuties(json) {
         origin: a.startAirportCode, dest: a.endAirportCode, report, std: st.h,
         minutes: a.flightTime || mins(a.scheduledStartDateTime, a.scheduledEndDateTime),
         aircraft: a.aircraftCode || '', equipment: a.equipmentTypeCode || '', crew: a.__crew || '', notes: a.activitySubType === 'DEADHEAD' || a.activityTypeCode === 'TVL' || /DEADHEAD/i.test(String(a.subType || '')) ? 'Deadhead' : '',
-        _ref: a.id, _endUtc: a.scheduledEndDateTime, _endAirport: a.endAirportCode });
+        _ref: a.id, _endUtc: a.scheduledEndDateTime, _endAirport: a.endAirportCode, ...(() => {
+          const lt = liveTimes(a), out = {};
+          const near = Math.abs(Date.parse(a.scheduledStartDateTime || 0) - Date.now()) < 24 * 3600e3;
+          if (near && !mapBatchToDuties._tl) { mapBatchToDuties._tl = true; dlog('[times] ' + ((a.flightKey || {}).flightNumber || '') + ' dep=' + (lt.dep ? lt.dep.key : 'none') + ' arr=' + (lt.arr ? lt.arr.key : 'none') + ' | other time keys=' + lt.keys.join(',')); }
+          const sd = Date.parse(a.scheduledStartDateTime || 0), se = Date.parse(a.scheduledEndDateTime || 0);
+          if (lt.dep && !isNaN(lt.dep.ms) && Math.abs(lt.dep.ms - sd) >= 60000 && Math.abs(lt.dep.ms - sd) < 48 * 3600e3) { out.etd = hhmmAt(lt.dep.ms, st.o); out.tstat = lt.dep.kind; out.delay = Math.round((lt.dep.ms - sd) / 60000); }
+          if (lt.arr && !isNaN(lt.arr.ms) && Math.abs(lt.arr.ms - se) >= 60000 && Math.abs(lt.arr.ms - se) < 48 * 3600e3) { out.eta = hhmmAt(lt.arr.ms, en ? en.o : st.o); }
+          if (lt.dep && lt.dep.kind === 'ACT') out.departed = true;
+          return out;
+        })() });
     } else if (a.activityType === 'HOTEL' && en) {
       rows.push({ ...common, type: 'HOTEL', origin: a.startAirportCode, dest: a.startAirportCode, _start: a.scheduledStartDateTime, _end: a.scheduledEndDateTime, _airport: a.startAirportCode });
     } else if (a.activityType === 'NON_OP' || /STANDBY|RESERVE/.test(String(a.activityType || ''))) {

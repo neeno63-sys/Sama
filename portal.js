@@ -56,7 +56,7 @@
 
   function applyRoster(list) {
     const out = []; 
-    for (const r of list) { try { const d = normalize(r); d.id = r.id; d.src = 'portal'; d.demo = false; out.push(d); } catch (e) {} }
+    for (const r of list) { try { const d = normalize(r); d.id = r.id; for (const k of ['etd', 'eta', 'tstat', 'delay', 'departed']) if (r[k] !== undefined) d[k] = r[k]; d.src = 'portal'; d.demo = false; out.push(d); } catch (e) {} }
     const k = d => [d.date, d.type, d.no, d.origin, d.dest].join('|'), pk = new Set(out.map(k));
     S.duties = [...S.duties.filter(d => d.src !== 'portal' && !d.demo && !pk.has(k(d))), ...out];
     save();
