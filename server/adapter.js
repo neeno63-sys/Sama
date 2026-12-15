@@ -93,7 +93,8 @@ async function probeCheckinApi(jar) {
       for (const m of js.matchAll(/["'`](\/?(?:rest|api)\/[A-Za-z0-9_\-\/{}$.:]{2,120})["'`]/g)) all.add(m[1]);
       for (const m of js.matchAll(/["'`]([A-Za-z0-9_\-\/{}$.:]*(?:check.?in|checkIn|reportStatus|signOn|crewStatus)[A-Za-z0-9_\-\/{}$.:]*)["'`]/gi)) if (m[1].length < 120) found.add(m[1]);
       // code around the crew-on-flight call and check-in URLs (shows the real request paths and params)
-      for (const re of [/CREW_ON_FLIGHT(?!:)/g, /checkedIn/g]) {
+      { const i = js.indexOf('URLS.GET.CREW_ON_FLIGHT'); if (i > 0 && !probeCheckinApi._full) { probeCheckinApi._full = true; const chunk = js.slice(i, i + 2400).replace(/\s+/g, ' '); for (let k = 0; k < chunk.length; k += 300) dlog('[cofreq] ' + (k / 300) + ': ' + chunk.slice(k, k + 300)); } }
+      for (const re of []) {
         let n = 0; for (const m of js.matchAll(re)) { if (n++ >= 4) break; snips.push(js.slice(Math.max(0, m.index - 260), m.index + 200).replace(/\s+/g, ' ')); }
       }
     } catch (e) {}
