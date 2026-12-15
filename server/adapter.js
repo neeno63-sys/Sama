@@ -150,7 +150,7 @@ async function attachCrew(jar, json, me) {
       if (list.length && !attachCrew._emp) {
         // hire date: look in every crew member for a filled employment / contract / function list and log its field names (no values)
         const pickK = k => { const x = list.map(e => (e.crewMember || {})[k]).find(v => Array.isArray(v) ? v.length : v && typeof v === 'object' && Object.keys(v).length); return x ? (Array.isArray(x) ? '[' + Object.keys(x[0] || {}).join('/') + ']' : '{' + Object.keys(x).join('/') + '}') : 'empty'; };
-        const f = ['crewEmploymentStatuses', 'crewContracts', 'crewFunctions', 'crewQualifications', 'crewTeams', 'crewFleets', 'crewAttributes'].map(k => k + '=' + pickK(k)).join(' ');
+        const f = ['crewBases', 'crewTemporaryBases', 'crewEmploymentStatuses', 'crewContracts', 'crewFunctions', 'crewQualifications', 'crewTeams', 'crewFleets', 'crewAttributes'].map(k => k + '=' + pickK(k)).join(' ');
         if (!/=\[|=\{/.test(f)) {} else { attachCrew._emp = true; dlog('[hire] ' + f); }
       }
       if (list[0] && !attachCrew._diag2) { attachCrew._diag2 = true;
