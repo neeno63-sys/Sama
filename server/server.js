@@ -27,8 +27,8 @@ async function esFinish(u, r, password) {
   const staff = String(u.u ? dec(u.u) : '').replace(/\D/g, '');
   if (password && staff) {
     try { await estaff.cobsLogin(r.jar, staff, password); cobs = true; await estaff.cobsMap(r.jar); }
-    catch (e) { console.log('[estaff] cobs', e.message); }
-  }
+    catch (e) { estaff.log('[cobs] sign-in failed: ' + (e.code || '') + ' ' + e.message); }
+  } else estaff.log('[cobs] not signed in: ' + (password ? '' : 'no password ') + (staff ? '' : 'no staff number'));
   u.esJar = enc(estaff.saveJar(r.jar)); u.cobs = cobs; delete u.es; save();
   return { ok: true, cobs, jar: estaff.saveJar(r.jar) };
 }

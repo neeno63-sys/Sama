@@ -9,7 +9,7 @@
 const { Jar, request } = require('./adapter');
 const HOME = 'https://saudia.sv.net/Applications.aspx';
 const LOG = []; const log = x => { LOG.push(new Date().toISOString().slice(11, 19) + ' [estaff] ' + x); if (LOG.length > 120) LOG.shift(); console.log('[estaff] ' + x); };
-exports.diag = () => LOG.slice();
+exports.diag = () => LOG.slice(); exports.log = x => log(x);
 
 const cfgOf = html => { const m = html.match(/\$Config\s*=\s*(\{[\s\S]*?\});\s*\n/); if (!m) return null; try { return JSON.parse(m[1]); } catch (e) { return null; } };
 const attr = (tag, a) => { const m = tag.match(new RegExp('\\b' + a + '\\s*=\\s*"([^"]*)"', 'i')) || tag.match(new RegExp('\\b' + a + "\\s*=\\s*'([^']*)'", 'i')); return m ? m[1].replace(/&amp;/g, '&').replace(/&#x2f;/gi, '/').replace(/&#x3a;/gi, ':').replace(/&#x3d;/gi, '=').replace(/&quot;/g, '"') : ''; };
