@@ -100,7 +100,7 @@ async function probeCheckinApi(jar) {
   snips.slice(0, 16).forEach((x, i) => console.log('[probe2] ' + i + ': ' + x));
   console.log('[probe] rest paths: ' + [...all].filter(x => /crew|flight|check|duty|status/i.test(x)).slice(0, 60).join(' , '));
 }
-async function attachCrew(jar, json) {
+async function attachCrew(jar, json, me) {
   let ok = 0, fail = 0;
   for (const act of Object.values(json.schedule.activities)) {
     if (act.activityType !== 'FLY') continue;
@@ -114,7 +114,7 @@ async function attachCrew(jar, json) {
       const fk = act.flightKey || {};
       const ymd = String(act.scheduledStartDateTimeLocal || '').slice(0, 10).split('-');
       const dateStr = ymd[0] + '-' + MON[Number(ymd[1]) - 1] + '-' + ymd[2];
-      const q = '?scheduledDepartureTime=' + encodeURIComponent(act.scheduledStartDateTime) + '&scheduledArrivalTime=' + encodeURIComponent(act.scheduledEndDateTime);
+      const q = '?scheduledDepartureTime=' + encodeURIComponent(act.scheduledStartDateTime) + '&scheduledArrivalTime=' + encodeURIComponent(act.scheduledEndDateTime) + (me ? '&cofStaffNumber=' + encodeURIComponent(me) : '');
       const url = CREW_HOST + '/rest/crewonflight/' + fk.flightNumber + '/' + dateStr + '/' + fk.departureAirportCode + '/' + fk.airlineCode + q;
       const r = await hit(jar, url, { headers: { Accept: 'application/json' } });
       if (!r.ok) throw new Error('HTTP ' + r.status);
@@ -179,8 +179,19 @@ async function liveFetch({ username, password }) {
   // Diagnostics (no personal values): activity types and how many rows we could map.
   const types = {};
   for (const x of Object.values(json.schedule.activities)) { const k = (x.activityType || "?") + "/" + (x.activitySubType || "?"); types[k] = (types[k] || 0) + 1; }
-  await attachCrew(jar, json);
-  probeCheckinApi(jar).catch(e => console.log('[probe] failed: ' + e.message));
+  // Crew Access asks for the crew list with the user's own staff number (cofStaffNumber); that is what adds checkedIn per crew member
+  const sch = json.schedule || {};
+  const me = String((sch.crewMember && sch.crewMember.staffNumber) || sch.staffNumber || (json.crewMember && json.crewMember.staffNumber) || json.staffNumber || (/^\d{5,}$/.test(String(username || '').trim()) ? String(username).trim() : '')).trim();
+  console.log('[crew] own staff number ' + (me ? 'found' : 'NOT found') + ' (schedule keys: ' + Object.keys(sch).join(',') + ')');
+  // fallback: the staff number that appears on almost every one of the user's flights is the user's own
+  const meUse = me || liveFetch._me || '';
+  await attachCrew(jar, json, meUse);
+  if (!me) {
+    const cnt = {};
+    for (const a of Object.values(json.schedule.activities)) for (const m of String(a.__crew || '').matchAll(/ID (\d+)/g)) cnt[m[1]] = (cnt[m[1]] || 0) + 1;
+    const top = Object.entries(cnt).sort((a, b) => b[1] - a[1])[0];
+    if (top && top[0] !== liveFetch._me) { liveFetch._me = top[0]; crewCache.clear(); console.log('[crew] own staff number learned from crew lists; next sync adds check-in'); }
+  }
   const rows = mapBatchToDuties(json);
   console.log("[portal] activities=" + acts + " types=" + JSON.stringify(types) + " mapped=" + rows.length);
   // Diagnostics (codes only, no personal values): which fields could mark a deadhead / positioning leg
