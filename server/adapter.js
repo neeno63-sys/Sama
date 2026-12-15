@@ -70,6 +70,13 @@ const findJwt = txt => (txt.match(/eyJ[\w-]+\.[\w-]+\.[\w-]+/) || [])[0];
 
 // Crew per flight. Only rank, name, staff number and seniority are kept; passports, visas, addresses etc. are ignored.
 const crewCache = new Map(); // activity id -> { t, text }
+const notCiSeen = new Map(); // activity id + staff -> last time we saw this person NOT checked in (to detect late check-in)
+// pull a time out of the check-in value if the portal gives one (ISO string, epoch number, or an object holding one)
+function ciTimeOf(v) {
+  const t = x => { if (typeof x === 'number' && x > 1e11) return x; if (typeof x === 'string' && /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(x)) { const n = Date.parse(x); return isNaN(n) ? 0 : n; } return 0; };
+  if (v && typeof v === 'object') { for (const k of Object.keys(v)) { const n = t(v[k]); if (n) return n; } return 0; }
+  return t(v);
+}
 const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 async function attachCrew(jar, json) {
   let ok = 0, fail = 0;
@@ -78,6 +85,9 @@ async function attachCrew(jar, json) {
     const hit0 = crewCache.get(act.id);
     const soon = Math.abs(Date.parse(act.scheduledStartDateTime || 0) - Date.now()) < 12 * 3600e3;
     if (hit0 && Date.now() - hit0.t < (soon ? 10 * 60e3 : 6 * 3600e3)) { act.__crew = hit0.text; ok++; continue; }
+    // report time of this duty (its CHECK-IN activity); check-in opens 60 min before it and is late after it
+    const ciAct = Object.values(json.schedule.activities).find(a => a.activityType === 'CHECK' && a.activitySubType === 'IN' && a.dutyId === act.dutyId);
+    const reportMs = Date.parse((ciAct && ciAct.scheduledStartDateTime) || 0) || (Date.parse(act.scheduledStartDateTime || 0) - 75 * 60e3);
     try {
       const fk = act.flightKey || {};
       const ymd = String(act.scheduledStartDateTimeLocal || '').slice(0, 10).split('-');
@@ -100,7 +110,14 @@ async function attachCrew(jar, json) {
         if (ciKey && !attachCrew._ciLogged) { attachCrew._ciLogged = true; console.log('[crew] checkin field: ' + ciKey + ' type=' + typeof ciRaw + (typeof ciRaw === 'boolean' || (typeof ciRaw === 'string' && ciRaw.length <= 20 && !/\d{4}/.test(ciRaw)) ? ' sample=' + ciRaw : '')); }
         if (!ciKey && !attachCrew._ciLogged) { attachCrew._ciLogged = true; console.log('[crew] checkin field: none found. keys=' + Object.keys(x).join(',')); }
         const ci = ciRaw === true || (ciRaw && typeof ciRaw === 'object' && Object.keys(ciRaw).length > 0) || (typeof ciRaw === 'string' && ciRaw !== '' && !/^(false|no|n|not.*|pending|none|null)$/i.test(ciRaw));
-        return [x.actingRankCode || m.rankCode || '', [m.firstName, m.lastName].filter(Boolean).join(' '), m.staffNumber ? 'ID ' + m.staffNumber : '', base ? 'BASE ' + base : '', act ? 'ACT ' + act : '', ci ? 'CI' : ''].filter(Boolean).join(' · ');
+        // late = checked in after report time. Use the portal's own time if it gives one; otherwise we know it was late
+        // if we saw this person still not checked in after report time and later saw them checked in.
+        const key = act.id + ':' + (m.staffNumber || '');
+        const now = Date.now();
+        if (!ci && now > reportMs) notCiSeen.set(key, now);
+        const ciAt = ci ? ciTimeOf(ciRaw) : 0;
+        const late = ci && (ciAt ? ciAt > reportMs + 60e3 : (notCiSeen.get(key) || 0) > reportMs);
+        return [x.actingRankCode || m.rankCode || '', [m.firstName, m.lastName].filter(Boolean).join(' '), m.staffNumber ? 'ID ' + m.staffNumber : '', base ? 'BASE ' + base : '', act ? 'ACT ' + act : '', ci ? (late ? 'CI LATE' : 'CI') : ''].filter(Boolean).join(' · ');
       }).join('\n');
       crewCache.set(act.id, { t: Date.now(), text });
       act.__crew = text; ok++;

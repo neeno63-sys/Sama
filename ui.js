@@ -67,7 +67,7 @@
   function crewParse(line) {
     const parts = String(line).split('·').map(x => x.trim());
     const id = (line.match(/\b\d{7,8}\b/) || [''])[0], base = (line.match(/BASE\s+([A-Z]{3})/) || [])[1] || '', act = (line.match(/\bACT\s+([A-Z]+)/) || [])[1] || '';
-    return { rank: parts[0] || '', name: parts.length > 2 ? parts[1] : '', id, base, act, ci: parts.some(x => x === 'CI') };
+    return { rank: parts[0] || '', name: parts.length > 2 ? parts[1] : '', id, base, act, ci: parts.some(x => x === 'CI' || x === 'CI LATE'), late: parts.some(x => x === 'CI LATE') };
   }
   let myIdCache = null;
   function myId() {
@@ -281,10 +281,10 @@
     const deck = ['CA', 'CP', 'FO', 'SO', 'FE', 'RC', 'TRI', 'TRE'], ORD = ['CA', 'CP', 'RC', 'TRI', 'TRE', 'FO', 'SO', 'FE', 'COB', 'IFS', 'GD', 'SNF', 'CH', 'FC', 'FA1', 'PC', 'BC', 'BT', 'YC', 'FA', 'SF', 'JC'];
     const ord = p => { const i = ORD.indexOf(p.rank); return i < 0 ? 99 : i; }, by = (a, b) => ord(a) - ord(b);
     const pos = p => /^(TVL|DH|PAX)$/.test(p.act), work = L.filter(p => !pos(p));
-    const ckd = work.filter(p => p.ci).length, hasCI = L.some(p => p.ci), me = myId();
-    const sec = (t, arr, cls) => arr.length ? '<h3 class="' + (cls || '') + '">' + t + ' <span class="muted">(' + arr.length + ')</span></h3>' + arr.sort(by).map(p => crewRow([p.rank, p.name, p.id ? 'ID ' + p.id : '', p.act ? 'ACT ' + p.act : '', p.ci ? 'CI' : ''].filter(Boolean).join(' · '))).join('') : '';
+    const lateN = work.filter(p => p.late).length, ckd = work.filter(p => p.ci).length, hasCI = L.some(p => p.ci), me = myId();
+    const sec = (t, arr, cls) => arr.length ? '<h3 class="' + (cls || '') + '">' + t + ' <span class="muted">(' + arr.length + ')</span></h3>' + arr.sort(by).map(p => crewRow([p.rank, p.name, p.id ? 'ID ' + p.id : '', p.act ? 'ACT ' + p.act : '', p.ci ? (p.late ? 'CI LATE' : 'CI') : ''].filter(Boolean).join(' · '))).join('') : '';
     modal(T('Crew ', 'طاقم ') + d.no + (isDH(d) ? ' · ' + T('you are deadheading', 'أنت ديدهد') : ''),
-      L.length ? (hasCI ? '<div class="ci-sum"><i class="ci-ok">✓</i> ' + T(ckd + ' of ' + work.length + ' working crew checked in', ckd + ' من ' + work.length + ' سجلوا حضور') + '</div>' : '') +
+      L.length ? (hasCI ? '<div class="ci-sum"><i class="ci-ok">✓</i> ' + T(ckd + ' of ' + work.length + ' working crew checked in', ckd + ' من ' + work.length + ' سجلوا حضور') + (lateN ? ' <span class="ci-late-sum"><i class="ci-ok ci-late">✓</i>' + lateN + ' late</span>' : '') + '</div>' : '') +
         sec(T('Flight deck', 'قمرة القيادة'), work.filter(p => deck.includes(p.rank))) + sec(T('Cabin crew', 'طاقم الضيافة'), work.filter(p => !deck.includes(p.rank))) +
         sec(T('Positioning · TVL (not working)', 'ركاب طاقم · TVL (غير عاملين)'), L.filter(pos), 'pos-h')
         + (me ? '' : '')
@@ -294,7 +294,7 @@
   window.crewRow = function (line) {
     const p = crewParse(line), n = p.id ? noteOf(p.id) : {}, tvl = /^(TVL|DH|PAX)$/.test(p.act);
     return '<div class="crew-row' + (tvl ? ' tvl' : '') + (p.id && p.id === myId() ? ' me' : '') + '"><span class="rk">' + esc(p.rank) + '</span>' +
-      '<button class="nm" onclick="crewPerson(\'' + esc(p.id) + '\',\'' + encodeURIComponent(p.name) + '\',\'' + esc(p.rank) + '\')">' + (p.ci ? '<i class="ci-ok" title="Checked in">✓</i>' : '') + esc(p.name) + dotHTML(n.rating) + (n.note ? '<small class="has-note">✎</small>' : '') + '</button>' +
+      '<button class="nm" onclick="crewPerson(\'' + esc(p.id) + '\',\'' + encodeURIComponent(p.name) + '\',\'' + esc(p.rank) + '\')">' + (p.ci ? (p.late ? '<i class="ci-ok ci-late" title="Late check-in">✓</i>' : '<i class="ci-ok" title="Checked in">✓</i>') : '') + esc(p.name) + dotHTML(n.rating) + (n.note ? '<small class="has-note">✎</small>' : '') + '</button>' +
       (p.id ? '<span class="pid" onclick="copyText(\'' + p.id + '\')">' + esc(p.id) + '</span>' : '<span></span>') + '</div>';
   };
   function flownWith(id) {
@@ -611,7 +611,7 @@
     '.today{display:grid;gap:6px;padding:12px 14px}.td-row{display:grid;grid-template-columns:44px 10px 1fr;gap:8px;align-items:center;font-size:13.5px}.td-row span{color:var(--muted);font-variant-numeric:tabular-nums}.td-row i{width:8px;height:8px;border-radius:50%;background:#2a3648}.td-row.now i{background:#4cc2ff;box-shadow:0 0 8px #4cc2ff}.td-row.now b{color:#4cc2ff}.td-row.done{opacity:.5}.lay-crew{margin-top:6px;justify-self:start}',
     '.fd-chip.dh{background:#ff8a3d26;color:#ff9f5a}',
     '.tp-sby{border-inline-start-color:#3ddc97!important}.tp-sby .tp-ic{color:#3ddc97}.tp-badge.g{background:#3ddc9722;color:#3ddc97}.tp-dh{border-inline-start-color:#ff8a3d!important}.tp-dh .tp-ic,.tp-dh .tp-title{color:#ff9f5a}',
-    '.ci-ok{display:inline-grid;place-items:center;width:16px;height:16px;border-radius:50%;background:#3ddc97;color:#04120b;font-style:normal;font-size:10px;font-weight:900;margin-inline-end:7px;vertical-align:1px}.ci-sum{display:flex;align-items:center;gap:4px;background:#3ddc9712;border:1px solid #3ddc9744;color:#7ff0bd;border-radius:11px;padding:8px 11px;font-size:13px;font-weight:700}',
+    '.ci-ok{display:inline-grid;place-items:center;width:16px;height:16px;border-radius:50%;background:#3ddc97;color:#04120b;font-style:normal;font-size:10px;font-weight:900;margin-inline-end:7px;vertical-align:1px}.ci-ok.ci-late{background:#ff9f43;color:#1a0d00}.ci-late-sum{margin-inline-start:auto;color:#ffb46b;display:inline-flex;align-items:center}.ci-sum{display:flex;align-items:center;gap:4px;background:#3ddc9712;border:1px solid #3ddc9744;color:#7ff0bd;border-radius:11px;padding:8px 11px;font-size:13px;font-weight:700}',
     '.crew-row.tvl{opacity:.75}.crew-row.tvl .rk{background:#ff8a3d22!important;color:#ff9f5a!important}h3.pos-h{color:#ff9f5a!important}.crew-row.me .nm{color:#4cc2ff}',
     '.crew-row{display:grid;grid-template-columns:44px minmax(0,1fr) auto;align-items:center;gap:10px;padding:11px 2px;font-size:14px;direction:ltr}.crew-row>span[style]{display:none}.crew-row .rk{font-size:12px;font-weight:800;color:var(--mint);background:#4cc2ff1a;border-radius:7px;padding:3px 0;text-align:center;min-width:0}.crew-row .nm{font-weight:600;font-size:13.5px;letter-spacing:.2px;white-space:normal;overflow:visible;line-height:1.3}.crew-row .bs{display:none}',
     '.pid{font-family:inherit;font-weight:900;font-size:15px;color:#fff;text-decoration:none;font-variant-numeric:tabular-nums;letter-spacing:.3px;background:#ffffff0f;border:1px solid var(--line);border-radius:8px;padding:4px 8px;cursor:pointer}.pid:active{background:#1f8f5544}.ghost-btn{padding:4px 9px;font-size:11.5px}',
