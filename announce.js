@@ -147,6 +147,43 @@
   document.head.appendChild(trStyle);
   setInterval(() => { const box = document.getElementById('trip-radar'); if (!box) return; const id = box.getAttribute('data-id'); const d = id && S.duties.find(x => x.id === id); if (d) placeRadar(d); }, 30000);
 
+  // Flight detail: the Live Flight Status card becomes a small panel: Crew on flight, then the radar (right)
+  // with the Announcements button under it. The old Crew button at the bottom is removed.
+  function radarParts(d) {
+    const now = Date.now(), dep = departure(d), arr = end(d), no = String(d.no || '').replace(/\s+/g, '');
+    let label, icon = '✈';
+    if (now < dep) label = 'Departs in <b>' + leftTxt(dep - now) + '</b>';
+    else if (now <= arr) label = 'Lands in <b>' + leftTxt(arr - now) + '</b><small>' + ksaHM(arr) + ' KSA</small>';
+    else { icon = '🌍'; label = 'On ground · ' + esc2(d.dest || '') + '<small>' + ksaHM(arr) + ' KSA</small>'; }
+    return { label, icon, no };
+  }
+  const _fdOuter = window.flightDetail;
+  window.flightDetail = function (id) {
+    const r = _fdOuter.apply(this, arguments);
+    try {
+      const d = S.duties.find(x => x.id === id);
+      const body = document.getElementById('modalBody');
+      if (!d || !body || !isFlight(d)) return r;
+      const head = [...body.querySelectorAll('h3')].find(h => /Live Flight Status|حالة الرحلة/.test(h.textContent));
+      const card = head && head.closest('.card');
+      if (card) {
+        const rp = radarParts(d);
+        const panel = document.createElement('div');
+        panel.className = 'card stack fd-panel';
+        panel.innerHTML = '<button class="btn primary fd-crew" onclick="crewView(\'' + esc2(d.id) + '\')">Crew on flight</button>' +
+          '<div class="fd-radar"><span class="tr-tag">' + rp.label + '</span><button class="tr-btn" aria-label="Track ' + esc2(rp.no) + '" onclick="trackOpen(\'' + esc2(rp.no) + '\')">' + rp.icon + '</button>' +
+          '<button class="btn an-mini" onclick="openAnnounceFor(\'' + esc2(d.id) + '\')">Announcements</button></div>';
+        card.replaceWith(panel);
+      }
+      body.querySelectorAll('.fd-crew').forEach(el => { if (!el.closest('.fd-panel')) el.remove(); });
+    } catch (e) {}
+    return r;
+  };
+  const fdStyle = document.createElement('style');
+  fdStyle.textContent = '.fd-panel{gap:10px}.fd-panel .fd-crew{width:100%}.fd-radar{display:flex;flex-direction:column;align-items:flex-end;gap:6px}' +
+    '.fd-radar{gap:8px}.fd-radar .tr-btn{position:static;width:44px;height:44px;font-size:20px;margin-top:2px}.fd-radar .an-mini{margin-top:0}';
+  document.head.appendChild(fdStyle);
+
   // Flight tracker and map get their own screen from More.
   window.openTracker = function () { modal('Flight tracker', window.trackCard ? trackCard() : ''); };
 
