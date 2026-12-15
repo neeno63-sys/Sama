@@ -648,11 +648,12 @@
     }
   };
   const obCss = document.createElement('style');
-  obCss.textContent = '#onboard{position:fixed;inset:0;z-index:2147482000;background:radial-gradient(120% 60% at 50% -10%,#12284a 0%,#04070d 60%);overflow-y:auto;padding:calc(48px + env(safe-area-inset-top)) 22px calc(28px + env(safe-area-inset-bottom))}#onboard[hidden]{display:none}html.ob-open body{overflow:hidden}' +
-    '.ob-in{max-width:420px;margin:auto;display:grid;gap:14px;text-align:center}.ob-in img{width:76px;height:76px;border-radius:20px;margin:auto}.ob-in h1{margin:4px 0 0;font-size:28px}.ob-in p{margin:0;color:#8794a8}.ob-in form{display:grid;gap:10px;text-align:start;margin-top:8px}.ob-in input[name]{font-size:16px;padding:14px;border-radius:14px}' +
+  obCss.textContent = '#onboard{position:fixed;inset:0;z-index:2147482000;background:#02040acc;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);overflow-y:auto;display:flex;align-items:center;justify-content:center;padding:calc(20px + env(safe-area-inset-top)) 16px calc(20px + env(safe-area-inset-bottom))}.ob-in{background:linear-gradient(160deg,#13284a 0%,#0b111b 55%);border:1px solid #244672;border-radius:26px;padding:24px 20px;box-shadow:0 24px 60px #000a,0 0 0 1px #ffffff08 inset;animation:obUp .35s ease}@keyframes obUp{from{opacity:0;transform:translateY(24px) scale(.97)}to{opacity:1;transform:none}}#onboard[hidden]{display:none}html.ob-open body{overflow:hidden}' +
+    '.ob-in{width:100%;max-width:400px;display:grid;gap:12px;text-align:center}.ob-in img{width:60px;height:60px;border-radius:16px;margin:auto}.ob-in h1{margin:2px 0 0;font-size:24px}.ob-in p{margin:0;color:#8794a8}.ob-in form{display:grid;gap:10px;text-align:start;margin-top:8px}.ob-in input[name]{font-size:16px;padding:14px;border-radius:14px}' +
     '.ob-ok{display:flex;gap:9px;align-items:flex-start;font-size:12.5px;color:#aab6c8}.ob-ok input{margin-top:3px}.ob-err{background:#ff6b8118;border:1px solid #ff6b8155;color:#ff9fb0;border-radius:11px;padding:9px 11px;font-size:13px}.ob-in small{color:#6f7d92;font-size:11.5px}.ob-skip{background:none;border:0;color:#8794a8;font:inherit;font-size:14px;padding:8px;text-decoration:underline}';
   document.head.appendChild(obCss);
   setTimeout(showOnboard, 300);
+  setInterval(() => { if (window.P && P.token && !ob.hidden) { ob.hidden = true; document.documentElement.classList.remove('ob-open'); } }, 1000);
   window.showOnboard = showOnboard;
 
   try { if (typeof render === 'function') render(); } catch (e) {}
