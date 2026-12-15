@@ -8,7 +8,7 @@
  */
 const { Jar, request } = require('./adapter');
 const HOME = 'https://saudia.sv.net/Applications.aspx';
-const LOG = []; const log = x => { LOG.push(new Date().toISOString().slice(11, 19) + ' [estaff] ' + x); if (LOG.length > 60) LOG.shift(); console.log('[estaff] ' + x); };
+const LOG = []; const log = x => { LOG.push(new Date().toISOString().slice(11, 19) + ' [estaff] ' + x); if (LOG.length > 120) LOG.shift(); console.log('[estaff] ' + x); };
 exports.diag = () => LOG.slice();
 
 const cfgOf = html => { const m = html.match(/\$Config\s*=\s*(\{[\s\S]*?\});\s*\n/); if (!m) return null; try { return JSON.parse(m[1]); } catch (e) { return null; } };
@@ -28,9 +28,8 @@ const form = o => new URLSearchParams(o).toString();
 const post = (jar, url, data, extra = {}) => request(jar, url, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', ...extra }, body: form(data) });
 const host = u => { try { return new URL(u).host + new URL(u).pathname; } catch (e) { return '?'; } };
 
-async function signIn({ username, password }) {
-  const jar = new Jar();
-  let res = await request(jar, HOME), url = res.url || HOME, html = await res.text();
+async function signIn({ username, password }, start = HOME, jar = new Jar()) {
+  let res = await request(jar, start), url = res.url || start, html = await res.text();
   log('start → ' + res.status + ' ' + host(url));
   for (let step = 0; step < 12; step++) {
     const cfg = cfgOf(html);
@@ -68,13 +67,31 @@ async function signIn({ username, password }) {
     break;
   }
   log('end at ' + host(url) + ' status=' + res.status + ' title=' + ((html.match(/<title[^>]*>([^<]*)/i) || [])[1] || '').trim().slice(0, 60));
-  if (!/sv\.net/i.test(url) || /login\.microsoftonline/i.test(url)) { const e = new Error('Sign-in did not finish'); e.code = 'FLOW'; throw e; }
+  if (/login\.microsoftonline/i.test(url)) { const e = new Error('Sign-in did not finish'); e.code = 'FLOW'; throw e; }
   return { jar, html, url };
 }
 
 // Map the site: link texts + paths (no query values) so we can find the load page.
+const linkList = (html, url) => [...html.matchAll(/<a\b[^>]*href\s*=\s*"([^"#]+)"[^>]*>([\s\S]*?)<\/a>/gi)].map(m => { let abs = m[1]; try { abs = new URL(m[1], url).href; } catch (e) {} return { text: m[2].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40), abs }; }).filter(l => /^https?:/i.test(l.abs));
+const shortPath = abs => { try { const u = new URL(abs); return u.host + u.pathname + (u.search ? '?' + [...u.searchParams.keys()].join('&') : ''); } catch (e) { return abs; } };
+async function mapPage(creds, jar, abs, label) {
+  try {
+    const r = await signIn(creds, abs, jar);
+    const ls = linkList(r.html, r.url);
+    log(label + ' page ' + shortPath(r.url) + ' title=' + ((r.html.match(/<title[^>]*>([^<]*)/i) || [])[1] || '').trim().slice(0, 50) + ' links=' + ls.length + ' forms=' + forms(r.html, r.url).map(f => f.method + ' ' + shortPath(f.action) + ' [' + Object.keys(f.fields).filter(k => !/^__|token|code|state/i.test(k)).slice(0, 12).join(',') + ']').slice(0, 3).join(' | '));
+    const u = [...new Set(ls.map(l => (l.text || '-') + ' => ' + shortPath(l.abs)))];
+    for (let i = 0; i < u.length && i < 48; i += 6) log(label + ' links: ' + u.slice(i, i + 6).join(' | '));
+    const scripts = [...r.html.matchAll(/<script[^>]+src="([^"]+)"/gi)].map(m => shortPath(new URL(m[1], r.url).href)).slice(0, 8);
+    if (scripts.length) log(label + ' scripts: ' + scripts.join(', '));
+    return r;
+  } catch (e) { log(label + ' failed: ' + (e.code || '') + ' ' + e.message); return null; }
+}
 async function explore(creds) {
   const { jar, html, url } = await signIn(creds);
+  // open the crew tools (COBS), loads, bids and staff travel apps listed on the home page
+  const apps = linkList(html, url).filter(l => /cobs|crew|bid|line|load|staff ?travel|id ?90|roster/i.test(l.text + ' ' + l.abs)).slice(0, 5);
+  log('apps to open: ' + (apps.map(a => (a.text || '-') + ' => ' + shortPath(a.abs)).join(' | ') || 'none'));
+  for (const a of apps) await mapPage(creds, jar, a.abs, '[' + (a.text || 'app').slice(0, 12) + ']');
   const links = [...html.matchAll(/<a\b[^>]*href\s*=\s*"([^"#]+)"[^>]*>([\s\S]*?)<\/a>/gi)].map(m => { let p = m[1]; try { const u = new URL(p, url); p = u.host + u.pathname + (u.search ? '?' + [...u.searchParams.keys()].join('&') : ''); } catch (e) {} return (m[2].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40) || '-') + ' => ' + p; });
   const uniq = [...new Set(links)].filter(l => !/javascript:|mailto:/i.test(l));
   for (let i = 0; i < uniq.length && i < 60; i += 6) log('links: ' + uniq.slice(i, i + 6).join(' | '));
