@@ -91,12 +91,12 @@ async function probeCheckinApi(jar) {
       for (const m of js.matchAll(/["'`](\/?(?:rest|api)\/[A-Za-z0-9_\-\/{}$.:]{2,120})["'`]/g)) all.add(m[1]);
       for (const m of js.matchAll(/["'`]([A-Za-z0-9_\-\/{}$.:]*(?:check.?in|checkIn|reportStatus|signOn|crewStatus)[A-Za-z0-9_\-\/{}$.:]*)["'`]/gi)) if (m[1].length < 120) found.add(m[1]);
       // code around the crew-on-flight call and check-in URLs (shows the real request paths and params)
-      for (const re of [/cofStaffNumber/g, /crewonflight\//gi]) {
-        let n = 0; for (const m of js.matchAll(re)) { if (n++ >= 4) break; snips.push(js.slice(Math.max(0, m.index - 140), m.index + 160).replace(/\s+/g, ' ')); }
+      for (const re of [/checkedIn\s*[:=](?!\s*e\.checkedIn)/g]) {
+        let n = 0; for (const m of js.matchAll(re)) { if (n++ >= 4) break; snips.push(js.slice(Math.max(0, m.index - 260), m.index + 200).replace(/\s+/g, ' ')); }
       }
     } catch (e) {}
   }
-  snips.slice(0, 10).forEach((x, i) => console.log('[url] ' + i + ': ' + x));
+  snips.slice(0, 6).forEach((x, i) => console.log('[cicode] ' + i + ': ' + x));
 }
 async function attachCrew(jar, json, me) {
   let ok = 0, fail = 0;
@@ -119,11 +119,21 @@ async function attachCrew(jar, json, me) {
       const j = JSON.parse(await r.text());
       const list = j.crewOnFlightList || [];
       if (list.length && !attachCrew._vals) { attachCrew._vals = true; const v = k => [...new Set(list.map(x => typeof x[k] === 'object' ? JSON.stringify(x[k]).slice(0, 60) : String(x[k])))].join('|'); console.log('[crew] values crewOnFlightType=' + v('crewOnFlightType') + ' crewType=' + v('crewType') + ' crewCategory=' + v('crewCategory') + ' member keys=' + Object.keys(list[0].crewMember || {}).join(',')); }
+      if (list[0] && !attachCrew._diag2) { attachCrew._diag2 = true;
+        const vals = k => [...new Set(list.map(x => { const v = x[k]; return v && typeof v === 'object' ? 'obj{' + Object.keys(v).join('/') + '}' : String(v); }))].join('|');
+        const shape = v => Array.isArray(v) ? (v[0] && typeof v[0] === 'object' ? '[' + Object.keys(v[0]).join('/') + ']' : '[' + typeof v[0] + ']') : v && typeof v === 'object' ? '{' + Object.keys(v).join('/') + '}' : typeof v;
+        const m0 = list[0].crewMember || {};
+        console.log('[diag2] crewOnFlightType=' + vals('crewOnFlightType') + ' | crewType=' + vals('crewType') + ' | crewCategory=' + vals('crewCategory') + ' | act=' + vals('activityTypeCode') + ' | anc=' + (j.ancillaryCrewOnFlightList || []).length + ' other=' + (j.otherCompanyCrewOnFlightList || []).length + ' | crewBases=' + shape(m0.crewBases) + ' contracts=' + shape(m0.crewContracts) + ' employment=' + shape(m0.crewEmploymentStatuses) + ' seniorityNumber=' + typeof m0.seniorityNumber + ' custom=' + shape(j.customAttributes));
+      }
       if (list[0] && !attachCrew._diag) { attachCrew._diag = true; const e0 = list[0], m0 = e0.crewMember || {}; console.log('[diag] me=' + (me ? 'yes' : 'NO') + ' | entry keys=' + Object.keys(e0).join(',') + ' | member keys=' + Object.keys(m0).join(',') + ' | top keys=' + Object.keys(j).join(',')); }
       if (list[0] && !attachCrew._logged) { attachCrew._logged = true; console.log('[crew] entry fields: ' + Object.keys(list[0]).join(',') + ' | member fields: ' + Object.keys(list[0].crewMember || {}).join(',')); }
       const text = list.map(x => {
         const m = x.crewMember || {};
-        const base = m.currentCrewBase || m.baseCode || m.crewBase || '';
+        // crewBases is a list; take the entry valid today (or the last one) and its 3-letter base code
+        const pickBase = arr => { if (!Array.isArray(arr) || !arr.length) return ''; const now = Date.now();
+          const cur = arr.find(b => { const st = Date.parse(b.startDate || b.validFrom || b.fromDate || 0), en = Date.parse(b.endDate || b.validTo || b.toDate || '2999-01-01'); return (isNaN(st) || st <= now) && (isNaN(en) || en >= now); }) || arr[arr.length - 1];
+          if (typeof cur === 'string') return cur; const k = Object.keys(cur || {}).find(k => /code|base|station|airport/i.test(k) && /^[A-Z]{3}$/.test(String(cur[k]))); return k ? cur[k] : ''; };
+        const base = m.currentCrewBase || m.baseCode || m.crewBase || pickBase(m.crewTemporaryBases) || pickBase(m.crewBases) || '';
         // what this person does on the flight (FLY = working, TVL/DH = positioning) and whether they checked in
         const act = String(x.activityTypeCode || x.activityType || x.crewActivityTypeCode || x.dutyCode || m.activityTypeCode || '').toUpperCase();
         // find the check-in field by name (any key on the entry or member that talks about check-in / sign-on)
