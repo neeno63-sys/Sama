@@ -64,12 +64,36 @@
   }
   const pairingOf = id => pairings().find(p => p.some(x => x.id === id));
 
+  function crewParse(line) {
+    const parts = String(line).split('·').map(x => x.trim());
+    const id = (line.match(/\b\d{7,8}\b/) || [''])[0], base = (line.match(/BASE\s+([A-Z]{3})/) || [])[1] || '', act = (line.match(/\bACT\s+([A-Z]+)/) || [])[1] || '';
+    return { rank: parts[0] || '', name: parts.length > 2 ? parts[1] : '', id, base, act, ci: parts.some(x => x === 'CI') };
+  }
+  let myIdCache = null;
+  function myId() {
+    const sig = S.duties.length + ':' + (S.duties[0] || {}).id; if (myIdCache && myIdCache.sig === sig) return myIdCache.v;
+    const cnt = {}; let n = 0;
+    S.duties.forEach(d => { if (d.crew) { n++; new Set((d.crew.match(/\b\d{7,8}\b/g) || [])).forEach(i => cnt[i] = (cnt[i] || 0) + 1); } });
+    const best = Object.entries(cnt).sort((a, b) => b[1] - a[1])[0];
+    const v = best && n >= 2 && best[1] >= Math.max(2, n * 0.8) ? best[0] : ''; myIdCache = { sig, v }; return v;
+  }
+  const isDH = d => /deadhead/i.test(d.notes || '') || (() => { const me = myId(); if (!me || !d.crew) return false; const l = d.crew.split('\n').find(x => x.includes(me)); return !!l && /^(TVL|DH|PAX)$/.test(crewParse(l).act); })();
+  window.isDH = isDH;
+  // standby that runs before the first flight of a duty (called out from standby)
+  function sbyBefore(leg) {
+    const dep = departure(leg);
+    return S.duties.filter(d => d.type === 'SBY').find(d => { const s = repT(d), e = s + (d.minutes || 0) * M; return s <= dep && e >= repT(leg) - H && dep - s < 16 * H; });
+  }
   function items(P) {
     const out = [];
     P.forEach((leg, k) => {
       const prev = P[k - 1], next = P[k + 1];
       const newDuty = !prev || prev.type === 'LAY' || departure(leg) - end(prev) > 6 * H;
-      if (newDuty) { const r = repT(leg); out.push({ k: 'report', at: leg.origin, from: r, to: departure(leg), z: tz(leg.origin), leg }); }
+      if (newDuty) {
+        const sb = sbyBefore(leg), r = sb ? Math.min(repT(sb), repT(leg)) : repT(leg);
+        if (sb) { const s0 = repT(sb), e0 = Math.min(s0 + (sb.minutes || 0) * M, departure(leg)); out.push({ k: 'report', at: leg.origin, from: r, to: r, z: tz(leg.origin), leg, start: true }); out.push({ k: 'sby', at: sb.origin || leg.origin, from: s0, to: e0, z: tz(leg.origin), leg: sb }); }
+        else out.push({ k: 'report', at: leg.origin, from: r, to: departure(leg), z: tz(leg.origin), leg });
+      }
       out.push({ k: 'flight', at: leg.origin, from: departure(leg), to: end(leg), z: tz(leg.origin), leg });
       const same = next && leg.type !== 'LAY' && departure(next) - end(leg) <= 6 * H;
       if (same) out.push({ k: 'gap', from: end(leg), to: departure(next), z: tz(leg.dest), sit: true });
@@ -91,10 +115,13 @@
     const badge = (t, c) => '<span class="tp-badge ' + (c || '') + '">' + t + '</span>';
     const row = (lbl, v) => '<div><small>' + lbl + '</small><b>' + v + '</b></div>';
     if (x.k === 'gap') return '<div class="tp-gap"><span>' + ic('check', 14) + ' ' + dur(x.to - x.from) + (x.sit ? ' · ' + T('connection', 'ترانزيت') : '') + '</span></div>';
+    if (x.k === 'sby') return '<div class="tp-item tp-sby"><div class="tp-ic">' + ic('clock', 20) + '</div><div class="tp-body"><div class="row"><b class="tp-title">' + T('Standby', 'استعداد') + ' <span class="muted small">(' + esc(x.leg.no || 'SB') + ')</span></b>' + badge(ic('clock', 12) + ' ' + dur(x.to - x.from), 'g') + '</div><div class="tp-cols">' + row(T('Location', 'المكان'), esc(x.at)) + row(T('From', 'من'), hhmm(x.from, x.z)) + row(T('To', 'إلى'), hhmm(x.to, x.z)) + '</div></div></div>';
+    if (x.k === 'report' && x.start) return '<div class="tp-item tp-report"><div class="tp-ic">' + ic('report', 20) + '</div><div class="tp-body"><b class="tp-title">' + T('Report', 'التحضير') + '</b><div class="tp-cols">' + row(T('Location', 'المكان'), esc(x.at)) + row(T('Start', 'البداية'), hhmm(x.from, x.z)) + '</div></div></div>';
     if (x.k === 'report' || x.k === 'release') return '<div class="tp-item tp-' + x.k + '"><div class="tp-ic">' + ic(x.k, 20) + '</div><div class="tp-body"><div class="row"><b class="tp-title">' + (x.k === 'report' ? T('Report', 'التحضير') : T('Release', 'الانصراف')) + '</b>' + badge(ic('clock', 12) + ' ' + dur(x.to - x.from), 'o') + '</div><div class="tp-cols">' + row(T('Location', 'المكان'), esc(x.at)) + row(T('From', 'من'), hhmm(x.from, x.z)) + row(T('To', 'إلى'), hhmm(x.to, x.z)) + '</div></div></div>';
     if (x.k === 'hotel') return '<div class="tp-item tp-hotel" role="button" onclick="openStation(\'' + x.at + '\')"><div class="tp-ic">' + ic('bed', 20) + '</div><div class="tp-body"><div class="row"><b class="tp-title">' + esc(x.leg.hotel || T('Hotel', 'الفندق')) + '</b>' + badge(ic('bed', 12) + ' ' + dur(x.to - x.from), 'p') + '</div><div class="tp-line">' + esc(x.at) + ' · ' + hhmm(x.from, x.z) + ' - ' + hhmm(x.to, x.z) + '</div><small class="muted">' + dm(x.from, x.z) + ' - ' + dmy(x.to, x.z) + (STN[x.at] ? ' · ' + esc(STN[x.at][0]) + ' · 💱 ' + esc(STN[x.at][2]) : '') + '</small>' + (x.leg.crew ? '<button class="ghost-btn lay-crew" onclick="event.stopPropagation();crewView(\'' + x.leg.id + '\')">👥 ' + T('Layover crew', 'طاقم المبيت') + ' (' + x.leg.crew.split(/\n/).filter(Boolean).length + ')</button>' : '') + '</div></div>';
     const L = x.leg, az = tz(L.dest), plus = dkey(end(L), az) > dkey(departure(L), x.z) ? '<sup>+1</sup>' : '';
-    return '<button class="tp-item tp-flight" onclick="flightDetail(\'' + L.id + '\')"><div class="tp-ic">' + ic('plane', 20) + '</div><div class="tp-body"><div class="row"><b class="tp-title ltr">' + esc(L.no) + '</b>' + badge(ic('clock', 12) + ' ' + dur(L.minutes * M)) + '</div>' +
+    const dh = isDH(L);
+    return '<button class="tp-item tp-flight' + (dh ? ' tp-dh' : '') + '" onclick="flightDetail(\'' + L.id + '\')"><div class="tp-ic">' + ic('plane', 20) + '</div><div class="tp-body"><div class="row"><b class="tp-title ltr">' + (dh ? T('Deadhead', 'ديدهد') + ' (' + esc(L.no) + ')' : esc(L.no)) + '</b>' + badge(ic('clock', 12) + ' ' + dur(L.minutes * M)) + '</div>' +
       '<div class="tp-fl"><div><small>' + T('Departs from', 'الإقلاع من') + '</small><b>' + esc(L.origin) + ' ' + hhmm(departure(L), x.z) + '</b><small>' + dmy(departure(L), x.z) + '</small></div><span>→</span><div><small>' + T('Arrives in', 'الوصول إلى') + '</small><b>' + esc(L.dest) + ' ' + hhmm(end(L), az) + plus + '</b><small>' + dmy(end(L), az) + '</small></div></div>' +
       '<small class="muted ltr">' + esc([acLine(L), service(L)].filter(Boolean).join(' · ')) + '</small></div><div class="tp-chev">' + ic('chev', 18) + '</div></button>';
   }
@@ -150,7 +177,7 @@
     const d = S.duties.find(x => x.id === id); if (!d) return;
     if (!isFlight(d)) return origDetail(id);
     const oz = tz(d.origin), az = tz(d.dest), P = pairingOf(id), up = repT(d) > Date.now();
-    const chip = acLine(d) ? '<span class="fd-chip">' + ic('plane', 13) + ' ' + esc(acLine(d)) + '</span>' : '';
+    const chip = (isDH(d) ? '<span class="fd-chip dh">DEADHEAD</span> ' : '') + (acLine(d) ? '<span class="fd-chip">' + ic('plane', 13) + ' ' + esc(acLine(d)) + '</span>' : '');
     const h = '<div class="card fd-head"><div class="row"><span class="muted">' + f(departure(d), oz, { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' }) + '</span>' + chip + '</div>' +
       '<div class="fd-times"><div><small>' + esc(d.origin) + '</small><b>' + hhmm(departure(d), oz) + '</b></div><div class="fd-mid"><small>' + dur(d.minutes * M) + '</small><span>' + ic('plane', 16) + '</span></div><div class="fd-r"><small>' + esc(d.dest) + '</small><b>' + hhmm(end(d), az) + '</b></div></div>' +
       '<div class="row small muted"><span>' + T('Report ', 'التحضير ') + '<b class="ltr" style="color:var(--gold)">' + esc(d.report) + '</b>' + (up ? ' · ' + T('in ', 'بعد ') + dur(repT(d) - Date.now()) : '') + '</span><span>LT</span></div></div>' +
@@ -247,12 +274,27 @@
   /* ================= Crew: colored dot next to the name, tap name for notes + "flown together" ================= */
   let lastCrewFlight = '';
   const _crewView = window.crewView;
-  window.crewView = function (id) { lastCrewFlight = id; return _crewView(id); };
+  window.crewView = function (id) {
+    lastCrewFlight = id;
+    const d = S.duties.find(x => x.id === id); if (!d) return;
+    const L = (d.crew || '').split('\n').filter(Boolean).map(crewParse);
+    const deck = ['CA', 'CP', 'FO', 'SO', 'FE', 'RC', 'TRI', 'TRE'], ORD = ['CA', 'CP', 'RC', 'TRI', 'TRE', 'FO', 'SO', 'FE', 'COB', 'IFS', 'GD', 'SNF', 'CH', 'FC', 'FA1', 'PC', 'BC', 'BT', 'YC', 'FA', 'SF', 'JC'];
+    const ord = p => { const i = ORD.indexOf(p.rank); return i < 0 ? 99 : i; }, by = (a, b) => ord(a) - ord(b);
+    const pos = p => /^(TVL|DH|PAX)$/.test(p.act), work = L.filter(p => !pos(p));
+    const ckd = work.filter(p => p.ci).length, hasCI = L.some(p => p.ci), me = myId();
+    const sec = (t, arr, cls) => arr.length ? '<h3 class="' + (cls || '') + '">' + t + ' <span class="muted">(' + arr.length + ')</span></h3>' + arr.sort(by).map(p => crewRow([p.rank, p.name, p.id ? 'ID ' + p.id : '', p.act ? 'ACT ' + p.act : '', p.ci ? 'CI' : ''].filter(Boolean).join(' · '))).join('') : '';
+    modal(T('Crew ', 'طاقم ') + d.no + (isDH(d) ? ' · ' + T('you are deadheading', 'أنت ديدهد') : ''),
+      L.length ? (hasCI ? '<div class="ci-sum"><i class="ci-ok">✓</i> ' + T(ckd + ' of ' + work.length + ' working crew checked in', ckd + ' من ' + work.length + ' سجلوا حضور') + '</div>' : '') +
+        sec(T('Flight deck', 'قمرة القيادة'), work.filter(p => deck.includes(p.rank))) + sec(T('Cabin crew', 'طاقم الضيافة'), work.filter(p => !deck.includes(p.rank))) +
+        sec(T('Positioning · TVL (not working)', 'ركاب طاقم · TVL (غير عاملين)'), L.filter(pos), 'pos-h')
+        + (me ? '' : '')
+        : '<div class="empty">' + T('No crew listed for this flight.', 'لا يوجد طاقم مسجل لهذي الرحلة.') + '</div>');
+  };
   const dotHTML = r => r ? '<i class="cdot ' + (r === 'bad' ? 'r' : 'g') + '"></i>' : '';
   window.crewRow = function (line) {
-    const p = parseCrew(line), n = p.id ? noteOf(p.id) : {};
-    return '<div class="crew-row"><span class="rk">' + esc(p.rank) + '</span>' +
-      '<button class="nm" onclick="crewPerson(\'' + esc(p.id) + '\',\'' + encodeURIComponent(p.name) + '\',\'' + esc(p.rank) + '\')">' + esc(p.name) + dotHTML(n.rating) + (n.note ? '<small class="has-note">✎</small>' : '') + '</button>' +
+    const p = crewParse(line), n = p.id ? noteOf(p.id) : {}, tvl = /^(TVL|DH|PAX)$/.test(p.act);
+    return '<div class="crew-row' + (tvl ? ' tvl' : '') + (p.id && p.id === myId() ? ' me' : '') + '"><span class="rk">' + esc(p.rank) + '</span>' +
+      '<button class="nm" onclick="crewPerson(\'' + esc(p.id) + '\',\'' + encodeURIComponent(p.name) + '\',\'' + esc(p.rank) + '\')">' + (p.ci ? '<i class="ci-ok" title="Checked in">✓</i>' : '') + esc(p.name) + dotHTML(n.rating) + (n.note ? '<small class="has-note">✎</small>' : '') + '</button>' +
       (p.id ? '<span class="pid" onclick="copyText(\'' + p.id + '\')">' + esc(p.id) + '</span>' : '<span></span>') + '</div>';
   };
   function flownWith(id) {
@@ -567,6 +609,10 @@
     '.rest{display:grid;gap:8px}.rest-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;text-align:center}.rest-grid div{background:var(--panel2);border:1px solid var(--line);border-radius:11px;padding:7px 0}.rest-grid small{display:block;font-size:10.5px;color:var(--muted)}.rest-grid b{font-size:18px;font-variant-numeric:tabular-nums}.rest-grid div:first-child b{color:#9cc3ff}.rest-grid div:nth-child(2) b{color:#ffc65c}',
     '.chg{display:flex;gap:10px;align-items:flex-start;width:100%;text-align:start;background:var(--panel);border:1px solid var(--line);border-radius:13px;padding:10px 12px;color:inherit;font:inherit}.chg i{font-style:normal;font-weight:900;width:22px;height:22px;border-radius:7px;display:grid;place-items:center;flex-shrink:0}.chg.g i{background:#3ddc9722;color:#3ddc97}.chg.y i{background:#ffc65c22;color:#ffc65c}.chg.r i{background:#ff6b8122;color:#ff6b81}.chg small{display:block;color:var(--muted);font-size:11px}.chg span{font-size:13.5px}',
     '.today{display:grid;gap:6px;padding:12px 14px}.td-row{display:grid;grid-template-columns:44px 10px 1fr;gap:8px;align-items:center;font-size:13.5px}.td-row span{color:var(--muted);font-variant-numeric:tabular-nums}.td-row i{width:8px;height:8px;border-radius:50%;background:#2a3648}.td-row.now i{background:#4cc2ff;box-shadow:0 0 8px #4cc2ff}.td-row.now b{color:#4cc2ff}.td-row.done{opacity:.5}.lay-crew{margin-top:6px;justify-self:start}',
+    '.fd-chip.dh{background:#ff8a3d26;color:#ff9f5a}',
+    '.tp-sby{border-inline-start-color:#3ddc97!important}.tp-sby .tp-ic{color:#3ddc97}.tp-badge.g{background:#3ddc9722;color:#3ddc97}.tp-dh{border-inline-start-color:#ff8a3d!important}.tp-dh .tp-ic,.tp-dh .tp-title{color:#ff9f5a}',
+    '.ci-ok{display:inline-grid;place-items:center;width:16px;height:16px;border-radius:50%;background:#3ddc97;color:#04120b;font-style:normal;font-size:10px;font-weight:900;margin-inline-end:7px;vertical-align:1px}.ci-sum{display:flex;align-items:center;gap:4px;background:#3ddc9712;border:1px solid #3ddc9744;color:#7ff0bd;border-radius:11px;padding:8px 11px;font-size:13px;font-weight:700}',
+    '.crew-row.tvl{opacity:.75}.crew-row.tvl .rk{background:#ff8a3d22!important;color:#ff9f5a!important}h3.pos-h{color:#ff9f5a!important}.crew-row.me .nm{color:#4cc2ff}',
     '.crew-row{display:grid;grid-template-columns:44px minmax(0,1fr) auto;align-items:center;gap:10px;padding:11px 2px;font-size:14px;direction:ltr}.crew-row>span[style]{display:none}.crew-row .rk{font-size:12px;font-weight:800;color:var(--mint);background:#4cc2ff1a;border-radius:7px;padding:3px 0;text-align:center;min-width:0}.crew-row .nm{font-weight:600;font-size:13.5px;letter-spacing:.2px;white-space:normal;overflow:visible;line-height:1.3}.crew-row .bs{display:none}',
     '.pid{font-family:inherit;font-weight:900;font-size:15px;color:#fff;text-decoration:none;font-variant-numeric:tabular-nums;letter-spacing:.3px;background:#ffffff0f;border:1px solid var(--line);border-radius:8px;padding:4px 8px;cursor:pointer}.pid:active{background:#1f8f5544}.ghost-btn{padding:4px 9px;font-size:11.5px}',
     '#modalBody h3{margin-top:6px;font-size:12px;letter-spacing:1.2px;text-transform:uppercase;color:var(--muted)}',

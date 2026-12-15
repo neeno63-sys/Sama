@@ -76,7 +76,8 @@ async function attachCrew(jar, json) {
   for (const act of Object.values(json.schedule.activities)) {
     if (act.activityType !== 'FLY') continue;
     const hit0 = crewCache.get(act.id);
-    if (hit0 && Date.now() - hit0.t < 6 * 3600e3) { act.__crew = hit0.text; ok++; continue; }
+    const soon = Math.abs(Date.parse(act.scheduledStartDateTime || 0) - Date.now()) < 12 * 3600e3;
+    if (hit0 && Date.now() - hit0.t < (soon ? 10 * 60e3 : 6 * 3600e3)) { act.__crew = hit0.text; ok++; continue; }
     try {
       const fk = act.flightKey || {};
       const ymd = String(act.scheduledStartDateTimeLocal || '').slice(0, 10).split('-');
@@ -86,9 +87,16 @@ async function attachCrew(jar, json) {
       const r = await hit(jar, url, { headers: { Accept: 'application/json' } });
       if (!r.ok) throw new Error('HTTP ' + r.status);
       const j = JSON.parse(await r.text());
-      const text = (j.crewOnFlightList || []).map(x => {
+      const list = j.crewOnFlightList || [];
+      if (list[0] && !attachCrew._logged) { attachCrew._logged = true; console.log('[crew] entry fields: ' + Object.keys(list[0]).join(',') + ' | member fields: ' + Object.keys(list[0].crewMember || {}).join(',')); }
+      const text = list.map(x => {
         const m = x.crewMember || {};
-        const base = m.currentCrewBase || m.baseCode || m.crewBase || ''; return [m.rankCode || '', [m.firstName, m.lastName].filter(Boolean).join(' '), m.staffNumber ? 'ID ' + m.staffNumber : '', base ? 'BASE ' + base : ''].filter(Boolean).join(' · ');
+        const base = m.currentCrewBase || m.baseCode || m.crewBase || '';
+        // what this person does on the flight (FLY = working, TVL/DH = positioning) and whether they checked in
+        const act = String(x.activityTypeCode || x.activityType || x.crewActivityTypeCode || x.dutyCode || m.activityTypeCode || '').toUpperCase();
+        const ciRaw = x.checkedIn ?? x.isCheckedIn ?? x.checkInStatus ?? x.checkinStatus ?? x.checkIn ?? x.checkInTime ?? x.checkedInTime;
+        const ci = ciRaw === true || (typeof ciRaw === 'string' && (/CHECK|IN|DONE|YES|TRUE/i.test(ciRaw) || /\d{2}:\d{2}/.test(ciRaw)) && !/NOT|NO_|FALSE|PENDING/i.test(ciRaw));
+        return [m.rankCode || '', [m.firstName, m.lastName].filter(Boolean).join(' '), m.staffNumber ? 'ID ' + m.staffNumber : '', base ? 'BASE ' + base : '', act ? 'ACT ' + act : '', ci ? 'CI' : ''].filter(Boolean).join(' · ');
       }).join('\n');
       crewCache.set(act.id, { t: Date.now(), text });
       act.__crew = text; ok++;
@@ -163,13 +171,13 @@ function mapBatchToDuties(json) {
       rows.push({ ...common, type: 'FLT', no: ((fk.airlineCode || 'SV') + (fk.flightNumber || '')).toUpperCase(),
         origin: a.startAirportCode, dest: a.endAirportCode, report, std: st.h,
         minutes: a.flightTime || mins(a.scheduledStartDateTime, a.scheduledEndDateTime),
-        aircraft: a.aircraftCode || '', equipment: a.equipmentTypeCode || '', crew: a.__crew || '', notes: a.subType === 'DEADHEAD' || a.activitySubType === 'DEADHEAD' ? 'Deadhead' : '',
+        aircraft: a.aircraftCode || '', equipment: a.equipmentTypeCode || '', crew: a.__crew || '', notes: /DEADHEAD|^DH$|^TVL$|PAX|POSITION/i.test(String(a.subType || a.activitySubType || a.flyType || '')) || a.deadhead === true || a.isDeadhead === true ? 'Deadhead' : '',
         _ref: a.id, _endUtc: a.scheduledEndDateTime, _endAirport: a.endAirportCode });
     } else if (a.activityType === 'HOTEL' && en) {
       rows.push({ ...common, type: 'HOTEL', origin: a.startAirportCode, dest: a.startAirportCode, _start: a.scheduledStartDateTime, _end: a.scheduledEndDateTime, _airport: a.startAirportCode });
-    } else if (a.activityType === 'NON_OP') {
-      const map = { OFF: 'OFF', STANDBY: 'SBY', LEAVE: 'LEAVE' };
-      const type = map[a.activitySubType];
+    } else if (a.activityType === 'NON_OP' || /STANDBY|RESERVE/.test(String(a.activityType || ''))) {
+      const map = { OFF: 'OFF', STANDBY: 'SBY', RESERVE: 'SBY', RSV: 'SBY', SB: 'SBY', RR: 'SBY', LEAVE: 'LEAVE' };
+      const type = /STANDBY|RESERVE/.test(String(a.activityType || '')) ? 'SBY' : map[a.activitySubType];
       if (!type) continue;
       const durMin = en ? mins(a.scheduledStartDateTime, a.scheduledEndDateTime) : 0;
       rows.push({ ...common, type, no: type === 'OFF' ? 'DAY OFF' : type === 'SBY' ? 'SB' : 'LEAVE', origin: '', dest: '',
