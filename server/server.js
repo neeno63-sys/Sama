@@ -99,15 +99,21 @@ function prepare(list) {
     return d;
   }).sort((a, b) => (a.date + a.report).localeCompare(b.date + b.report));
 }
+// Only upcoming duties are worth a notification: past days never change what the crew has to do.
+const todayRiyadh = () => new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);
+const crewIds = s => (String(s || '').match(/\b\d{7,8}\b/g) || []).sort().join(',');
 function diff(oldL, newL) {
   const o = new Map(oldL.map(d => [d.id, d])), n = new Map(newL.map(d => [d.id, d])), out = [];
+  const today = todayRiyadh();
   for (const [id, d] of n) {
+    if (d.date < today) continue;
     const p = o.get(id);
     if (!p) { out.push({ kind: 'added', id, text: `New duty: ${lbl(d)} · ${d.date}` }); continue; }
-    const ch = Object.keys(FIELDS).filter(f => String(p[f] ?? '') !== String(d[f] ?? ''));
+    // check-in and time stamps in the crew text change all the time; only a change of people counts as "crew changed"
+    const ch = Object.keys(FIELDS).filter(f => f === 'crew' ? crewIds(p.crew) !== crewIds(d.crew) : String(p[f] ?? '') !== String(d[f] ?? ''));
     if (ch.length) out.push({ kind: 'changed', id, text: `Changed ${lbl(d)} · ${d.date}: ` + ch.map(f => SHOW.has(f) ? `${FIELDS[f]} ${p[f] || '—'} → ${d[f] || '—'}` : `${FIELDS[f]} changed`).join(', ') });
   }
-  for (const [id, p] of o) if (!n.has(id)) out.push({ kind: 'removed', id, text: `Removed: ${lbl(p)} · ${p.date}` });
+  for (const [id, p] of o) if (!n.has(id) && p.date >= today) out.push({ kind: 'removed', id, text: `Removed: ${lbl(p)} · ${p.date}` });
   return out;
 }
 
