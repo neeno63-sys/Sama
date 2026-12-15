@@ -261,7 +261,7 @@ async function attachCrew(jar, json, me) {
   if (!probeFlightSearch._done) { const a0 = Object.values(json.schedule.activities).find(a => a.activityType === 'FLY' && a.flightKey); if (a0) probeFlightSearch(jar, a0).catch(e => dlog('[fsearch] failed ' + e.message)); }
 }
 
-async function liveFetch({ username, password }) {
+async function portalLogin(username, password) {
   const jar = new Cookies();
   // 1) CSRF token
   const tr = await hit(jar, PORTAL_HOST + '/community/ws/v1/auth/csrf-token', { headers: { Accept: 'application/json' } });
@@ -275,6 +275,10 @@ async function liveFetch({ username, password }) {
   });
   if (ar.status === 400 || ar.status === 401 || ar.status === 403) throw Object.assign(new Error('AUTH'), { code: 'AUTH' });
   if (!ar.ok) throw Object.assign(new Error('فشل تسجيل الدخول للبوابة (HTTP ' + ar.status + ')'), { code: 'CONFIG' });
+  return jar;
+}
+async function liveFetch({ username, password }) {
+  const jar = await portalLogin(username, password);
   // 3) Open the crew app once so its session cookies are set, then read the schedule
   await hit(jar, CREW_HOST + '/');
   const br = await hit(jar, CREW_HOST + '/rest/batch?includeUnpublished=true', { headers: { Accept: 'application/json' } });
@@ -424,4 +428,32 @@ function mockFetch({ password }) {
 
 exports.mode = MODE;
 exports.Jar = Jar; exports.request = request; exports.PORTAL = PORTAL;
+
+// Any flight's crew (Crew Access search by flight number). Uses the same login; returns crew with join date.
+async function flightCrew({ username, password }, no, ymd, dep) {
+  const jar = await portalLogin(username, password);
+  await hit(jar, CREW_HOST + '/');
+  const lr = await hit(jar, CREW_HOST + '/rest/v5/search-crew/legs?airlineCode=SV&flightNumber=' + encodeURIComponent(no) + '&departureDate=' + ymd + '&departureAirportCode=' + encodeURIComponent(dep), { headers: { Accept: 'application/json' } });
+  if (!lr.ok) throw new Error('legs HTTP ' + lr.status);
+  const lj = JSON.parse(await lr.text());
+  const rows = Array.isArray(lj) ? lj : (Object.values(lj).find(Array.isArray) || []);
+  const row = rows.find(r => (r.flightKey || {}).departureAirportCode === dep) || rows[0];
+  if (!row) return [];
+  const fk = row.flightKey || {}, lt = row.flightLegTimes || {};
+  const pick = re => { const k = Object.keys(lt).find(k => re.test(k)); return k ? lt[k] : undefined; };
+  const iso = t => { const d = new Date(t); return isNaN(d) ? t : d.toISOString(); };
+  const sd = pick(/sched.*dep|dep.*sched|schdep/i), sa = pick(/sched.*arr|arr.*sched|scharr/i);
+  const qp = { arrivalAirportCode: fk.arrivalAirportCode, legSequenceNumber: fk.legSequenceNumber, scheduledDepartureTime: sd ? iso(sd) : undefined, scheduledArrivalTime: sa ? iso(sa) : undefined };
+  const q = '?' + Object.entries(qp).filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => k + '=' + encodeURIComponent(v)).join('&');
+  const [yy, mm, dd] = ymd.split('-');
+  const url = CREW_HOST + '/rest/crewonflight/' + (fk.flightNumber || no) + '/' + yy + '-' + MON[Number(mm) - 1] + '-' + dd + '/' + (fk.departureAirportCode || dep) + '/' + (fk.airlineCode || 'SV') + q;
+  const r = await hit(jar, url, { headers: { Accept: 'application/json' } });
+  if (!r.ok) throw new Error('crew HTTP ' + r.status);
+  const j = JSON.parse(await r.text());
+  return (j.crewOnFlightList || []).map(x => {
+    const m = x.crewMember || {};
+    return { rank: x.actingRankCode || m.rankCode || '', name: [m.firstName, m.lastName].filter(Boolean).join(' '), id: String(m.staffNumber || ''), sen: Number.isFinite(+m.seniorityNumber) && +m.seniorityNumber > 0 ? String(+m.seniorityNumber) : '', hire: joinOf(m), act: String(x.activityTypeCode || '').toUpperCase(), ci: x.checkedIn === true };
+  });
+}
+exports.flightCrew = flightCrew;
 exports.fetchRoster = async creds => (MODE === 'live' ? liveFetch(creds) : mockFetch(creds));

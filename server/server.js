@@ -18,6 +18,7 @@ async function prefetchLoads(a) {
   const now = Date.now(), next = (a.u.roster || []).filter(d => ['FLT', 'LAY'].includes(d.type) && /^SV\d+/i.test(d.no || '') && Date.parse(d.date) > now - 864e5).sort((x, y) => (x.date + x.std).localeCompare(y.date + y.std)).slice(0, 4);
   await Promise.all(next.filter(d => { const h = LOAD_CACHE.get(d.no + '|' + d.date); return !(h && now - h.t < 90000); }).map(d => loadFor(a, d.no, d.date).catch(() => {})));
 }
+const FLIGHT_CACHE = new Map();
 const ES_PENDING = new Map(); // user id -> sign-in waiting for approval in Microsoft Authenticator
 const esMsg = e => ({ AUTH: 'Wrong eStaff email or password', FLOW: 'Sign-in did not finish; send Diagnostics', LOCKED: 'Microsoft locked this sign-in for a while (too many tries). Wait 30 minutes.', TIMEOUT: 'Approval timed out, try again', MFAFAIL: e.message, SETUP: e.message, RELOGIN: 'eStaff session expired, connect again' }[e.code] || ('eStaff: ' + e.message));
 // keep only the signed-in session (cookies), never the password
@@ -449,6 +450,20 @@ async function api(req, res, url) {
     return send(res, 200, { ok: true });
   }
   if (url.pathname === '/api/estaff/prefetch' && req.method === 'POST') { const a = authed(req); if (!a) return send(res, 401, { error: 'auth' }); prefetchLoads(a).catch(() => {}); return send(res, 200, { ok: true }); }
+  if (url.pathname === '/api/crew/flight') {
+    // any flight's crew from Crew Access (same login the sync uses); cached 10 min per flight+date
+    const a = authed(req); if (!a) return send(res, 401, { error: 'auth' });
+    const no = String(url.searchParams.get('no') || '').replace(/\D/g, ''), date = String(url.searchParams.get('date') || ''), dep = String(url.searchParams.get('dep') || 'JED').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 3);
+    if (!/^\d{3,4}$/.test(no) || !/^\d{4}-\d{2}-\d{2}$/.test(date) || dep.length !== 3) return send(res, 400, { error: 'Enter a flight number and date' });
+    if (!a.u.u || !a.u.p) return send(res, 409, { error: 'Connect Crew Access first' });
+    const key = no + '|' + date + '|' + dep, hit = FLIGHT_CACHE.get(key);
+    if (hit && Date.now() - hit.t < 10 * 60e3) return send(res, 200, { ok: true, crew: hit.crew, cached: true });
+    try {
+      const crew = await adapter.flightCrew({ username: dec(a.u.u), password: dec(a.u.p) }, no, date, dep);
+      FLIGHT_CACHE.set(key, { t: Date.now(), crew });
+      return send(res, 200, { ok: true, crew });
+    } catch (e) { return send(res, 502, { error: e.code === 'AUTH' ? 'Crew Access sign-in expired, reconnect' : (e.message || 'lookup failed') }); }
+  }
   if (url.pathname === '/api/estaff/crewinfo') { const a = authed(req); if (!a) return send(res, 401, { error: 'auth' }); return send(res, 200, { ok: true, info: a.u.crewInfo || {} }); }
   if (url.pathname === '/api/estaff/status') { const a = authed(req); if (!a) return send(res, 401, { error: 'auth' }); return send(res, 200, { connected: !!a.u.esJar }); }
   if (url.pathname === '/api/estaff/disconnect' && req.method === 'POST') { const a = authed(req); if (!a) return send(res, 401, { error: 'auth' }); delete a.u.es; delete a.u.esJar; ES_JARS.delete(a.id); save(); return send(res, 200, { ok: true }); }

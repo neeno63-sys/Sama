@@ -347,6 +347,40 @@
         (p.id && !me ? '<button class="cw-btn hist" onclick="' + open + '" title="Flown together">↺' + (together ? '<i>' + together + '</i>' : '') + '</button>' : '') + '</div></div>';
   }
   window.crewRow = line => crewCard(crewParse(line));
+
+  /* ================= Search crew or flight (Crew Access) ================= */
+  const _crewTab = window.crew;
+  const riyadhToday = () => new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);
+  const lineOf = p => [p.rank, p.name, p.id ? 'ID ' + p.id : '', p.sen ? 'SNO ' + p.sen : '', p.hire ? 'HIRE ' + p.hire : '', p.act ? 'ACT ' + p.act : '', p.ci ? 'CI' : ''].filter(Boolean).join(' · ');
+  window.crew = function () {
+    return '<div class="card stack"><h3>Search crew or flight</h3>' +
+      '<input id="csq" placeholder="Flight number (e.g. 1037) or crew name / staff ID" autocomplete="off" style="width:100%" onkeydown="if(event.key===\'Enter\')runCrewSearch()">' +
+      '<div class="row" style="gap:8px"><input id="csd" type="date" value="' + riyadhToday() + '" style="flex:1"><button class="btn primary" onclick="runCrewSearch()">Search</button></div>' +
+      '<div id="csres" class="stack"></div></div>' + (_crewTab ? _crewTab() : '');
+  };
+  window.runCrewSearch = async function () {
+    const q = (document.getElementById('csq').value || '').trim(), date = document.getElementById('csd').value || riyadhToday();
+    const out = document.getElementById('csres'); if (!q || !out) return;
+    if (/^\d{3,4}$/.test(q)) {
+      out.innerHTML = '<p class="muted">Loading SV' + esc(q) + '…</p>';
+      try {
+        const r = await fetch('/api/crew/flight?no=' + encodeURIComponent(q) + '&date=' + encodeURIComponent(date) + '&dep=JED', { headers: { Authorization: 'Bearer ' + P.token } });
+        const j = await r.json();
+        if (!r.ok) { out.innerHTML = '<div class="notice">' + esc(j.error || 'Lookup failed') + '</div>'; return; }
+        out.innerHTML = '<h3>SV' + esc(q) + ' · ' + esc(date) + ' · ' + j.crew.length + ' crew' + (j.cached ? ' (cached)' : '') + '</h3>' +
+          (j.crew.map(p => crewRow(lineOf(p))).join('') || '<div class="empty">No crew found for this flight.</div>');
+      } catch (e) { out.innerHTML = '<div class="notice">Network error, try again</div>'; }
+      return;
+    }
+    // name or staff ID: search the crew already in your flights
+    const ql = q.toLowerCase(), seen = new Map();
+    S.duties.forEach(d => (d.crew || '').split('\n').filter(Boolean).forEach(l => {
+      const p = crewParse(l);
+      if (p.id && !seen.has(p.id) && (p.id.includes(q) || (p.name || '').toLowerCase().includes(ql))) seen.set(p.id, l);
+    }));
+    out.innerHTML = seen.size ? '<h3>' + seen.size + ' found in your flights</h3>' + [...seen.values()].map(l => crewRow(l)).join('')
+      : '<div class="empty">No match in your flights. Type a flight number to search Crew Access.</div>';
+  };
   /* ================= Crew base + hire date (eCrew My File) ================= */
   window.CREWINFO = {};
   try { Object.assign(CREWINFO, JSON.parse(localStorage.getItem('sama-crewinfo') || '{}')); } catch (e) {}
