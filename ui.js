@@ -28,6 +28,7 @@
   window.tNew = tNew;
   const delayTag = d => d.delay ? '<span class="t-tag ' + (d.delay > 0 ? 'late' : 'early') + '">' + (d.delay > 0 ? T('Delayed', 'متأخرة') + ' ' + dur(d.delay * M) : T('Early', 'مبكرة') + ' ' + dur(-d.delay * M)) + '</span>' : '';
   window.delayTag = delayTag;
+  (function () { const st = document.createElement('style'); st.textContent = '.nx2{padding:18px 18px 14px}.nx2-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}.nx2-k{font-size:11px;letter-spacing:.14em;color:#ffc65c;font-weight:700;display:flex;align-items:center;gap:6px}.nx2-no{font-size:13px;color:var(--muted);font-weight:600}.nx2-route{display:flex;align-items:center;justify-content:space-between;gap:8px}.nx2-end{display:flex;flex-direction:column;gap:2px}.nx2-end b{font-size:34px;letter-spacing:.02em}.nx2-end small{font-size:15px;color:#3ddc97;font-weight:600}.nx2-r{text-align:right}.nx2-arrow{opacity:.45;color:var(--muted)}.nx2-day{font-size:12px;color:var(--muted);margin-top:10px}.nx2-cd{margin:16px 0 14px;display:flex;justify-content:space-between;align-items:baseline}.nx2-cd small{color:var(--muted);font-size:12px}.nx2-cd .nd-boxes{display:block;font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}.nx2-cd .nd-boxes b{font-size:20px;background:none!important;border:0!important;padding:0!important;min-width:0!important;box-shadow:none!important}.nx2-cd .nd-boxes small{font-size:12px;color:var(--muted);margin:0 8px 0 2px;font-weight:500}.nx2-cells{display:grid;border-top:1px solid #1f2a37;padding-top:12px}.nx2-cells div{display:flex;flex-direction:column;gap:2px;text-align:left}.nx2-cells b{font-size:15px}.nx2-cells small{font-size:11px;color:var(--muted)}'; document.head.appendChild(st); })();
   window.nextCard = function (d) {
     const needAlerts = window.P && P.token && window.Notification && Notification.permission !== 'granted';
     const banner = needAlerts ? '<button class="card nd-alert" onclick="portalPush()">' + ic('clock', 18) + '<div><b>' + T('Turn on duty alerts', 'فعّل تنبيهات الرحلات') + '</b><small>' + T('12h · 3h · 1h · 10 min · report time — even when the app is closed', '12 ساعة · 3 ساعات · ساعة · 10 دقائق · وقت الريبورت — حتى والتطبيق مقفل') + '</small></div></button>' : '';
@@ -36,23 +37,19 @@
   function nextCardInner(d) {
     if (!d) return '<div class="hero card stack next"><div class="row"><span class="kicker">NEXT DUTY</span><span class="pill">NO DUTY</span></div><div class="empty">' + T('Add your roster to see the countdown and alarm.', 'أضيفي جدول الرحلات لعرض العد التنازلي والمنبه.') + '</div><button class="btn primary" onclick="editDuty()">+ ' + T('Add duty', 'إضافة مناوبة') + '</button><button class="btn" onclick="loadDemo()">' + T('Trial with sample roster', 'تجربة بجدول افتراضي') + '</button></div>';
     const fl = isFlight(d), oz = tz(d.origin) || 'UTC', az = tz(d.dest);
-    const route = fl ? '<div class="nd-route"><div><b>' + esc(d.origin) + '</b><span class="nd-t">' + esc(d.std) + '</span></div><div class="nd-mid">• ' + ic('plane', 18) + ' •</div><div class="nd-r"><span class="nd-t">' + hhmm(end(d), az) + '</span><b>' + esc(d.dest) + '</b></div></div>'
-      : '<div class="nd-route"><div><b>' + esc(label(d)) + '</b></div></div>';
-    const cells = [[ic('report', 14), d.report, T('Report', 'التحضير')], [ic('cal', 14), dm(repT(d), oz), T('Date', 'التاريخ')]]
-      .concat(fl ? [[ic('tag', 14), d.no, T('Flight', 'الرحلة')], [ic('plane', 14), d.equipment || (d.aircraft && !regOf(d) ? d.aircraft.replace(/^(B|A)/, '') : '') || '—', T('Aircraft', 'الطائرة')], [ic('seat', 14), svc(d), T('Service', 'السيرفس')], [ic('clock', 14), dur(d.minutes * M), 'Block']] : [[ic('clock', 14), dur(d.minutes * M), T('Duration', 'المدة')]]);
-    const lbl = { SBY: T('Standby', 'استعداد'), TRN: T('Training', 'تدريب'), OFF: T('Day off', 'راحة'), LEAVE: T('Leave', 'إجازة') }[d.type] || label(d);
-    const head = fl ? '<div class="nd-route"><div><b>' + esc(d.origin) + '</b>' + tNew(d.std, d.etd) + '</div><div class="nd-mid">' + ic('plane', 16) + '</div><div class="nd-r">' + tNew(hhmm(end(d), az), d.eta) + '<b>' + esc(d.dest) + '</b></div></div>'
-      : '<div class="nd-route"><div><b>' + esc(lbl) + '</b>' + (d.origin ? '<span class="nd-t" style="color:var(--muted)">' + esc(d.origin) + '</span>' : '') + '</div></div>';
-    return '<button class="hero card nd" onclick="detail(\'' + d.id + '\')">' +
-      '<div class="row"><span class="nd-k"><i class="nd-dot"></i>NEXT DUTY <span class="nd-type">' + (fl ? 'FLY' : esc(d.type)) + '</span>' + delayTag(d) + '</span><span class="nd-no">' + esc(fl ? d.no : dm(repT(d), oz)) + '</span></div>' +
-      head + (fl && acLine(d) ? '<div class="nd-sub">' + esc(acLine(d)) + '</div>' : '') +
-      '<div class="nd-cd"><small>' + (d.cont ? T('Departure in', 'الإقلاع بعد') : T('Report in', 'التحضير بعد')) + '</small><div class="nd-boxes" id="ndcd">' + boxes(cdT(d)) + '</div></div>' +
-      '<div class="nd-cells" style="grid-template-columns:repeat(' + cells.length + ',minmax(0,1fr))">' + cells.map(c => '<div>' + c[0] + '<b>' + esc(c[1]) + '</b><small>' + c[2] + '</small></div>').join('') + '</div></button>';
+    const top = '<div class="nx2-top"><span class="nx2-k"><i class="nd-dot"></i>' + (fl ? T('NEXT FLIGHT', 'الرحلة القادمة') : T('NEXT DUTY', 'المناوبة القادمة')) + delayTag(d) + '</span><span class="nx2-no">' + esc(fl ? d.no : label(d)) + '</span></div>';
+    const route = fl ? '<div class="nx2-route"><div class="nx2-end"><b>' + esc(d.origin) + '</b><small>' + esc(d.std || '') + '</small></div><div class="nx2-arrow">' + ic('plane', 18) + '</div><div class="nx2-end nx2-r"><b>' + esc(d.dest) + '</b><small>' + esc(hhmm(end(d), az)) + '</small></div></div>'
+      : '<div class="nx2-route"><div class="nx2-end"><b>' + esc(label(d)) + '</b></div></div>';
+    const meta = fl ? '<div class="nx2-day">' + esc(dm(repT(d), oz)) + (acLine(d) ? ' · ' + esc(acLine(d)) : '') + '</div>' : '';
+    const cd = '<div class="nx2-cd"><small>' + (d.cont ? T('Departure in', 'الإقلاع بعد') : T('Report in', 'التحضير بعد')) + '</small><div class="nd-boxes" id="ndcd">' + boxes(cdT(d)) + '</div></div>';
+    const cells = fl ? [[T('Report', 'التحضير'), d.report || '—'], [T('Service', 'السيرفس'), svc(d)], [T('Block', 'الوقت'), dur(d.minutes * M)]] : [[T('Duration', 'المدة'), dur(d.minutes * M)]];
+    const row = '<div class="nx2-cells" style="grid-template-columns:repeat(' + cells.length + ',1fr)">' + cells.map(c => '<div><b>' + esc(c[1]) + '</b><small>' + c[0] + '</small></div>').join('') + '</div>';
+    return '<button class="hero card nd nx2" onclick="detail(\'' + d.id + '\')">' + top + route + meta + cd + row + '</button>';
   };
   function boxes(t) {
-    let q = Math.max(0, Math.floor((t - Date.now()) / 1000)), d = Math.floor(q / 86400), h = Math.floor(q % 86400 / 3600), m = Math.floor(q % 3600 / 60), s = q % 60;
-    const b = (v, l) => '<div><b>' + String(v).padStart(2, '0') + '</b><small>' + l + '</small></div>';
-    return (d ? b(d, 'd') : '') + b(h, 'h') + b(m, 'm') + b(s, 's');
+    const q = Math.max(0, Math.floor((t - Date.now()) / 1000)), d = Math.floor(q / 86400), h = Math.floor(q % 86400 / 3600), m = Math.floor(q % 3600 / 60), s = q % 60;
+    const p = v => String(v).padStart(2, '0');
+    return (d ? '<b>' + d + '</b><small>d</small> ' : '') + '<b>' + p(h) + '</b><small>h</small> <b>' + p(m) + '</b><small>m</small> <b>' + p(s) + '</b><small>s</small>';
   }
   setInterval(() => { const el = document.getElementById('ndcd'); if (!el) return; const d = nextDuty(); if (d) el.innerHTML = boxes(cdT(d)); }, 1000);
 
@@ -768,7 +765,6 @@
   window.nextCard = function (d) {
     const lv = layoverNow(); let h = '';
     if (lv) { const i = STN[lv.at] || [lv.at]; h = '<button class="card lay-now" onclick="openStation(\'' + lv.at + '\')">' + ic('bed', 20) + '<div><b>' + T('On layover in ', 'مبيت في ') + esc(i[0]) + ' · ' + esc(lv.at) + '</b><small>' + dur(lv.until - Date.now()) + T(' until report', ' حتى التحضير') + ' · ' + esc(lv.next.no) + ' ' + T('report ', 'التحضير ') + esc(lv.next.report) + ' LT · 🕐 ' + hhmm(Date.now(), tz(lv.at)) + '</small></div></button>'; }
-    try { h += todayHTML(); } catch (e) {}
     return h + _nextCard(d);
   };
 
