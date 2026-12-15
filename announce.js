@@ -107,6 +107,7 @@
     const r = _openTrip.apply(this, arguments);
     try {
       const d = S.duties.find(x => x.id === id);
+      if (d) { placeRadar(d); const rb = document.getElementById('trip-radar'); if (rb) rb.setAttribute('data-id', d.id); }
       const body = document.getElementById('modalBody');
       if (d && body && !body.querySelector('.an-bar')) {
         const no = String(d.no || '').replace(/\s+/g, '');
@@ -115,6 +116,36 @@
     } catch (e) {}
     return r;
   };
+
+  // Floating radar inside the open trip: a plane while it is coming or in the air, a globe once it is on the ground.
+  // The label above says the time left to landing (or where it is), and the tap opens the live tracker for that flight.
+  const ksaHM = t => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Riyadh', hour: '2-digit', minute: '2-digit', hour12: false }).format(t);
+  const leftTxt = ms => { const m = Math.max(0, Math.round(ms / 60000)), h = Math.floor(m / 60); return h ? h + 'h ' + String(m % 60).padStart(2, '0') + 'm' : m + 'm'; };
+  function placeRadar(d) {
+    const dlg = document.getElementById('dialog'); if (!dlg) return;
+    let box = document.getElementById('trip-radar');
+    if (box) box.remove();
+    if (!d || !isFlight(d)) return;
+    const now = Date.now(), dep = departure(d), arr = end(d), no = String(d.no || '').replace(/\s+/g, '');
+    let label, icon = '✈', cls = '';
+    if (now < dep) label = 'Departs in <b>' + leftTxt(dep - now) + '</b>';
+    else if (now <= arr) { label = 'Lands in <b>' + leftTxt(arr - now) + '</b><small>' + ksaHM(arr) + ' KSA</small>'; }
+    else { icon = '🌍'; cls = ' landed'; label = 'On ground · ' + esc2(d.dest || '') + '<small>' + ksaHM(arr) + ' KSA</small>'; }
+    box = document.createElement('div');
+    box.id = 'trip-radar';
+    box.setAttribute('data-id', d.id);
+    box.className = 'tr-wrap' + cls;
+    box.innerHTML = '<span class="tr-tag">' + label + '</span><button class="tr-btn" aria-label="Track ' + esc2(no) + '" onclick="trackOpen(\'' + esc2(no) + '\')">' + icon + '</button>';
+    dlg.appendChild(box);
+  }
+  const trStyle = document.createElement('style');
+  trStyle.textContent = '#trip-radar{position:fixed;right:14px;bottom:24px;z-index:5;display:flex;flex-direction:column;align-items:flex-end;gap:6px}' +
+    '.tr-btn{width:52px;height:52px;border-radius:50%;border:0;background:linear-gradient(135deg,#4cc2ff,#8a8cff);font-size:22px;box-shadow:0 8px 24px #0008;cursor:pointer}' +
+    '.tr-wrap.landed .tr-btn{background:linear-gradient(135deg,#3ddc97,#2aa77a)}' +
+    '.tr-tag{font-size:12px;font-weight:700;background:#0b1118ee;border:1px solid #1f2a37;border-radius:999px;padding:4px 10px;color:#e7edf5;white-space:nowrap}' +
+    '.tr-tag small{color:#8b98a9;font-weight:500;margin-inline-start:4px}';
+  document.head.appendChild(trStyle);
+  setInterval(() => { const box = document.getElementById('trip-radar'); if (!box) return; const id = box.getAttribute('data-id'); const d = id && S.duties.find(x => x.id === id); if (d) placeRadar(d); }, 30000);
 
   // Flight tracker and map get their own screen from More.
   window.openTracker = function () { modal('Flight tracker', window.trackCard ? trackCard() : ''); };
