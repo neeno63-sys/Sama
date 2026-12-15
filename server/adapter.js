@@ -84,15 +84,20 @@ async function probeCheckinApi(jar) {
   if (probeCheckinApi._done) return; probeCheckinApi._done = true;
   const html = await (await hit(jar, CREW_HOST + '/')).text();
   const srcs = [...html.matchAll(/<script[^>]+src=["']([^"']+)["']/g)].map(m => new URL(m[1], CREW_HOST + '/').href).slice(0, 25);
-  const found = new Set(), all = new Set();
+  const found = new Set(), all = new Set(), snips = [];
   for (const u of srcs) {
     try {
       const js = await (await hit(jar, u)).text();
       for (const m of js.matchAll(/["'`](\/?(?:rest|api)\/[A-Za-z0-9_\-\/{}$.:]{2,120})["'`]/g)) all.add(m[1]);
       for (const m of js.matchAll(/["'`]([A-Za-z0-9_\-\/{}$.:]*(?:check.?in|checkIn|reportStatus|signOn|crewStatus)[A-Za-z0-9_\-\/{}$.:]*)["'`]/gi)) if (m[1].length < 120) found.add(m[1]);
+      // code around the crew-on-flight call and check-in URLs (shows the real request paths and params)
+      for (const re of [/crewonflight/gi, /["'`]\/checkin/g, /["'`]\/check-in\//g, /checkedIn|isCheckedIn|checkInStatus|checkInTime/g]) {
+        let n = 0; for (const m of js.matchAll(re)) { if (n++ >= 4) break; snips.push(js.slice(Math.max(0, m.index - 140), m.index + 160).replace(/\s+/g, ' ')); }
+      }
     } catch (e) {}
   }
   console.log('[probe] scripts=' + srcs.length + ' checkin-strings: ' + [...found].slice(0, 40).join(' , '));
+  snips.slice(0, 16).forEach((x, i) => console.log('[probe2] ' + i + ': ' + x));
   console.log('[probe] rest paths: ' + [...all].filter(x => /crew|flight|check|duty|status/i.test(x)).slice(0, 60).join(' , '));
 }
 async function attachCrew(jar, json) {
