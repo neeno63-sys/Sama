@@ -354,6 +354,8 @@ function mapBatchToDuties(json) {
   mapBatchToDuties._tl = false;
   const s = json && json.schedule;
   if (!s || !s.activities) throw Object.assign(new Error('رد الجدول غير متوقع من البوابة'), { code: 'CONFIG' });
+  const all = Object.values(s.activities);
+  dlog('[dbg] activities=' + all.length + ' canceled=' + all.filter(a => a.canceled).length + ' fly=' + all.filter(a => a.activityType === 'FLY').length + ' flyNoLocalTime=' + all.filter(a => a.activityType === 'FLY' && !a.scheduledStartDateTimeLocal).length + ' flyNoAirport=' + all.filter(a => a.activityType === 'FLY' && (!a.startAirportCode || !a.endAirportCode)).length);
   const acts = Object.values(s.activities).filter(a => !a.canceled).sort((a, b) => (a.scheduledStartDateTime || '').localeCompare(b.scheduledStartDateTime || ''));
   const loc = t => (t && t.length >= 22 ? { d: t.slice(0, 10), h: t.slice(11, 16), o: t.slice(16, 22) } : null);
   const mins = (a, b) => Math.max(0, Math.round((Date.parse(b) - Date.parse(a)) / 60000));
