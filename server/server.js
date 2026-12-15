@@ -344,7 +344,13 @@ async function api(req, res, url) {
     // with a saved eStaff session, map the crew tools / staff travel pages (names only) once every 5 minutes
     if (a && a.u.esJar && Date.now() - (a.u.esMapped || 0) > 5 * 60000) {
       a.u.esMapped = Date.now();
-      try { const jar = await estaff.exploreTargets(estaff.loadJar(dec(a.u.esJar))); a.u.esJar = enc(estaff.saveJar(jar)); save(); } catch (e) { console.log('[estaff] targets', e.message); }
+      try {
+        const jar = estaff.loadJar(dec(a.u.esJar));
+        // seat loads for the next two flights in the roster
+        const now = Date.now(), next = (a.u.roster || []).filter(d => ['FLT', 'LAY'].includes(d.type) && /^SV\d+/i.test(d.no || '') && Date.parse(d.date) > now - 2 * 864e5).sort((x, y) => (x.date + x.std).localeCompare(y.date + y.std)).slice(0, 2);
+        for (const d of next) await estaff.flightCapacity(jar, d.no, d.date).catch(e => console.log('[estaff] load', e.message));
+        a.u.esJar = enc(estaff.saveJar(jar)); save();
+      } catch (e) { console.log('[estaff] targets', e.message); }
     }
     return send(res, 200, { lines: (adapter.diag ? adapter.diag() : []).concat(estaff.diag()) });
   }

@@ -64,13 +64,13 @@ async function drive({ username, password }, jar, res, url, html, posted = 0) {
     // ADFS / company page or an auto-posting form (id_token / SAML back to the site)
     const fs = forms(html, url);
     const pw = fs.find(f => Object.keys(f.fields).some(k => /pass/i.test(k)) || /UserName|Password/.test(html.slice(0, 50000)) && Object.keys(f.fields).some(k => /user/i.test(k)));
-    if (pw) {
+    if (pw && password) {
       const d = { ...pw.fields }; for (const k of Object.keys(d)) { if (/user|login|email/i.test(k)) d[k] = username; if (/pass/i.test(k)) d[k] = password; }
       if (!Object.keys(d).some(k => /pass/i.test(k))) { d.UserName = username; d.Password = password; d.AuthMethod = d.AuthMethod || 'FormsAuthentication'; }
       log('company sign-in form at ' + host(pw.action) + ' fields=' + Object.keys(d).join(','));
       res = await post(jar, pw.action, d); url = res.url || pw.action; html = await res.text(); continue;
     }
-    const auto = fs.find(f => f.method === 'POST' && Object.keys(f.fields).some(k => /code|id_token|SAMLResponse|wresult|state/i.test(k)));
+    const auto = fs.find(f => f.method === 'POST' && Object.keys(f.fields).some(k => /^(code|id_token|SAMLResponse|wresult|state)$/i.test(k)) && !Object.keys(f.fields).some(k => /^__VIEWSTATE$/.test(k)));
     if (auto) { log('auto form → ' + host(auto.action) + ' fields=' + Object.keys(auto.fields).join(',')); res = await post(jar, auto.action, auto.fields); url = res.url || auto.action; html = await res.text(); continue; }
     break;
   }
@@ -166,4 +166,38 @@ async function exploreTargets(jar) {
   }
   return jar;
 }
+/* ---------- Seat loads: Travel Portal → Flight Capacity ---------- */
+const TP = 'https://saudia.sv.net/apps/corp/travelportal/';
+// the page's own form values (hidden fields, text boxes, selected options), like a browser would send
+function aspForm(html) {
+  const out = {};
+  for (const m of html.matchAll(/<input\b[^>]*>/gi)) { const t = m[0], n = attr(t, 'name'), ty = (attr(t, 'type') || 'text').toLowerCase(); if (!n) continue; if (/^(hidden|text|password|date|number)$/.test(ty)) out[n] = attr(t, 'value'); else if (/^(checkbox|radio)$/.test(ty) && /\bchecked\b/i.test(t)) out[n] = attr(t, 'value') || 'on'; }
+  for (const m of html.matchAll(/<select\b[^>]*>([\s\S]*?)<\/select>/gi)) { const n = attr(m[0].match(/<select\b[^>]*>/i)[0], 'name'); if (!n) continue; const sel = m[1].match(/<option\b[^>]*selected[^>]*>/i) || m[1].match(/<option\b[^>]*>/i); out[n] = sel ? attr(sel[0], 'value') : ''; }
+  return out;
+}
+const cellText = h => h.replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+function tables(html) {
+  return [...html.matchAll(/<table\b[\s\S]*?<\/table>/gi)].map(t => [...t[0].matchAll(/<tr\b[\s\S]*?<\/tr>/gi)].map(r => [...r[0].matchAll(/<t[hd]\b[^>]*>([\s\S]*?)<\/t[hd]>/gi)].map(c => cellText(c[1]))).filter(r => r.some(Boolean)));
+}
+const MONS = ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
+async function flightCapacity(jar, flightNo, ymd) {
+  const r0 = await signIn({}, TP, jar); let html = r0.html;
+  const [y, mo, d] = ymd.split('-'), fmts = [d + '/' + mo + '/' + y, d + '-' + mo + '-' + y, ymd, d + MONS[+mo - 1] + y.slice(2), d + '-' + MONS[+mo - 1] + '-' + y];
+  for (const dt of fmts) {
+    const f = aspForm(html);
+    for (const k of Object.keys(f)) if (/\$Btn|\$Button|Link$/.test(k)) delete f[k];
+    const key = k => Object.keys(f).find(x => x.endsWith(k)) || ('ctl00$MainContent$' + k);
+    f[key('TxtFlightNoCap')] = String(flightNo).replace(/^SV/i, ''); f[key('TxtFlightDate')] = dt;
+    f['ctl00$MainContent$BtnFlightCapacity'] = 'Capacity';
+    const res = await request(jar, TP, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: form(f) });
+    const h = await res.text();
+    const tb = tables(h).filter(t => t.length > 1 && t.some(r => r.some(c => /^\d{1,3}$/.test(c))));
+    const err = cellText((h.match(/<span[^>]*(?:Err|Msg|lbl)[^>]*>([\s\S]*?)<\/span>/i) || [])[1] || '').slice(0, 80);
+    log('[load] SV' + String(flightNo).replace(/^SV/i, '') + ' ' + dt + ' → status ' + res.status + ' tables=' + tb.length + (err ? ' msg="' + err + '"' : ''));
+    if (tb.length) { tb.slice(0, 2).forEach((t, i) => log('[load] table' + i + ': ' + t.slice(0, 12).map(r => r.join(' | ')).join(' // ').slice(0, 700))); return { format: dt, tables: tb }; }
+    html = h;
+  }
+  return null;
+}
+exports.flightCapacity = flightCapacity; exports.tables = tables;
 exports.signIn = signIn; exports.explore = explore; exports.exploreTargets = exploreTargets;
