@@ -93,12 +93,12 @@ async function probeCheckinApi(jar) {
       for (const m of js.matchAll(/["'`](\/?(?:rest|api)\/[A-Za-z0-9_\-\/{}$.:]{2,120})["'`]/g)) all.add(m[1]);
       for (const m of js.matchAll(/["'`]([A-Za-z0-9_\-\/{}$.:]*(?:check.?in|checkIn|reportStatus|signOn|crewStatus)[A-Za-z0-9_\-\/{}$.:]*)["'`]/gi)) if (m[1].length < 120) found.add(m[1]);
       // code around the crew-on-flight call and check-in URLs (shows the real request paths and params)
-      for (const re of [/checkedIn\s*[:=](?!\s*e\.checkedIn)/g]) {
+      for (const re of [/CREW_ON_FLIGHT(?!:)/g, /checkedIn/g]) {
         let n = 0; for (const m of js.matchAll(re)) { if (n++ >= 4) break; snips.push(js.slice(Math.max(0, m.index - 260), m.index + 200).replace(/\s+/g, ' ')); }
       }
     } catch (e) {}
   }
-  snips.slice(0, 6).forEach((x, i) => dlog('[cicode] ' + i + ': ' + x));
+  snips.slice(0, 10).forEach((x, i) => dlog('[cicode] ' + i + ': ' + x));
 }
 async function attachCrew(jar, json, me) {
   attachCrew._diag = attachCrew._diag2 = attachCrew._ciLogged = attachCrew._senLogged = false; attachCrew._d3 = 0;
@@ -126,8 +126,9 @@ async function attachCrew(jar, json, me) {
         const keys = new Set(); list.forEach(x => Object.keys(x).forEach(k => keys.add(k)));
         const mkeys = new Set(); list.forEach(x => Object.keys(x.crewMember || {}).forEach(k => mkeys.add(k)));
         const ca = (j.customAttributes || []).map(a => [a.key, a.label, a.type, (typeof a.value === 'string' && a.value.length <= 16) || typeof a.value === 'boolean' || typeof a.value === 'number' ? a.value : typeof a.value].join(':')).join(' ; ');
+        const ib = list.find(x => x.inboundFlight); const ibShape = ib ? JSON.stringify(ib.inboundFlight, (k, v) => typeof v === 'string' && !/^[A-Z]{2,4}$/.test(v) && !/^\d{4}-\d{2}/.test(v) && !/^\d{1,5}$/.test(v) ? 's' : v).slice(0, 400) : 'none';
         const b0 = (list[0].crewMember || {}).crewBases; const bShape = JSON.stringify(b0, (k, v) => typeof v === 'string' && !/^[A-Z]{3}$/.test(v) && !/^\d{4}-\d{2}/.test(v) ? 's' : v).slice(0, 200);
-        dlog('[diag3] ' + (act.flightKey || {}).flightNumber + ' dep ' + String(act.scheduledStartDateTime).slice(11, 16) + 'Z | n=' + list.length + ' | entry keys=' + [...keys].join(',') + ' | member+ ' + [...mkeys].filter(k => !Object.keys(list[0].crewMember || {}).includes(k)).join(',') + ' | custom=' + ca.slice(0, 600) + ' | bases=' + bShape);
+        dlog('[diag3] ' + (act.flightKey || {}).flightNumber + ' dep ' + String(act.scheduledStartDateTime).slice(11, 16) + 'Z | n=' + list.length + ' | entry keys=' + [...keys].join(',') + ' | member+ ' + [...mkeys].filter(k => !Object.keys(list[0].crewMember || {}).includes(k)).join(',') + ' | custom=' + ca.slice(0, 600) + ' | bases=' + bShape + ' | inbound=' + ibShape);
       }
       if (list[0] && !attachCrew._diag2) { attachCrew._diag2 = true;
         const vals = k => [...new Set(list.map(x => { const v = x[k]; return v && typeof v === 'object' ? 'obj{' + Object.keys(v).join('/') + '}' : String(v); }))].join('|');
@@ -247,8 +248,11 @@ function liveTimes(a) {
   scan(a, '', 0);
   const ok = k => !/scheduled|publish|creat|modif|updat|check|report|release|valid|birth|expir/i.test(k);
   const find = (dir, kinds) => { for (const kind of kinds) { const hit = c.find(([k]) => ok(k) && new RegExp(kind, 'i').test(k) && dir.test(k.split('.').pop())); if (hit) return { key: hit[0], ms: Date.parse(hit[1]), kind: /actual|off|out|on|in/i.test(kind) ? 'ACT' : 'EST' }; } return null; };
-  const dep = find(/start|depart|off|out/i, ['actual', 'estimated', 'expected', 'revised', 'latest']);
-  const arr = find(/end|arriv|on$|in$|landing/i, ['actual', 'estimated', 'expected', 'revised', 'latest']);
+  let dep = find(/start|depart|off|out/i, ['actual', 'estimated', 'expected', 'revised', 'latest']);
+  let arr = find(/end|arriv|on$|in$|landing/i, ['actual', 'estimated', 'expected', 'revised', 'latest']);
+  // Crew Access keeps the current (estimated/actual) times in startTime/endTime next to scheduledStartDateTime/scheduledEndDateTime
+  if (!dep && a.startTime && ISO.test(a.startTime)) dep = { key: 'startTime', ms: Date.parse(a.startTime), kind: 'EST' };
+  if (!arr && a.endTime && ISO.test(a.endTime)) arr = { key: 'endTime', ms: Date.parse(a.endTime), kind: 'EST' };
   return { dep, arr, keys: c.map(([k]) => k).filter(k => !/^scheduled/i.test(k)) };
 }
 const hhmmAt = (ms, off) => { const m = /([+-])(\d{2}):?(\d{2})/.exec(off || '+00:00'); const o = m ? (m[1] === '-' ? -1 : 1) * (+m[2] * 60 + +m[3]) : 0; return new Date(ms + o * 60000).toISOString().slice(11, 16); };
