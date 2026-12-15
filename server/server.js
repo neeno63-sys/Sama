@@ -376,7 +376,7 @@ async function api(req, res, url) {
         // a colleague's staff number from the roster crew lists, to test whether other files are visible
         const me = String(a.u.u ? dec(a.u.u) : '').replace(/\D/g, '');
         const other = (() => { for (const d of a.u.roster || []) { const m = String(d.crew || '').match(/ID (\d+)/g) || []; for (const x of m) { const id = x.slice(3); if (id !== me) return id; } } return me; })();
-        if (a.u.cobs) { await estaff.cobsPersonProbe(jar, other, me).catch(e => console.log('[estaff] person', e.message)); await estaff.cobsPairingProbe(jar).catch(e => console.log('[estaff] pairing', e.message)); }
+        if (a.u.cobs) { await estaff.cobsPersonProbe(jar, other, me).catch(e => console.log('[estaff] person', e.message)); await estaff.cobsPairingProbe(jar).catch(e => console.log('[estaff] pairing', e.message)); await estaff.cobsSeniorityProbe(jar).catch(e => console.log('[estaff] seniority', e.message)); }
         a.u.esJar = enc(estaff.saveJar(jar)); save();
       } catch (e) { console.log('[estaff] targets', e.message); }
     }

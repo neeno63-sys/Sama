@@ -350,6 +350,37 @@ async function cobsPairingProbe(jar) {
 }
 exports.cobsPairingProbe = cobsPairingProbe;
 
+// Full seniority list for the user's category (linked from Lines/{id}/View). This is the CrewLoyal-style source:
+// every crew member in the category with (likely) name, staff number and seniority date. Logs structure only.
+async function cobsSeniorityProbe(jar) {
+  const r0 = await signIn({}, COBS, jar);
+  const view = linkList(r0.html, r0.url).find(l => /Lines\/\d+\/View/i.test(l.abs));
+  if (!view) return log('[seniority] no lines view link');
+  const pkg = (view.abs.match(/Lines\/(\d+)\/View/i) || [])[1];
+  const v = await signIn({}, view.abs, jar);
+  // every link / ajax url on the lines view that mentions seniority
+  const links = linkList(v.html, v.url).filter(l => /senior/i.test(l.text + ' ' + l.abs)).map(l => (l.text || '-') + ' => ' + shortPath(l.abs));
+  const ajax = [...new Set([...v.html.matchAll(/["']([^"']*[Ss]eniorit[^"']*)["']/g)].map(m => m[1]))].filter(x => x.length < 120);
+  const onclicks = [...v.html.matchAll(/(?:href|onclick|data-url)\s*=\s*["']([^"']*[Ss]eniorit[^"']*)["']/gi)].map(m => m[1]);
+  log('[seniority] links=' + (links.join(' | ') || 'none') + ' | strings=' + ajax.slice(0, 10).join(' , ') + ' | on=' + onclicks.slice(0, 5).join(' , '));
+  // try the usual urls
+  const cands = [...new Set([...ajax, ...onclicks].map(u => { try { return new URL(u, v.url).href; } catch (e) { return null; } }).filter(Boolean))];
+  for (const u of ['/Apps/FOP/COBS/Lines/' + pkg + '/Seniority', '/Apps/FOP/COBS/Lines/Seniority/' + pkg, '/Apps/FOP/COBS/Seniority/' + pkg, '/Apps/FOP/COBS/Lines/' + pkg + '/GetSeniority'].map(x => 'https://saudia.sv.net' + x).concat(cands)) {
+    try {
+      const r = await request(jar, u, { headers: { 'X-Requested-With': 'XMLHttpRequest', Accept: 'application/json, text/html, */*' } });
+      const t = await r.text(), ct = r.headers.get('content-type') || '';
+      if (r.status !== 200 || t.length < 200) { log('[seniority] try ' + shortPath(u) + ' → ' + r.status + ' bytes=' + t.length); continue; }
+      let info;
+      try { const j = JSON.parse(t); const arr = Array.isArray(j) ? j : (Object.values(j).find(Array.isArray) || []); info = 'json rows=' + arr.length + ' fields=' + (arr[0] ? Object.keys(arr[0]).join(',') : ''); }
+      catch (e) { const tb = tables(t); info = 'html tables=' + tb.length + (tb[0] ? ' headers=' + (tb[0][0] || []).join('|') + ' rows=' + tb[0].length : ''); }
+      log('[seniority] ✓ ' + shortPath(u) + ' → ' + r.status + ' ' + ct.split(';')[0] + ' ' + info);
+      if (/senior|date|join|rows=[1-9]/i.test(info)) return;
+    } catch (e) { log('[seniority] ' + shortPath(u) + ' failed ' + e.message); }
+  }
+}
+exports.cobsSeniorityProbe = cobsSeniorityProbe;
+
+
 exports.cobsPerson = cobsPerson; exports.cobsPersonProbe = cobsPersonProbe;
 exports.cobsCrewProbe = cobsCrewProbe;
 exports.flightCapacity = flightCapacity; exports.tables = tables;
