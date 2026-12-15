@@ -5,10 +5,16 @@ const estaff = require('./estaff');
 const ES_PENDING = new Map(); // user id -> sign-in waiting for approval in Microsoft Authenticator
 const esMsg = e => ({ AUTH: 'Wrong eStaff email or password', FLOW: 'Sign-in did not finish; send Diagnostics', LOCKED: 'Microsoft locked this sign-in for a while (too many tries). Wait 30 minutes.', TIMEOUT: 'Approval timed out, try again', MFAFAIL: e.message, SETUP: e.message, RELOGIN: 'eStaff session expired, connect again' }[e.code] || ('eStaff: ' + e.message));
 // keep only the signed-in session (cookies), never the password
-async function esFinish(u, r) {
-  u.esJar = enc(estaff.saveJar(r.jar)); delete u.es; save();
-  estaff.explore(null, r).catch(e => console.log('[estaff] explore', e.message));
-  return { ok: true };
+async function esFinish(u, r, password) {
+  let cobs = false;
+  // COBS (eCrew) uses the staff number + the same password; sign in now while we have it (it is not kept)
+  const staff = String(u.u ? dec(u.u) : '').replace(/\D/g, '');
+  if (password && staff) {
+    try { await estaff.cobsLogin(r.jar, staff, password); cobs = true; await estaff.cobsMap(r.jar); }
+    catch (e) { console.log('[estaff] cobs', e.message); }
+  }
+  u.esJar = enc(estaff.saveJar(r.jar)); u.cobs = cobs; delete u.es; save();
+  return { ok: true, cobs };
 }
 
 const PORT = +process.env.PORT || 8080;
@@ -361,10 +367,10 @@ async function api(req, res, url) {
     const creds = { username: String(b.username).trim(), password: String(b.password) };
     try {
       const r = await estaff.signIn(creds);           // no approval needed (trusted session)
-      return send(res, 200, await esFinish(a.u, r));
+      return send(res, 200, await esFinish(a.u, r, creds.password));
     } catch (e) {
       if (e.code === 'MFA' && e.state) {
-        try { const m = await estaff.beginMfa(e.state); ES_PENDING.set(a.id, e.state); return send(res, 200, { mfa: true, ...m }); }
+        try { const m = await estaff.beginMfa(e.state); e.state.pw = creds.password; ES_PENDING.set(a.id, e.state); return send(res, 200, { mfa: true, ...m }); }
         catch (e2) { return send(res, 502, { error: e2.message, code: e2.code || 'MS' }); }
       }
       return send(res, e.code === 'AUTH' ? 401 : 502, { error: esMsg(e), code: e.code || 'ERR' });
@@ -378,7 +384,8 @@ async function api(req, res, url) {
       const r = await estaff.pollMfa(st, b.code);
       if (r.pending) return send(res, 200, { pending: true });
       ES_PENDING.delete(a.id);
-      return send(res, 200, await esFinish(a.u, r));
+      const pw = st.pw; st.pw = null;
+      return send(res, 200, await esFinish(a.u, r, pw));
     } catch (e) { ES_PENDING.delete(a.id); return send(res, 502, { error: esMsg(e), code: e.code || 'ERR' }); }
   }
   if (url.pathname === '/api/estaff/status') { const a = authed(req); if (!a) return send(res, 401, { error: 'auth' }); return send(res, 200, { connected: !!a.u.esJar }); }

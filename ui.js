@@ -348,7 +348,7 @@
   };
   const esApi = async (path, body) => { const r = await fetch('/api/estaff/' + path, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + P.token }, body: JSON.stringify(body || {}) }); return { ok: r.ok, j: await r.json().catch(() => ({})) }; };
   const esSay = (html, color) => { const m = document.getElementById('esmsg'); if (m) m.innerHTML = '<span style="color:' + (color || 'inherit') + '">' + html + '</span>'; };
-  const esDone = async username => { await samaVault.save('estaff', { username }); esSay(T('Connected ✓ Sama can now read eStaff for you.', ''), '#3ddc97'); const b = document.getElementById('esbtn'); if (b) b.disabled = false; };
+  const esDone = async (username, j) => { await samaVault.save('estaff', { username }); esSay(T('Connected ✓ eStaff', '') + (j && j.cobs ? T(' · eCrew (COBS) ✓', '') : T(' · eCrew (COBS) not signed in', '')), '#3ddc97'); const b = document.getElementById('esbtn'); if (b) b.disabled = false; };
   window.esConnect = async function () {
     const f = document.getElementById('esform'); if (!f) return;
     const username = f.username.value.trim(), password = f.password.value, b = document.getElementById('esbtn');
@@ -358,7 +358,7 @@
       const { ok, j } = await esApi('connect', { username, password });
       f.password.value = '';
       if (!ok) { if (b) b.disabled = false; return esSay(esc(j.error || 'Failed'), '#ff7a59'); }
-      if (j.ok) return esDone(username);
+      if (j.ok) return esDone(username, j);
       if (j.mfa) {
         if (j.needCode) {
           esSay('<b>' + T('Enter the code from Microsoft Authenticator', '') + '</b><div class="row" style="gap:8px;margin-top:8px"><input id="escode" inputmode="numeric" autocomplete="one-time-code" placeholder="123456" style="flex:1"><button class="btn primary" onclick="esCode()">' + T('Verify', 'تحقق') + '</button></div>');
@@ -369,7 +369,7 @@
           await new Promise(r => setTimeout(r, 3000));
           const p = await esApi('mfa');
           if (!p.ok) { if (b) b.disabled = false; return esSay(esc(p.j.error || 'Failed'), '#ff7a59'); }
-          if (p.j.ok) return esDone(username);
+          if (p.j.ok) return esDone(username, p.j);
           const w = document.getElementById('eswait'); if (w) w.textContent = T('Waiting… ', '') + (i + 1) * 3 + 's';
           if (!document.getElementById('esmsg')) return; // sheet closed
         }
@@ -380,7 +380,7 @@
   window.esCode = async function () {
     const c = (document.getElementById('escode') || {}).value; if (!c) return;
     const p = await esApi('mfa', { code: c });
-    if (p.ok && p.j.ok) return esDone(window._esUser || '');
+    if (p.ok && p.j.ok) return esDone(window._esUser || '', p.j);
     if (p.ok && p.j.pending) return esSay(T('Still waiting… tap Verify again', ''));
     esSay(esc(p.j.error || 'Failed'), '#ff7a59'); const b = document.getElementById('esbtn'); if (b) b.disabled = false;
   };

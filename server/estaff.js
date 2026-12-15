@@ -199,5 +199,28 @@ async function flightCapacity(jar, flightNo, ymd) {
   }
   return null;
 }
+/* ---------- COBS / eCrew (own login: staff number + the same eStaff password) ---------- */
+const COBS = 'https://saudia.sv.net/Apps/FOP/COBS/';
+async function cobsLogin(jar, staffId, password) {
+  const r0 = await signIn({}, COBS + 'Account/Login', jar);
+  const f = aspForm(r0.html); f.LoginId = staffId; f.Password = password;
+  const res = await request(jar, COBS + 'Account/Login', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: form(f) });
+  const h = await res.text(), title = ((h.match(/<title[^>]*>([^<]*)/i) || [])[1] || '').trim();
+  const err = cellText((h.match(/validation-summary-errors[\s\S]*?<li>([\s\S]*?)<\/li>/i) || h.match(/class="[^"]*(?:text-danger|alert)[^"]*"[^>]*>([\s\S]*?)<\//i) || [])[1] || '').slice(0, 100);
+  log('[cobs] login → ' + res.status + ' title=' + title + (err ? ' msg="' + err + '"' : ''));
+  if (/Login/i.test(title) && /name="Password"/i.test(h)) { const e = new Error(err || 'COBS did not accept the staff number / password'); e.code = 'COBSAUTH'; throw e; }
+  return { html: h, url: res.url || COBS };
+}
+async function cobsMap(jar) {
+  const r = await signIn({}, COBS, jar);
+  const title = ((r.html.match(/<title[^>]*>([^<]*)/i) || [])[1] || '').trim();
+  log('[cobs] home title=' + title + ' at ' + shortPath(r.url));
+  const ls = [...new Set(linkList(r.html, r.url).filter(l => /sv\.net/i.test(l.abs)).map(l => (l.text || '-') + ' => ' + shortPath(l.abs)))];
+  for (let i = 0; i < ls.length && i < 80; i += 8) log('[cobs] links: ' + ls.slice(i, i + 8).join(' | '));
+  const heads = [...r.html.matchAll(/<(h1|h2|h3|h4|th|label|button)\b[^>]*>([\s\S]*?)<\/\1>/gi)].map(m => cellText(m[2])).filter(x => x && x.length < 40);
+  if (heads.length) log('[cobs] text: ' + [...new Set(heads)].slice(0, 30).join(' | '));
+  return ls;
+}
+exports.cobsLogin = cobsLogin; exports.cobsMap = cobsMap;
 exports.flightCapacity = flightCapacity; exports.tables = tables;
 exports.signIn = signIn; exports.explore = explore; exports.exploreTargets = exploreTargets;
