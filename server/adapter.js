@@ -151,8 +151,27 @@ async function probeSearchCrew(jar, staff) {
     } catch (e) { dlog('[searchcrew] ' + u + ' failed ' + e.message); }
   }
 }
+// Crew Access 'Search Crew by flight' (shows DIV_JOIN_DT + seniority per crew). Log status + field names + whether the join date is present; no values.
+async function probeFlightSearch(jar, act) {
+  probeFlightSearch._done = true;
+  const fk = act.flightKey || {};
+  const ymd = String(act.scheduledStartDateTimeLocal || '').slice(0, 10);
+  const R = CREW_HOST + '/rest';
+  const tries = [
+    R + '/v5/search-crew/legs?airlineCode=' + (fk.airlineCode || 'SV') + '&flightNumber=' + fk.flightNumber + '&departureDate=' + ymd + '&departureAirportCode=' + (fk.departureAirportCode || 'JED'),
+    R + '/v5/search-crew/legs?airlineCode=' + (fk.airlineCode || 'SV') + '&flightNumber=' + fk.flightNumber + '&departureDate=' + ymd,
+  ];
+  for (const u of tries) {
+    try {
+      const r = await hit(jar, u, { headers: { Accept: 'application/json' } });
+      const t = await r.text();
+      dlog('[fsearch] ' + u.replace(CREW_HOST, '').replace(/flightNumber=\w+/, 'flightNumber=N').replace(/departureDate=[\d-]+/, 'departureDate=D') + ' → ' + r.status + ' bytes=' + t.length + ' hasJoinDate=' + /DIV_JOIN_DT/.test(t));
+      if (r.ok && t.length) { try { const j = JSON.parse(t); const arr = Array.isArray(j) ? j : (Object.values(j).find(Array.isArray) || []); dlog('[fsearch] rows=' + arr.length + ' keys=' + Object.keys(arr[0] || {}).join(',')); } catch (e) {} return; }
+    } catch (e) { dlog('[fsearch] ' + e.message); }
+  }
+}
 async function attachCrew(jar, json, me) {
-  attachCrew._diag = attachCrew._diag2 = attachCrew._ciLogged = attachCrew._senLogged = false; attachCrew._d3 = 0; attachCrew._qlog = false; attachCrew._emp = false;
+  attachCrew._diag = attachCrew._diag2 = attachCrew._ciLogged = attachCrew._senLogged = false; attachCrew._d3 = 0; attachCrew._qlog = false; attachCrew._emp = false; attachCrew._jn = 0; attachCrew._jh = 0; attachCrew._jattr = new Set();
   let ok = 0, fail = 0;
   for (const act of Object.values(json.schedule.activities)) {
     if (act.activityType !== 'FLY') continue;
@@ -207,6 +226,7 @@ async function attachCrew(jar, json, me) {
           if (typeof cur === 'string') return cur; const k = Object.keys(cur || {}).find(k => /code|base|station|airport/i.test(k) && /^[A-Z]{3}$/.test(String(cur[k]))); return k ? cur[k] : ''; };
         const base = m.currentCrewBase || m.baseCode || m.crewBase || pickBase(m.crewTemporaryBases) || pickBase(m.crewBases) || '';
         const hire = joinOf(m);
+        attachCrew._jn++; if (hire) attachCrew._jh++; Object.keys(m.crewAttributes && typeof m.crewAttributes === 'object' ? (Array.isArray(m.crewAttributes) ? Object.fromEntries(m.crewAttributes.map(a => [a && (a.name || a.attributeName || a.code || a.key) || '', 1])) : m.crewAttributes) : {}).forEach(k => attachCrew._jattr.add(k));
         // what this person does on the flight (FLY = working, TVL/DH = positioning) and whether they checked in
         const act = String(x.activityTypeCode || x.activityType || x.crewActivityTypeCode || x.dutyCode || m.activityTypeCode || '').toUpperCase();
         // find the check-in field by name (any key on the entry or member that talks about check-in / sign-on)
@@ -233,6 +253,8 @@ async function attachCrew(jar, json, me) {
     } catch (e) { fail++; }
   }
   console.log('[crew] flights with crew: ' + ok + ', failed: ' + fail);
+  dlog('[join] members=' + attachCrew._jn + ' withJoinDate=' + attachCrew._jh + ' attrNames=' + [...attachCrew._jattr].slice(0, 30).join(','));
+  if (!probeFlightSearch._done) { const a0 = Object.values(json.schedule.activities).find(a => a.activityType === 'FLY' && a.flightKey); if (a0) probeFlightSearch(jar, a0).catch(e => dlog('[fsearch] failed ' + e.message)); }
 }
 
 async function liveFetch({ username, password }) {
