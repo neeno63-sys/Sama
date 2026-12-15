@@ -30,6 +30,24 @@
   window.delayTag = delayTag;
   (function () { const st = document.createElement('style'); st.textContent = '.nx2{padding:18px 18px 14px}.nx2-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}.nx2-k{font-size:11px;letter-spacing:.14em;color:#ffc65c;font-weight:700;display:flex;align-items:center;gap:6px}.nx2-no{font-size:13px;color:var(--muted);font-weight:600}.nx2-route{display:flex;align-items:center;justify-content:space-between;gap:8px}.nx2-end{display:flex;flex-direction:column;gap:2px}.nx2-end b{font-size:34px;letter-spacing:.02em}.nx2-end small{font-size:15px;color:#3ddc97;font-weight:600}.nx2-r{text-align:right}.nx2-arrow{opacity:.45;color:var(--muted)}.nx2-day{font-size:12px;color:var(--muted);margin-top:10px}.nx2-cd{margin:16px 0 14px;display:flex;justify-content:space-between;align-items:baseline}.nx2-cd small{color:var(--muted);font-size:12px}.nx2-cd .nd-boxes{display:block;font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}.nx2-cd .nd-boxes b{font-size:20px;background:none!important;border:0!important;padding:0!important;min-width:0!important;box-shadow:none!important}.nx2-cd .nd-boxes small{font-size:12px;color:var(--muted);margin:0 8px 0 2px;font-weight:500}.nx2-cells{display:grid;border-top:1px solid #1f2a37;padding-top:12px}.nx2-cells div{display:flex;flex-direction:column;gap:2px;text-align:left}.nx2-cells b{font-size:15px}.nx2-cells small{font-size:11px;color:var(--muted)}'; document.head.appendChild(st); })();
   (function () { const st = document.createElement('style'); st.textContent = '#main .row:first-child h1{font-size:24px;line-height:1.15}.nx2{padding:14px 14px 12px}.nx2-top{margin-bottom:10px}.nx2-end b{font-size:28px}.nx2-end small{font-size:14px}.nx2-day{margin-top:8px}.nx2-cd{margin:12px 0 10px}.nx2-cd .nd-boxes b{font-size:17px}.nx2-cd .nd-boxes small{font-size:11px}.nx2-cells{padding-top:10px}.nx2-cells b{font-size:14px}'; document.head.appendChild(st); })();
+  /* ================= Sync button: visible progress, then a quiet confirmation ================= */
+  (function () { const st = document.createElement('style'); st.textContent =
+    '.sy-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#3ddc97;margin-inline-end:8px;vertical-align:middle;animation:syPulse 1s ease-in-out infinite}' +
+    '@keyframes syPulse{0%,100%{opacity:.35;transform:scale(.8)}50%{opacity:1;transform:scale(1.15)}}' +
+    '.sy-ok{color:#3ddc97;font-weight:700}' +
+    '.cal2 .cd b{font-size:12.5px;font-weight:600}.cal2{gap:3px!important}.cal2 .cd{padding:4px 2px!important}' +
+    '.cal2 .cd i{font-size:9px!important}'; document.head.appendChild(st); })();
+  const _pSyncNow = window.pSyncNow;
+  window.pSyncNow = async function () {
+    const b = document.querySelector('[onclick="pSyncNow()"]');
+    const label = b ? b.textContent : '';
+    if (b) { b.disabled = true; b.innerHTML = '<i class="sy-dot"></i>' + T('Syncing…', 'جاري المزامنة…'); }
+    try { return await _pSyncNow.apply(this, arguments); }
+    finally {
+      if (b && b.isConnected) { b.disabled = false; b.innerHTML = '<span class="sy-ok">✓</span> ' + T('Synced', 'تمت المزامنة'); setTimeout(() => { if (b.isConnected) b.textContent = label; }, 2000); }
+    }
+  };
+
   window.nextCard = function (d) {
     const needAlerts = window.P && P.token && window.Notification && Notification.permission !== 'granted';
     const banner = needAlerts ? '<button class="card nd-alert" onclick="portalPush()">' + ic('clock', 18) + '<div><b>' + T('Turn on duty alerts', 'فعّل تنبيهات الرحلات') + '</b><small>' + T('12h · 3h · 1h · 10 min · report time — even when the app is closed', '12 ساعة · 3 ساعات · ساعة · 10 دقائق · وقت الريبورت — حتى والتطبيق مقفل') + '</small></div></button>' : '';

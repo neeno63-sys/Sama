@@ -68,12 +68,15 @@
     modal('Announcement · ' + (d.no || ''), items + '<p class="small muted">Blank fields in [brackets] are not in the roster. Fill them before you read.</p>');
   };
 
+  // Flight tracker and map get their own screen from More.
+  window.openTracker = function () { modal('Flight tracker', window.trackCard ? trackCard() : ''); };
+
   // Add the Announcements tile to More, first in the grid.
   const _more = window.more;
   window.more = function () {
     const base = _more ? _more.apply(this, arguments) : '';
     try {
-      return base.replace('class="grid2">', 'class="grid2">' + tile('plane', 'Announcements', 'Per flight, auto-filled', 'openAnnounce()'));
+      return base.replace('class="grid2">', 'class="grid2">' + tile('plane', 'Announcements', 'Per flight, auto-filled', 'openAnnounce()') + tile('map', 'Flight tracker', 'Map & live tracking', 'openTracker()'));
     } catch (e) { return base; }
   };
 })();
