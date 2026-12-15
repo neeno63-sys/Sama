@@ -282,7 +282,7 @@
   let lastCrewFlight = '';
   const _crewView = window.crewView;
   const RANK_NAME = { CA: 'Captain', CP: 'Captain', RC: 'Relief Captain', TRI: 'Training Captain', TRE: 'Examiner', FO: 'First Officer', SO: 'Second Officer', FE: 'Flight Engineer',
-    GD: 'Guest Director', SNF: 'SNF', YC: 'Guest Class Cabin Crew', BT: 'Butler', BC: 'Business Class Cabin Crew', FC: 'First Class Cabin Crew', PCC: 'PCC', COB: 'COB', IFS: 'In-flight Supervisor' };
+    GD: 'Guest Director', SNF: 'SNF', YC: 'Guest Class Cabin Crew', BT: 'Butler', BC: 'Business Class Cabin Crew', FC: 'First Class Cabin Crew', PCC: 'PCC', COB: 'Cabin Observer', IFS: 'In-flight Supervisor' };
   const DECK = ['CA', 'CP', 'FO', 'SO', 'FE', 'RC', 'TRI', 'TRE'], ORD = ['CA', 'CP', 'RC', 'TRI', 'TRE', 'FO', 'SO', 'FE', 'COB', 'IFS', 'GD', 'PCC', 'SNF', 'CH', 'FC', 'FA1', 'PC', 'BC', 'BT', 'YC', 'FA', 'SF', 'JC'];
   const isPos = p => /^(TVL|DH|PAX)$/.test(p.act);
   function seniority(sen) {
@@ -302,14 +302,16 @@
     const lateN = work.filter(p => p.late).length, ckd = work.filter(p => p.ci).length, hasCI = L.some(p => p.ci);
     const sec = (t, arr, cls) => arr.length ? '<div class="cw-h ' + (cls || '') + '"><span>' + t + '</span><i>' + arr.length + '</i>' + (baseSplit(arr) ? '<small>⌂ ' + baseSplit(arr) + '</small>' : '') + '</div>' + arr.sort(by).map(p => crewCard(p)).join('') : '';
     // complement: how many of each rank are working this flight
-    const cab = work.filter(p => !DECK.includes(p.rank)), dk = work.filter(p => DECK.includes(p.rank));
+    const obs = work.filter(p => p.rank === 'COB');
+    const cab = work.filter(p => !DECK.includes(p.rank) && p.rank !== 'COB'), dk = work.filter(p => DECK.includes(p.rank));
     const cnt = arr => { const c = {}; arr.forEach(p => c[p.rank] = (c[p.rank] || 0) + 1); return Object.entries(c).sort((a, b) => ORD.indexOf(a[0]) - ORD.indexOf(b[0])); };
     const comp = L.length ? '<div class="cw-comp"><div class="cw-comp-h"><b>👥 ' + T('Cabin complement', 'طاقم الضيافة') + '</b><span>' + cab.length + '</span></div>' +
-      '<div class="cw-chips">' + cnt(cab).map(([r, n]) => '<span>' + esc(r) + ' <b>' + n + '</b></span>').join('') + '</div>' +
+      '<div class="cw-chips">' + (obs.length ? '<span class="cob-chip">👁 COB <b>' + obs.length + '</b></span>' : '') + cnt(cab).map(([r, n]) => '<span>' + esc(r) + ' <b>' + n + '</b></span>').join('') + '</div>' +
       (dk.length ? '<div class="small muted">✈ ' + T('Cockpit', 'القمرة') + ': ' + dk.length + ' ' + T(dk.length === 1 ? 'pilot' : 'pilots', 'طيارين') + ' (' + cnt(dk).map(([r, n]) => r + ' ' + n).join(' · ') + ')</div>' : '') +
       (d.aircraft || d.equipment ? '<div class="small muted ltr">' + esc([d.aircraft, d.equipment].filter(Boolean).join(' · ')) + '</div>' : '') + '</div>' : '';
     modal(T('Crew on flight · ', 'طاقم ') + d.no,
       L.length ? comp + (hasCI ? '<div class="ci-sum"><i class="ci-ok">✓</i> ' + T(ckd + ' of ' + work.length + ' working crew checked in', ckd + ' من ' + work.length + ' سجلوا حضور') + (lateN ? ' <span class="ci-late-sum"><i class="ci-ok ci-late">✓</i>' + lateN + ' late</span>' : '') + '</div>' : '') +
+        (obs.length ? '<div class="cw-obs-h">👁 ' + T('Observer on board', 'أوبزيرفر على الرحلة') + ' <i>' + obs.length + '</i><small>' + T('Heads up, crew', 'انتبهوا يا كرو') + '</small></div>' + obs.map(p => crewCard(p)).join('') : '') +
         sec(T('Cockpit crew', 'القمرة'), dk) + sec(T('Cockpit crew TVL', 'القمرة TVL'), pos.filter(p => DECK.includes(p.rank)), 'pos-h') +
         sec(T('Cabin crew', 'الضيافة'), cab) + sec(T('Cabin crew TVL', 'الضيافة TVL'), pos.filter(p => !DECK.includes(p.rank)), 'pos-h')
         : '<div class="empty">' + T('No crew listed for this flight.', 'لا يوجد طاقم مسجل لهذي الرحلة.') + '</div>');
@@ -320,7 +322,7 @@
     const ini = p.name.split(/\s+/).filter(Boolean); const initials = ((ini[0] || '')[0] || '') + ((ini[1] || '')[0] || '');
     const together = p.id && !me ? flownWith(p.id).filter(x => x.id !== lastCrewFlight).length : 0;
     const open = 'crewPerson(\'' + esc(p.id) + '\',\'' + encodeURIComponent(p.name) + '\',\'' + esc(p.rank) + '\')';
-    return '<div class="cw-card' + (me ? ' me' : '') + '">' +
+    return '<div class="cw-card' + (me ? ' me' : '') + (p.rank === 'COB' ? ' cob' : '') + '">' +
       '<div class="cw-av ' + (deck ? 'dk' : 'cb') + '" onclick="' + open + '">' + esc(initials) + '<i class="' + (tvl ? 'tvl' : deck ? 'dk' : 'cb') + '">' + (tvl ? 'TVL' : esc(p.rank)) + '</i></div>' +
       '<div class="cw-main"><div class="cw-name" onclick="' + open + '">' + esc(p.name) + dotHTML(n.rating) +
         (p.ci ? (p.late ? ' <span class="cw-ci late">✓ C/I late</span>' : ' <span class="cw-ci">✓ C/I</span>') : '') + (me ? ' <span class="cw-you">YOU</span>' : '') + '</div>' +
@@ -665,6 +667,9 @@
     '.cw-side{display:flex;flex-direction:column;gap:5px}.cw-btn{position:relative;width:28px;height:28px;border-radius:50%;border:0;font-size:13px;cursor:pointer;background:#4c8dff22;color:#7fb0ff}.cw-btn.hist{background:#ff5c8a1c;color:#ff7aa0}.cw-btn i{position:absolute;top:-5px;right:-5px;font-style:normal;background:#e8264f;color:#fff;font-size:8.5px;font-weight:800;border-radius:9px;min-width:14px;height:14px;display:grid;place-items:center;padding:0 4px}',
     '.diag-btn{margin-top:8px;font-size:12px;opacity:.75}.diag-ta{width:100%;min-height:320px;font:11px/1.4 ui-monospace,Menlo,monospace;background:#000;color:#cfe;border:1px solid #ffffff22;border-radius:10px;padding:8px;direction:ltr}',
     '.t-late,.fd-times div:first-child b.t-late,.fd-times .fd-r b.t-late{color:#ff7a59!important}.fd-times .t-old{font-size:13px}.t-old{display:block;font-size:11px;color:#8a96a8;font-weight:600}.nd-r .t-old{text-align:end}.t-tag{display:inline-block;margin-inline-start:6px;font-size:10px;font-weight:800;border-radius:20px;padding:2px 8px;vertical-align:1px}.t-tag.late{background:#ff6a3d;color:#fff}.t-tag.early{background:#3ddc9733;color:#3ddc97}',
+    '.cw-card.cob{border:1.5px solid #c58bff;background:linear-gradient(135deg,#7b3fe42b,#ff8bd61a);box-shadow:0 0 0 3px #b06bff14}.cw-card.cob .cw-av{background:#b06bff33;color:#e2c6ff}.cw-card.cob .cw-av i{background:#9b4dff}.cw-card.cob .cw-rank{color:#e2c6ff;background:#9b4dff33}',
+    '.cw-obs-h{display:flex;align-items:center;gap:7px;margin:12px 2px 2px;font-weight:800;font-size:13px;color:#d6a8ff}.cw-obs-h i{font-style:normal;background:#9b4dff44;border-radius:50%;min-width:20px;height:20px;display:grid;place-items:center;font-size:10.5px;color:#fff}.cw-obs-h small{margin-inline-start:auto;color:#b98ce8;font-weight:700;font-size:11px}.cob-chip{border-color:#c58bff!important;color:#e2c6ff}',
+    'html,body{overflow-x:hidden;max-width:100%}main,.page,.wrap{overflow-x:clip}#dialog{overflow-x:hidden}#dialog .modal{max-width:100%;overflow-x:hidden}#dialog .row{min-width:0}#dialog .row>b,#dialog .row>span{min-width:0;overflow-wrap:anywhere}#dialog .row>b{text-align:end}#dialog .btn{white-space:normal;min-width:0}#dialog .grid2>*{min-width:0}',
     '.ci-ok{display:inline-grid;place-items:center;width:16px;height:16px;border-radius:50%;background:#3ddc97;color:#04120b;font-style:normal;font-size:10px;font-weight:900;margin-inline-end:7px;vertical-align:1px}.ci-ok.ci-late{background:#ff9f43;color:#1a0d00}.ci-late-sum{margin-inline-start:auto;color:#ffb46b;display:inline-flex;align-items:center}.ci-sum{display:flex;align-items:center;gap:4px;background:#3ddc9712;border:1px solid #3ddc9744;color:#7ff0bd;border-radius:11px;padding:8px 11px;font-size:13px;font-weight:700}',
     '.crew-row.tvl{opacity:.75}.crew-row.tvl .rk{background:#ff8a3d22!important;color:#ff9f5a!important}h3.pos-h{color:#ff9f5a!important}.crew-row.me .nm{color:#4cc2ff}',
     '.crew-row{display:grid;grid-template-columns:44px minmax(0,1fr) auto;align-items:center;gap:10px;padding:11px 2px;font-size:14px;direction:ltr}.crew-row>span[style]{display:none}.crew-row .rk{font-size:12px;font-weight:800;color:var(--mint);background:#4cc2ff1a;border-radius:7px;padding:3px 0;text-align:center;min-width:0}.crew-row .nm{font-weight:600;font-size:13.5px;letter-spacing:.2px;white-space:normal;overflow:visible;line-height:1.3}.crew-row .bs{display:none}',
