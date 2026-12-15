@@ -288,9 +288,16 @@
     GD: 'Guest Director', SNF: 'SNF', YC: 'Guest Class Cabin Crew', BT: 'Butler', BC: 'Business Class Cabin Crew', FC: 'First Class Cabin Crew', PCC: 'PCC', COB: 'Cabin Observer', IFS: 'In-flight Supervisor' };
   const DECK = ['CA', 'CP', 'FO', 'SO', 'FE', 'RC', 'TRI', 'TRE'], ORD = ['CA', 'CP', 'RC', 'TRI', 'TRE', 'FO', 'SO', 'FE', 'COB', 'IFS', 'GD', 'PCC', 'SNF', 'CH', 'FC', 'FA1', 'PC', 'BC', 'BT', 'YC', 'FA', 'SF', 'JC'];
   const isPos = p => /^(TVL|DH|PAX)$/.test(p.act);
+  function parseDate(x) {
+    if (!x) return null; x = String(x).trim();
+    let m = x.match(/^(\d{4})-(\d{2})-(\d{2})/); if (m) return new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+    m = x.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/); if (m) return new Date(Date.UTC(+m[3], +m[2] - 1, +m[1]));
+    m = x.match(/^(\d{1,2})[\s\-]([A-Za-z]{3})[A-Za-z]*[\s\-](\d{2,4})/); if (m) { const mo = ['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'].indexOf(m[2].toLowerCase()); if (mo >= 0) return new Date(Date.UTC(+m[3] < 100 ? 2000 + +m[3] : +m[3], mo, +m[1])); }
+    const n = Date.parse(x); return isNaN(n) ? null : new Date(n);
+  }
   function seniority(sen) {
     if (!sen) return '';
-    const d = new Date(sen + 'T00:00:00Z'); if (isNaN(d)) return '';
+    const d = parseDate(sen); if (!d || isNaN(d)) return '';
     const now = new Date(); let mo = (now.getUTCFullYear() - d.getUTCFullYear()) * 12 + now.getUTCMonth() - d.getUTCMonth(); if (now.getUTCDate() < d.getUTCDate()) mo--;
     const y = Math.floor(mo / 12), m = mo % 12;
     return d.getUTCDate().toString().padStart(2, '0') + ' ' + ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][d.getUTCMonth()] + ' ' + d.getUTCFullYear() + ' · ' + (y ? y + 'y ' : '') + m + 'm';
@@ -325,17 +332,28 @@
     const ini = p.name.split(/\s+/).filter(Boolean); const initials = ((ini[0] || '')[0] || '') + ((ini[1] || '')[0] || '');
     const together = p.id && !me ? flownWith(p.id).filter(x => x.id !== lastCrewFlight).length : 0;
     const open = 'crewPerson(\'' + esc(p.id) + '\',\'' + encodeURIComponent(p.name) + '\',\'' + esc(p.rank) + '\')';
+    const info = (p.id && window.CREWINFO) ? CREWINFO[p.id] : null;        // base + hire date from eCrew
+    const base = p.base || (info && info.base) || '';
+    const hire = (info && info.hire) ? seniority(info.hire) : (p.sen ? seniority(p.sen) : '');
     return '<div class="cw-card' + (me ? ' me' : '') + (p.rank === 'COB' ? ' cob' : '') + '">' +
       '<div class="cw-av ' + (deck ? 'dk' : 'cb') + '" onclick="' + open + '">' + esc(initials) + '<i class="' + (tvl ? 'tvl' : deck ? 'dk' : 'cb') + '">' + (tvl ? 'TVL' : esc(p.rank)) + '</i></div>' +
       '<div class="cw-main"><div class="cw-name" onclick="' + open + '">' + esc(p.name) + dotHTML(n.rating) +
         (p.ci ? (p.late ? ' <span class="cw-ci late">✓ C/I late</span>' : ' <span class="cw-ci">✓ C/I</span>') : '') + (me ? ' <span class="cw-you">YOU</span>' : '') + '</div>' +
-        '<div class="cw-tags">' + (p.rank === 'COB' ? '<span class="cw-rank">' + T('Observer', 'أوبزيرفر') + '</span>' : '') + (p.base ? '<span class="cw-base">⌂ ' + esc(p.base) + '</span>' : '') +
+        '<div class="cw-tags">' + (p.rank === 'COB' ? '<span class="cw-rank">' + T('Observer', 'أوبزيرفر') + '</span>' : '') + (base ? '<span class="cw-base">⌂ ' + esc(base) + '</span>' : '') +
         (p.id ? '<button class="cw-prn" onclick="copyText(\'' + p.id + '\')"><small>PRN</small> <b>' + esc(p.id) + '</b></button>' : '') + '</div>' +
-        (p.sen ? '<div class="cw-sen">🎖 ' + seniority(p.sen) + '</div>' : '') + '</div>' +
+        (hire ? '<div class="cw-sen">🎖 ' + hire + '</div>' : '') + '</div>' +
       '<div class="cw-side">' + (n.note ? '<button class="cw-btn note" onclick="' + open + '" title="Your note">✎</button>' : '') +
         (p.id && !me ? '<button class="cw-btn hist" onclick="' + open + '" title="Flown together">↺' + (together ? '<i>' + together + '</i>' : '') + '</button>' : '') + '</div></div>';
   }
   window.crewRow = line => crewCard(crewParse(line));
+  /* ================= Crew base + hire date (eCrew My File) ================= */
+  window.CREWINFO = {};
+  try { Object.assign(CREWINFO, JSON.parse(localStorage.getItem('sama-crewinfo') || '{}')); } catch (e) {}
+  window.loadCrewInfo = async function () {
+    if (!(window.P && P.token)) return;
+    try { const r = await fetch('/api/estaff/crewinfo', { headers: { Authorization: 'Bearer ' + P.token } }); const j = await r.json(); if (j && j.info) { Object.assign(CREWINFO, j.info); localStorage.setItem('sama-crewinfo', JSON.stringify(CREWINFO)); if (document.querySelector('.cw-card')) { const d = S.duties.find(x => x.id === lastCrewFlight); if (d) crewView(lastCrewFlight); } } } catch (e) {}
+  };
+  setTimeout(() => window.loadCrewInfo && loadCrewInfo(), 3000);
   /* ================= Swipe right from the left edge to go back ================= */
   const tabHist = [];
   if (typeof go === 'function') { const _go = go; window.go = function (t) { try { if (typeof tab !== 'undefined' && tab && tab !== t) { tabHist.push(tab); if (tabHist.length > 20) tabHist.shift(); } } catch (e) {} return _go.apply(this, arguments); }; }

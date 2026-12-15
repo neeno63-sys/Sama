@@ -26,8 +26,11 @@ async function esFinish(u, r, password) {
   // COBS (eCrew) uses the staff number + the same password; sign in now while we have it (it is not kept)
   const staff = String(u.u ? dec(u.u) : '').replace(/\D/g, '');
   if (password && staff) {
-    try { await estaff.cobsLogin(r.jar, staff, password); cobs = true; await estaff.cobsMap(r.jar); }
-    catch (e) { estaff.log('[cobs] sign-in failed: ' + (e.code || '') + ' ' + e.message); }
+    try {
+      await estaff.cobsLogin(r.jar, staff, password); cobs = true; await estaff.cobsMap(r.jar);
+      const mf = await estaff.cobsMyFile(r.jar);
+      if (mf && !mf.expired && (mf.base || mf.seniorityDate)) { u.crewInfo = u.crewInfo || {}; u.crewInfo[staff] = { base: mf.base || '', hire: mf.seniorityDate || '', t: Date.now() }; }
+    } catch (e) { estaff.log('[cobs] sign-in failed: ' + (e.code || '') + ' ' + e.message); }
   } else estaff.log('[cobs] not signed in: ' + (password ? '' : 'no password ') + (staff ? '' : 'no staff number'));
   u.esJar = enc(estaff.saveJar(r.jar)); u.cobs = cobs; delete u.es; save();
   return { ok: true, cobs, jar: estaff.saveJar(r.jar) };
@@ -373,7 +376,7 @@ async function api(req, res, url) {
         // a colleague's staff number from the roster crew lists, to test whether other files are visible
         const me = String(a.u.u ? dec(a.u.u) : '').replace(/\D/g, '');
         const other = (() => { for (const d of a.u.roster || []) { const m = String(d.crew || '').match(/ID (\d+)/g) || []; for (const x of m) { const id = x.slice(3); if (id !== me) return id; } } return me; })();
-        if (a.u.cobs) await estaff.cobsPersonProbe(jar, other, me).catch(e => console.log('[estaff] person', e.message));
+        if (a.u.cobs) { await estaff.cobsPersonProbe(jar, other, me).catch(e => console.log('[estaff] person', e.message)); await estaff.cobsPairingProbe(jar).catch(e => console.log('[estaff] pairing', e.message)); }
         a.u.esJar = enc(estaff.saveJar(jar)); save();
       } catch (e) { console.log('[estaff] targets', e.message); }
     }
@@ -440,6 +443,7 @@ async function api(req, res, url) {
     return send(res, 200, { ok: true });
   }
   if (url.pathname === '/api/estaff/prefetch' && req.method === 'POST') { const a = authed(req); if (!a) return send(res, 401, { error: 'auth' }); prefetchLoads(a).catch(() => {}); return send(res, 200, { ok: true }); }
+  if (url.pathname === '/api/estaff/crewinfo') { const a = authed(req); if (!a) return send(res, 401, { error: 'auth' }); return send(res, 200, { ok: true, info: a.u.crewInfo || {} }); }
   if (url.pathname === '/api/estaff/status') { const a = authed(req); if (!a) return send(res, 401, { error: 'auth' }); return send(res, 200, { connected: !!a.u.esJar }); }
   if (url.pathname === '/api/estaff/disconnect' && req.method === 'POST') { const a = authed(req); if (!a) return send(res, 401, { error: 'auth' }); delete a.u.es; delete a.u.esJar; ES_JARS.delete(a.id); save(); return send(res, 200, { ok: true }); }
   if (url.pathname === '/api/sync' && req.method === 'POST') { a.u.authFailed = false; await syncUser(a.id); return send(res, 200, view(a.u, -1)); }

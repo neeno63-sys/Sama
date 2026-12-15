@@ -316,6 +316,40 @@ async function cobsPersonProbe(jar, otherId, meId) {
   // log only: did it load, is it the right person, base present, seniority present (not the actual date)
   log('[person] id=' + (String(target) === String(meId) ? 'self' : 'other') + ' served=' + (r.onPage === String(target) ? 'match' : r.onPage ? 'DIFFERENT(' + (r.onPage === String(meId) ? 'own file' : '?') + ')' : 'unknown') + ' base=' + (r.base || 'none') + ' seniorityDate=' + (r.seniorityDate ? 'found' : 'none'));
 }
+
+// The user's OWN file from eCrew (eCrew ignores empId and always returns the signed-in user): base + hire date.
+async function cobsMyFile(jar) {
+  const r = await signIn({}, COBS + 'MyFile', jar);
+  if (/Account\/Login/i.test(r.url)) return { expired: true };
+  const h = r.html;
+  const sen = AFTER(h, 'Seniority Date');
+  const hdr = cellText((h.match(/>\s*([A-Z]{3})\s*,\s*[^<]{2,40}<\/[^>]+>/) || [])[0] || '');
+  const base = (hdr.match(/\b([A-Z]{3})\b/) || [])[1] || (AFTER(h, 'Base').match(/[A-Z]{3}/) || [''])[0];
+  return { base, seniorityDate: sen };
+}
+exports.cobsMyFile = cobsMyFile;
+
+// GetPairingWithDetails (seen in My File ajax) may list crew on a pairing WITH their base/seniority. Log structure only.
+async function cobsPairingProbe(jar) {
+  const r0 = await signIn({}, COBS + 'MyFile', jar);
+  const pn = (r0.html.match(/GetPairingWithDetails\?pairingNo=(\d+)/) || [])[1];
+  if (!pn) return log('[pairing] no pairingNo on My File');
+  try {
+    const res = await request(jar, COBS + 'CrewDuty/GetPairingWithDetails?pairingNo=' + pn, { headers: { 'X-Requested-With': 'XMLHttpRequest', Accept: 'application/json, text/javascript, */*' } });
+    const t = await res.text(), ct = res.headers.get('content-type') || '';
+    let shape = '';
+    try {
+      const j = JSON.parse(t);
+      const walk = (o, d) => { if (!o || typeof o !== 'object' || d > 3) return []; if (Array.isArray(o)) return o[0] ? walk(o[0], d + 1) : []; return Object.keys(o).flatMap(k => (o[k] && typeof o[k] === 'object') ? [k + (Array.isArray(o[k]) ? '[]' : '{}'), ...walk(o[k], d + 1).map(x => k + '.' + x)] : [k]); };
+      const keys = [...new Set(walk(j, 0))];
+      const interesting = keys.filter(k => /base|senior|join|hire|date|rank|staff|name|crew/i.test(k));
+      shape = 'keys(crew-ish)=' + interesting.slice(0, 40).join(',');
+    } catch (e) { shape = 'text=' + cellText(t).slice(0, 150); }
+    log('[pairing] → ' + res.status + ' ' + ct.split(';')[0] + ' bytes=' + t.length + ' ' + shape);
+  } catch (e) { log('[pairing] failed ' + e.message); }
+}
+exports.cobsPairingProbe = cobsPairingProbe;
+
 exports.cobsPerson = cobsPerson; exports.cobsPersonProbe = cobsPersonProbe;
 exports.cobsCrewProbe = cobsCrewProbe;
 exports.flightCapacity = flightCapacity; exports.tables = tables;
