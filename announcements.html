@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Announcements · Sama</title>
+<style>
+  :root{--bg:#0b0f14;--card:#121821;--line:#1f2a37;--txt:#e7edf5;--mut:#8b98a9;--gd:#3ddc97;--del:#4cc2ff;--rec:#b58cff;--ref:#ffc65c}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--txt);font-family:system-ui,-apple-system,Segoe UI,Tahoma,sans-serif;padding:18px}
+  h1{font-size:22px;margin:4px 0 2px}
+  .sub{color:var(--mut);font-size:13px;margin-bottom:14px}
+  .filters{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 18px}
+  .filters button{background:var(--card);border:1px solid var(--line);color:var(--txt);padding:7px 12px;border-radius:999px;font-size:13px;cursor:pointer}
+  .filters button.on{border-color:var(--gd);color:var(--gd)}
+  h2{font-size:15px;margin:22px 0 8px;color:var(--mut);letter-spacing:.05em;text-transform:uppercase}
+  .item{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:8px;display:grid;grid-template-columns:4px 1fr;gap:10px}
+  .bar{border-radius:4px}
+  .tag{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.05em;padding:2px 8px;border-radius:999px;margin-bottom:6px}
+  .t-FAIC{background:#3ddc9722;color:var(--gd)}
+  .t-DEL{background:#4cc2ff22;color:var(--del)}
+  .t-REC{background:#b58cff22;color:var(--rec)}
+  .t-REF{background:#ffc65c22;color:var(--ref)}
+  .en{font-weight:600;font-size:15px}
+  .ar{direction:rtl;font-size:14px;color:var(--mut);margin-top:3px;text-align:right}
+  .when{color:var(--mut);font-size:12px;margin-top:6px}
+  .hidden{display:none}
+  .note{color:#c9d3df;font-size:13px;margin-top:6px}
+  .removed{margin-top:26px;border:1px dashed var(--line);border-radius:14px;padding:12px 14px;color:var(--mut);font-size:13px}
+</style>
+</head>
+<body>
+<h1>Announcements</h1>
+<div class="sub">Grouped by flight phase · English + Arabic titles · Who makes it · Expired items removed</div>
+
+<div class="filters">
+  <button class="on" data-f="ALL">All</button>
+  <button data-f="FAIC">GD / FAIC</button>
+  <button data-f="DEL">Delegated crew</button>
+  <button data-f="REC">Pre-recorded</button>
+  <button data-f="REF">Reference</button>
+</div>
+
+<div id="list"></div>
+
+<div class="removed">
+  Removed as expired: <b>Movember 2026 (20–30 Nov 2026)</b> · <b>Umrah campaign (4 Feb – 26 Mar 2026)</b>.<br>
+  Reversible: tell me and I will bring them back.
+</div>
+
+<script>
+const LABEL = { FAIC:'GD / FAIC', DEL:'Delegated crew', REC:'Pre-recorded', REF:'Reference' };
+const SECTIONS = [
+ ['Before departure', [
+  {t:'FAIC', en:'Assigned seats (guests not complying)', ar:'إعلان المقاعد المعينة للضيوف', when:'When boarding is stopped', note:'Pre-recorded, or made by cabin crew if not available.'},
+  {t:'FAIC', en:'Welcome announcement', ar:'إعلان الترحيب', when:'After boarding, before doors close', note:'Made by the FAIC. Include captain, route, flying time, SkyTeam members, and third-language line.'},
+  {t:'DEL', en:'Welcome announcement (delegated)', ar:'إعلان الترحيب (مفوّض)', when:'After boarding, before doors close', note:'Same script, made by the delegated cabin crew on behalf of the FAIC.'},
+  {t:'FAIC', en:'Delay: departure delayed 5 min or more', ar:'إعلان تأخير الإقلاع (5 دقائق أو أكثر)', when:'When departure is delayed', note:'Apology and thanks for patience.'},
+  {t:'FAIC', en:'Delay: departure delayed but on time arrival', ar:'تأخير الإقلاع لكن الوصول في الوقت', when:'Delayed departure, on-time arrival', note:''},
+  {t:'FAIC', en:'Delay: arrival delayed 5 min or more', ar:'إعلان تأخير الوصول', when:'In flight, when arrival is late', note:''},
+  {t:'FAIC', en:'Arriving ahead of schedule', ar:'الوصول قبل الموعد', when:'Early arrival', note:'Applies even if there was an initial delay.'},
+  {t:'FAIC', en:'Delayed deplaning (when applicable)', ar:'تأخير نزول الضيوف', when:'Waiting at the stand', note:'Add the reason only if the PIC gives it.'},
+  {t:'REC', en:'Safety procedures (explanation)', ar:'شرح إجراءات السلامة', when:'Before take-off', note:'Pre-recorded, or made by crew.'},
+  {t:'REC', en:'Demonstration for safety procedures', ar:'عرض إجراءات السلامة', when:'Before take-off', note:'Safety video is played manually by the FAIC after all guests board.'},
+  {t:'REC', en:'Travel prayer introduction', ar:'دعاء السفر', when:'Before take-off', note:'Pre-recorded, or made by crew.'},
+  {t:'FAIC', en:'Inoperative internet service', ar:'تعطل خدمة الإنترنت', when:'Whole aircraft', note:''},
+  {t:'FAIC', en:'Inoperative in-flight entertainment', ar:'تعطل نظام الترفيه الجوي', when:'Whole aircraft', note:''},
+  {t:'REF', en:'Third-language announcements by destination', ar:'اللغة الثالثة حسب الوجهة', when:'Reference', note:'French (CDG, GVA, CMN, TUN, ALG), German (FRA, MUC), Tagalog (MNL), Malay (CGK, KUL), Chinese (CAN), Turkish (IST, ESB), Urdu (BOM, DEL, LKO, Pakistan), Tamil (CMB, MAA), Malayalam (COK, CCJ), Spanish (MAD), Italian (FCO, MXP), Bengali (DAC).'},
+  {t:'REF', en:'Exceptional requirements for outbound flights (29th update)', ar:'المتطلبات الاستثنائية للرحلات الصادرة', when:'Check before every flight', note:'Table A: pre-flight, onboard, and layover requirements by destination (Bangladesh, China, India, Indonesia, Malaysia, Maldives, Philippines, Singapore, Mauritius, Ethiopia, USA).'},
+ ]],
+ ['Taxi, take-off and climb', [
+  {t:'REC', en:'Seat belt sign off, during flight', ar:'إطفاء إشارة ربط الأحزمة أثناء الطيران', when:'After take-off', note:''},
+  {t:'FAIC', en:'Guest service: one, two, or three meal services (Band 2 and above, Boeing only)', ar:'إعلان درجة الضيافة بعد الإقلاع (طائرات بوينغ، الفئة 2 فما فوق)', when:'In flight, after seat belt sign off', note:'Made by the FAIC or PA-qualified crew. Script depends on meal services done (1, 2, or 3).'},
+  {t:'DEL', en:'Economy after take-off (Band 2 and above)', ar:'إعلان الدرجة السياحية بعد الإقلاع', when:'In flight, after seat belt sign off', note:'Made by SNF or PA-qualified crew. Script depends on meal services done.'},
+  {t:'REC', en:'Currency declaration (flights to KSA)', ar:'إفصاح عن العملة', when:'After take-off, right after seat belt sign off', note:'Above 40,000 SAR or equivalent.'},
+  {t:'REC', en:'Electronic devices switch-off (on captain request)', ar:'إطفاء الأجهزة الإلكترونية (عند طلب قائد الطائرة)', when:'Captain request only', note:''},
+  {t:'REC', en:'Mobile phones: switch to flight mode', ar:'حظر استخدام الهاتف الجوال', when:'Before departure', note:''},
+  {t:'REC', en:'Air turbulence: return to seat', ar:'المتغيرات الجوية', when:'During turbulence', note:'Economy cabin only. A pop-up is shown in premium cabins.'},
+  {t:'REC', en:'Request for a doctor', ar:'طلب طبيب', when:'Medical need', note:'Pre-recorded, or made by crew.'},
+ ]],
+ ['Cruise and service', [
+  {t:'REC', en:'Fueling announcement', ar:'إعلان التزود بالوقود', when:'During fueling', note:'Pre-recorded, or made by crew after coordination with the PIC.'},
+  {t:'REC', en:'Iftar and Imsak (Ramadan)', ar:'الإفطار والإمساك (خلال رمضان)', when:'Ramadan flights', note:''},
+  {t:'REC', en:'Ihram Meeqat: 30 min before and passing', ar:'ميقات الإحرام (قبل 30 دقيقة وعند المرور)', when:'Inbound Umrah routes', note:''},
+  {t:'REC', en:'Hajj flights (inbound)', ar:'رحلات الحج (الوصول للمملكة)', when:'Inbound Hajj flights', note:'Stay seated when guests hold a Hajj visa.'},
+  {t:'REC', en:'Guests standing during taxi', ar:'قيام الضيوف أثناء تحرك الطائرة', when:'Taxi', note:'Made by FAIC after arrival, repeated if guests do not comply.'},
+  {t:'REC', en:'Internet and mobile phone service', ar:'خدمة الإنترنت والهاتف الجوال', when:'After welcome, when GSM and Internet are equipped', note:''},
+  {t:'REC', en:'Portable electronic device sign on/off', ar:'إشارة الأجهزة الإلكترونية المحمولة', when:'In flight', note:''},
+  {t:'REF', en:'Activation of onboard high-speed internet', ar:'تفعيل الإنترنت عالي السرعة', when:'After connectivity check', note:'Only if the portal shows "Activate Free WiFi". Do not make it if it says unavailable.'},
+  {t:'FAIC', en:'Additional baggage identification after boarding (no show)', ar:'تحديد الأمتعة بعد الصعود (عدم الحضور)', when:'When no-show guests are found', note:'Captain requests physical baggage identification.'},
+  {t:'REC', en:'Entry cards (international flights to KSA)', ar:'بطاقات الدخول', when:'After take-off, before distribution', note:''},
+  {t:'REC', en:'Currency declaration: flights to KSA (over 40,000 SAR)', ar:'الإفصاح عن العملة', when:'After seat belt sign off', note:''},
+  {t:'REC', en:'Seat belt sign on, in preparation for landing', ar:'إضاءة إشارة ربط الأحزمة (استعداداً للهبوط)', when:'Approx. 20 min before landing', note:''},
+  {t:'REC', en:'Mobile phone sign on, preparation for landing', ar:'إضاءة إشارة الأجهزة المحمولة (استعداداً للهبوط)', when:'Before landing', note:''},
+  {t:'REC', en:'Portable device sign on, restricted area', ar:'إشارة الأجهزة في منطقة محظورة', when:'Passing restricted airspace', note:''},
+  {t:'REC', en:'Insecticide spray (where required)', ar:'رش المعقم الطبي', when:'Where authorities require', note:''},
+  {t:'REC', en:'Transit guests: taking assigned seats (new boarding)', ar:'الطلب من الضيوف العابرين الجلوس في مقاعدهم', when:'Transit stop', note:''},
+ ]],
+ ['Before landing', [
+  {t:'REC', en:'Pre-top of descent (10 minutes before)', ar:'قبل بدء الهبوط (10 دقائق)', when:'10 min before top of descent', note:'Pre-recorded, or made by crew.'},
+  {t:'REC', en:'Seat belt sign on (20,000 ft / 20 min before arrival)', ar:'إشارة ربط الأحزمة (20,000 قدم)', when:'20,000 ft', note:''},
+  {t:'DEL', en:'Landing announcement (cabin crew)', ar:'إعلان الهبوط (طاقم المقصورة)', when:'After landing', note:'Local time and temperature. Remain seated until the seat belt sign is off.'},
+  {t:'REF', en:'Transit arrival: ground time about one hour', ar:'الرحلات المواصلة (يضاف للإعلان السابق)', when:'Transit only', note:'Added to the landing announcement.'},
+ ]],
+ ['After landing', [
+  {t:'FAIC', en:'Landing announcement (FAIC)', ar:'إعلان الهبوط (مدير المقصورة)', when:'After landing', note:'Local time, temperature, and thanks to guests.'},
+  {t:'REC', en:'Landing video (manual by FAIC after seat belt sign ON)', ar:'فيديو الهبوط', when:'Before landing', note:''},
+  {t:'FAIC', en:'Arrival in Saudi airspace (day flights)', ar:'دخول الطائرة لأجواء المملكة (رحلات النهار)', when:'After coordination with PIC', note:'Made by Saudi national GD. Non-Saudi GD uses the non-Saudi version.'},
+  {t:'FAIC', en:'Arrival in Saudi airspace (night flights)', ar:'دخول الطائرة لأجواء المملكة (رحلات الليل)', when:'Night, before landing', note:'Made by Saudi GD after guests rest, before the landing announcement.'},
+  {t:'DEL', en:'Arrival in Saudi airspace (cabin crew version)', ar:'دخول الطائرة لأجواء المملكة (طاقم المقصورة)', when:'Day or night', note:'Saudi cabin crew version, same as GD script.'},
+  {t:'REF', en:'No smoking policy (in Kingdom airports)', ar:'حظر التدخين في مطارات المملكة', when:'After landing, inbound flights', note:''},
+  {t:'REF', en:'Code share: Air France, Alitalia, Air Europa, Kenya Airways, China Southern', ar:'إعلان الرمز التشغيلي المشترك', when:'After welcome, on listed routes', note:'Each airline has its own script. China Southern lists the routes.'},
+  {t:'REC', en:'Arrival video on outbound flights to USA (LAX, IAD, JFK)', ar:'فيديو الوصول للرحلات المتجهة للولايات المتحدة', when:'Before landing, after seat belt sign ON landing video', note:'Played manually by FAIC from IFE. PA volume max 30%.'},
+  {t:'REF', en:'Landing announcement: Toronto Pearson (YYZ, effective 30 Apr 2025)', ar:'إعلان الهبوط: مطار تورنتو بيرسون', when:'Replaces the standard landing announcement', note:'Immigration and customs steps for Toronto arrivals.'},
+  {t:'REF', en:'India: ATITHI 2.0 digital customs declaration', ar:'الهند: تعبئة نموذج ATITHI 2.0', when:'After take-off on flights to India', note:'Ebola screening notice and self-declaration form (Air Suvidha) for India.'},
+  {t:'REF', en:'Maldives: entry form and prohibited items (during flight)', ar:'المالديف: نموذج الدخول والمواد الممنوعة', when:'During flight', note:'Prohibited items and currency above USD 10,000 must be declared.'},
+  {t:'REF', en:'Singapore: arrival card and transit rescreening', ar:'سنغافورة: بطاقة الوصول والتفتيش للعابرين', when:'Before take-off, during flight, before landing', note:'Transit guests deplane with carry-on and undergo security rescreening.'},
+  {t:'REF', en:'China: pre-arrival card 48 hours before arrival', ar:'الصين: بطاقة الوصول المسبقة (48 ساعة قبل الوصول)', when:'After welcome', note:'Foreign passport holders use the Foreigner Arrival Card on WeChat or Alipay.'},
+  {t:'REF', en:'Ethiopia: travelers health screening form', ar:'إثيوبيا: نموذج فحص المسافرين الصحي', when:'After take-off', note:'For guests who traveled from listed African countries.'},
+  {t:'REF', en:'USA: no food permitted (all US stations)', ar:'الولايات المتحدة: منع الطعام (كل المحطات)', when:'Before seat belt sign ON for landing', note:'Cabin crew final collection of food before landing.'},
+  {t:'REF', en:'Indonesia: All Indonesia self-declaration (effective 1 Sep 2025)', ar:'إندونيسيا: نموذج الإقرار الذاتي', when:'Before seat belt sign ON for landing', note:''},
+  {t:'REF', en:'Currency declaration: Qatar and UAE', ar:'إعلان العملات: قطر والإمارات', when:'Before landing', note:'Qatar: above 50,000 QAR. UAE: above AED 60,000.'},
+  {t:'REC', en:'Deplaning from the rear (landing announcement)', ar:'نزول الضيوف العابرين', when:'After ground personnel confirm', note:''},
+  {t:'REC', en:'Pre-recorded: Transit guests, checking travel documents', ar:'التحقق من وثائق السفر (العابرين)', when:'When ground personnel request', note:''},
+ ]],
+];
+
+const list = document.getElementById('list');
+function render(f){
+  list.innerHTML = '';
+  SECTIONS.forEach(([name, items]) => {
+    const shown = items.filter(i => f==='ALL' || i.t===f);
+    if(!shown.length) return;
+    const h = document.createElement('h2'); h.textContent = name; list.appendChild(h);
+    shown.forEach(i => {
+      const d = document.createElement('div'); d.className = 'item';
+      d.innerHTML = '<div class="bar" style="background:var(--'+(i.t==='FAIC'?'gd':i.t==='DEL'?'del':i.t==='REC'?'rec':'ref')+')"></div>' +
+        '<div><span class="tag t-'+i.t+'">'+LABEL[i.t]+'</span>' +
+        '<div class="en">'+i.en+'</div><div class="ar">'+i.ar+'</div>' +
+        '<div class="when">'+i.when+'</div>' + (i.note?'<div class="note">'+i.note+'</div>':'') + '</div>';
+      list.appendChild(d);
+    });
+  });
+}
+document.querySelectorAll('.filters button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.filters button').forEach(x => x.classList.remove('on'));
+  b.classList.add('on'); render(b.dataset.f);
+});
+render('ALL');
+</script>
+</body>
+</html>
