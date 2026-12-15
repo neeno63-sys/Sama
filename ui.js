@@ -338,26 +338,51 @@
   if (typeof alarmEvents === 'function') { const _ae = alarmEvents; window.alarmEvents = function () { return _ae().filter(a => !(a.d && a.d.cont && !/snooze/.test(a.key || ''))); }; }
   /* ================= eStaff (company site) — for passenger loads ================= */
   window.openEstaff = async function () {
-    const has = await (window.samaVault ? samaVault.load('estaff') : null);
-    modal('eStaff · Loads', '<div class="small muted">' + T('Sign in with your Saudia eStaff (Microsoft) account so Sama can read flight loads for your duties. Your login is stored encrypted on this phone and on the Sama server, and is only used to open eStaff for you.', '') + '</div>' +
-      (has ? '<div class="ci-sum"><i class="ci-ok">✓</i> ' + T('Saved: ', 'محفوظ: ') + esc(has.username) + '</div>' : '') +
-      '<form id="esform" class="stack" onsubmit="event.preventDefault();esConnect()" autocomplete="on"><input name="username" type="email" autocomplete="username" placeholder="eStaff email (name@saudia.com)" value="' + esc(has ? has.username : '') + '" required><input name="password" type="password" autocomplete="current-password" placeholder="Password" required>' +
-      '<button class="btn primary" type="submit">' + T('Connect eStaff', 'ربط') + '</button></form><div id="esmsg" class="small"></div>' +
-      (has ? '<button class="ghost-btn" onclick="esForget()">' + T('Remove eStaff login', 'حذف') + '</button>' : ''));
+    const saved = await (window.samaVault ? samaVault.load('estaff') : null);
+    let st = {}; try { st = await (await fetch('/api/estaff/status', { headers: { Authorization: 'Bearer ' + P.token } })).json(); } catch (e) {}
+    modal('eStaff', '<div class="small muted">' + T('Sign in once with your Saudia eStaff (Microsoft) account and approve it in Microsoft Authenticator. Sama keeps only the signed-in session, never your password.', '') + '</div>' +
+      (st.connected ? '<div class="ci-sum"><i class="ci-ok">✓</i> ' + T('Connected', 'مربوط') + (saved ? ' · ' + esc(saved.username) : '') + '</div>' : '') +
+      '<form id="esform" class="stack" onsubmit="event.preventDefault();esConnect()" autocomplete="on"><input name="username" type="email" autocomplete="username" placeholder="eStaff email (name@saudia.com)" value="' + esc(saved ? saved.username : '') + '" required><input name="password" type="password" autocomplete="current-password" placeholder="Password" required>' +
+      '<button class="btn primary" type="submit" id="esbtn">' + T(st.connected ? 'Reconnect eStaff' : 'Connect eStaff', 'ربط') + '</button></form><div id="esmsg" class="small"></div>' +
+      (st.connected ? '<button class="ghost-btn" onclick="esForget()">' + T('Disconnect eStaff', 'فصل') + '</button>' : ''));
   };
-  window.esConnect = async function (silent) {
-    const f = document.getElementById('esform'), m = document.getElementById('esmsg');
-    const creds = f ? { username: f.username.value.trim(), password: f.password.value } : await samaVault.load('estaff');
-    if (!creds) return;
-    if (m) m.textContent = T('Signing in to eStaff… this can take up to a minute.', '');
+  const esApi = async (path, body) => { const r = await fetch('/api/estaff/' + path, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + P.token }, body: JSON.stringify(body || {}) }); return { ok: r.ok, j: await r.json().catch(() => ({})) }; };
+  const esSay = (html, color) => { const m = document.getElementById('esmsg'); if (m) m.innerHTML = '<span style="color:' + (color || 'inherit') + '">' + html + '</span>'; };
+  const esDone = async username => { await samaVault.save('estaff', { username }); esSay(T('Connected ✓ Sama can now read eStaff for you.', ''), '#3ddc97'); const b = document.getElementById('esbtn'); if (b) b.disabled = false; };
+  window.esConnect = async function () {
+    const f = document.getElementById('esform'); if (!f) return;
+    const username = f.username.value.trim(), password = f.password.value, b = document.getElementById('esbtn');
+    if (b) b.disabled = true;
+    esSay(T('Signing in to eStaff…', ''));
     try {
-      const r = await fetch('/api/estaff/connect', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + P.token }, body: JSON.stringify(creds) });
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok) { if (m) m.innerHTML = '<span style="color:#ff7a59">' + esc(j.error || 'Failed') + '</span>'; return false; }
-      await samaVault.save('estaff', creds);
-      if (m) m.innerHTML = '<span style="color:#3ddc97">' + T('Connected ✓ Now open 🔔 → Diagnostics and send it so loads can be wired up.', '') + '</span>';
-      return true;
-    } catch (e) { if (m) m.textContent = e.message; return false; }
+      const { ok, j } = await esApi('connect', { username, password });
+      f.password.value = '';
+      if (!ok) { if (b) b.disabled = false; return esSay(esc(j.error || 'Failed'), '#ff7a59'); }
+      if (j.ok) return esDone(username);
+      if (j.mfa) {
+        if (j.needCode) {
+          esSay('<b>' + T('Enter the code from Microsoft Authenticator', '') + '</b><div class="row" style="gap:8px;margin-top:8px"><input id="escode" inputmode="numeric" autocomplete="one-time-code" placeholder="123456" style="flex:1"><button class="btn primary" onclick="esCode()">' + T('Verify', 'تحقق') + '</button></div>');
+          window._esUser = username; return;
+        }
+        esSay('<div class="es-mfa"><b>' + T('Approve the sign-in in Microsoft Authenticator', '') + '</b>' + (j.number ? '<div class="es-num">' + esc(String(j.number)) + '</div><small>' + T('Type this number in Authenticator', '') + '</small>' : '<small>' + T('Open Authenticator on your phone and tap Approve', '') + '</small>') + '<small id="eswait">' + T('Waiting…', '') + '</small></div>');
+        for (let i = 0; i < 60; i++) {
+          await new Promise(r => setTimeout(r, 3000));
+          const p = await esApi('mfa');
+          if (!p.ok) { if (b) b.disabled = false; return esSay(esc(p.j.error || 'Failed'), '#ff7a59'); }
+          if (p.j.ok) return esDone(username);
+          const w = document.getElementById('eswait'); if (w) w.textContent = T('Waiting… ', '') + (i + 1) * 3 + 's';
+          if (!document.getElementById('esmsg')) return; // sheet closed
+        }
+        if (b) b.disabled = false; esSay(T('Approval timed out, try again', ''), '#ff7a59');
+      }
+    } catch (e) { if (b) b.disabled = false; esSay(esc(e.message), '#ff7a59'); }
+  };
+  window.esCode = async function () {
+    const c = (document.getElementById('escode') || {}).value; if (!c) return;
+    const p = await esApi('mfa', { code: c });
+    if (p.ok && p.j.ok) return esDone(window._esUser || '');
+    if (p.ok && p.j.pending) return esSay(T('Still waiting… tap Verify again', ''));
+    esSay(esc(p.j.error || 'Failed'), '#ff7a59'); const b = document.getElementById('esbtn'); if (b) b.disabled = false;
   };
   window.esForget = async function () { try { await fetch('/api/estaff/disconnect', { method: 'POST', headers: { Authorization: 'Bearer ' + P.token } }); } catch (e) {} await samaVault.drop('estaff'); closeModal(); miniToast(T('eStaff login removed', '')); };
   // Diagnostics: field names/codes only (no personal data) so the user can paste them to support
@@ -625,7 +650,7 @@
       if (nav) { nav.querySelectorAll('button').forEach(b => { if ((b.getAttribute('onclick') || '').includes("'pay'")) b.remove(); }); nav.style.gridTemplateColumns = 'repeat(' + nav.children.length + ',1fr)'; }
       if (tab === 'more') {
         const g = document.querySelector('#main .grid2');
-        if (g && !document.getElementById('paytile')) { const t = document.createElement('div'); t.innerHTML = tile('pay', T('Pay & allowances', 'البدلات'), T('Calculator', 'الحاسبة'), "go('pay')"); const el = t.firstElementChild; el.id = 'paytile'; g.prepend(el); const nt = document.createElement('div'); nt.innerHTML = tile('users', T('Crew notes', 'ملاحظات الزملاء'), T('Dots & history', 'النقاط والسجل'), 'openCrewNotes()'); g.prepend(nt.firstElementChild); const s2 = document.createElement('div'); s2.innerHTML = tile('map', T('Stations', 'المحطات'), T('Weather, hotel, notes', 'الطقس، الفندق، ملاحظات'), 'openStations()'); g.prepend(s2.firstElementChild); const e2 = document.createElement('div'); e2.innerHTML = tile('pay', T('Expenses', 'المصاريف'), T('Layover spending', 'مصاريف المبيت'), 'openExpenses()'); g.prepend(e2.firstElementChild); const l2 = document.createElement('div'); l2.innerHTML = tile('chart', T('My logbook', 'سجلي'), T('Yearly stats', 'إحصائيات سنوية'), 'openLogbook()'); g.prepend(l2.firstElementChild); const f2 = document.createElement('div'); f2.innerHTML = tile('users', T('Share with family', 'مشاركة مع الأهل'), T('Read-only link', 'رابط للعرض فقط'), 'openFamilyShare()'); g.prepend(f2.firstElementChild); const c2 = document.createElement('div'); c2.innerHTML = tile('calendar', T('Calendar sync', 'مزامنة التقويم'), T('Auto-updating', 'يتحدّث تلقائيًا'), 'openCalSync()'); g.prepend(c2.firstElementChild); const es = document.createElement('div'); es.innerHTML = tile('plane', T('eStaff · Loads', 'eStaff'), T('Connect company login', 'ربط حساب الشركة'), 'openEstaff()'); g.prepend(es.firstElementChild); }
+        if (g && !document.getElementById('paytile')) { const t = document.createElement('div'); t.innerHTML = tile('pay', T('Pay & allowances', 'البدلات'), T('Calculator', 'الحاسبة'), "go('pay')"); const el = t.firstElementChild; el.id = 'paytile'; g.prepend(el); const nt = document.createElement('div'); nt.innerHTML = tile('users', T('Crew notes', 'ملاحظات الزملاء'), T('Dots & history', 'النقاط والسجل'), 'openCrewNotes()'); g.prepend(nt.firstElementChild); const s2 = document.createElement('div'); s2.innerHTML = tile('map', T('Stations', 'المحطات'), T('Weather, hotel, notes', 'الطقس، الفندق، ملاحظات'), 'openStations()'); g.prepend(s2.firstElementChild); const e2 = document.createElement('div'); e2.innerHTML = tile('pay', T('Expenses', 'المصاريف'), T('Layover spending', 'مصاريف المبيت'), 'openExpenses()'); g.prepend(e2.firstElementChild); const l2 = document.createElement('div'); l2.innerHTML = tile('chart', T('My logbook', 'سجلي'), T('Yearly stats', 'إحصائيات سنوية'), 'openLogbook()'); g.prepend(l2.firstElementChild); const f2 = document.createElement('div'); f2.innerHTML = tile('users', T('Share with family', 'مشاركة مع الأهل'), T('Read-only link', 'رابط للعرض فقط'), 'openFamilyShare()'); g.prepend(f2.firstElementChild); const c2 = document.createElement('div'); c2.innerHTML = tile('calendar', T('Calendar sync', 'مزامنة التقويم'), T('Auto-updating', 'يتحدّث تلقائيًا'), 'openCalSync()'); g.prepend(c2.firstElementChild); const es = document.createElement('div'); es.innerHTML = tile('plane', T('eStaff', 'eStaff'), T('Loads & lines (company login)', 'ربط حساب الشركة'), 'openEstaff()'); g.prepend(es.firstElementChild); }
       }
     } catch (e) {}
   };
@@ -697,6 +722,8 @@
     '.cw-card.cob{border:1.5px solid #c58bff;background:linear-gradient(135deg,#7b3fe42b,#ff8bd61a);box-shadow:0 0 0 3px #b06bff14}.cw-card.cob .cw-av{background:#b06bff33;color:#e2c6ff}.cw-card.cob .cw-av i{background:#9b4dff}.cw-card.cob .cw-rank{color:#e2c6ff;background:#9b4dff33}',
     '.cw-obs-h{display:flex;align-items:center;gap:7px;margin:12px 2px 2px;font-weight:800;font-size:13px;color:#d6a8ff}.cw-obs-h i{font-style:normal;background:#9b4dff44;border-radius:50%;min-width:20px;height:20px;display:grid;place-items:center;font-size:10.5px;color:#fff}.cw-obs-h small{margin-inline-start:auto;color:#b98ce8;font-weight:700;font-size:11px}.cob-chip{border-color:#c58bff!important;color:#e2c6ff}',
     'html,body{overflow-x:clip;max-width:100%}#dialog{overflow-x:hidden}#dialog .modal{max-width:100%;overflow-x:hidden}#dialog .row{min-width:0}#dialog .row>b,#dialog .row>span{min-width:0;overflow-wrap:anywhere}#dialog .row>b{text-align:end}#dialog .btn{white-space:normal;min-width:0}#dialog .grid2>*{min-width:0}',
+    '.es-mfa{display:grid;gap:6px;justify-items:center;text-align:center;border:1px solid #4cc2ff55;border-radius:14px;padding:14px;margin-top:8px;background:#4cc2ff0f}.es-num{font-size:44px;font-weight:900;letter-spacing:4px;color:#4cc2ff;line-height:1}',
+    'input,select,textarea{font-size:16px!important}#dialog input,#dialog select{max-width:100%;box-sizing:border-box;width:100%}#dialog .row input{width:auto}#onboard input{max-width:100%;box-sizing:border-box}',
     '.ci-ok{display:inline-grid;place-items:center;width:16px;height:16px;border-radius:50%;background:#3ddc97;color:#04120b;font-style:normal;font-size:10px;font-weight:900;margin-inline-end:7px;vertical-align:1px}.ci-ok.ci-late{background:#ff9f43;color:#1a0d00}.ci-late-sum{margin-inline-start:auto;color:#ffb46b;display:inline-flex;align-items:center}.ci-sum{display:flex;align-items:center;gap:4px;background:#3ddc9712;border:1px solid #3ddc9744;color:#7ff0bd;border-radius:11px;padding:8px 11px;font-size:13px;font-weight:700}',
     '.crew-row.tvl{opacity:.75}.crew-row.tvl .rk{background:#ff8a3d22!important;color:#ff9f5a!important}h3.pos-h{color:#ff9f5a!important}.crew-row.me .nm{color:#4cc2ff}',
     '.crew-row{display:grid;grid-template-columns:44px minmax(0,1fr) auto;align-items:center;gap:10px;padding:11px 2px;font-size:14px;direction:ltr}.crew-row>span[style]{display:none}.crew-row .rk{font-size:12px;font-weight:800;color:var(--mint);background:#4cc2ff1a;border-radius:7px;padding:3px 0;text-align:center;min-width:0}.crew-row .nm{font-weight:600;font-size:13.5px;letter-spacing:.2px;white-space:normal;overflow:visible;line-height:1.3}.crew-row .bs{display:none}',

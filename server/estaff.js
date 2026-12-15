@@ -28,18 +28,21 @@ const form = o => new URLSearchParams(o).toString();
 const post = (jar, url, data, extra = {}) => request(jar, url, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', ...extra }, body: form(data) });
 const host = u => { try { return new URL(u).host + new URL(u).pathname; } catch (e) { return '?'; } };
 
-async function signIn({ username, password }, start = HOME, jar = new Jar()) {
-  let res = await request(jar, start), url = res.url || start, html = await res.text();
+async function signIn(creds, start = HOME, jar = new Jar()) {
+  const res = await request(jar, start), url = res.url || start, html = await res.text();
   log('start → ' + res.status + ' ' + host(url));
-  let posted = 0;
-  for (let step = 0; step < 12; step++) {
+  return drive(creds || {}, jar, res, url, html);
+}
+async function drive({ username, password }, jar, res, url, html, posted = 0) {
+  for (let step = 0; step < 14; step++) {
     const cfg = cfgOf(html);
     if (cfg) {
       const pg = cfg.pgid || cfg.sPageId || '';
       log('ms page=' + pg + (cfg.sErrorCode ? ' err=' + cfg.sErrorCode : '') + (cfg.urlPost ? ' post=' + host(new URL(cfg.urlPost, 'https://login.microsoftonline.com').href) : ''));
       // 50058 = 'no one signed in yet' on the first page: normal, carry on and sign in. Real errors only count after we sent the password.
       if (cfg.sErrorCode && (posted || !/^(50058|16000|50072|50074|50076)$/.test(String(cfg.sErrorCode))) && String(cfg.sErrorCode) !== '50058') { const c = String(cfg.sErrorCode); const e = new Error('MS ' + c); e.code = /^(50126|50034)$/.test(c) ? 'AUTH' : /^(50074|50076|50079|50072)$/.test(c) ? 'MFA' : /^(50053)$/.test(c) ? 'LOCKED' : 'MS'; throw e; }
-      if (/ConvergedTFA|ConvergedProofUp|ConvergedChangePassword|ConvergedRemoteConnect/i.test(pg)) { const e = new Error('MFA'); e.code = 'MFA'; log('needs extra verification: ' + pg); throw e; }
+      if (/ConvergedTFA/i.test(pg)) { const e = new Error('MFA'); e.code = 'MFA'; e.state = { jar, cfg, url, username }; log('needs approval: methods=' + (cfg.arrUserProofs || []).map(p => p.authMethodId + (p.isDefault ? '*' : '')).join(',')); throw e; }
+      if (/ConvergedProofUp|ConvergedChangePassword|ConvergedRemoteConnect/i.test(pg)) { const e = new Error('Microsoft asks for a setup step (' + pg + '); finish it once in a browser'); e.code = 'SETUP'; throw e; }
       const ctx = cfg.sCtx, flow = cfg.sFT, canary = cfg.canary, base = 'https://login.microsoftonline.com';
       if (/KmsiInterrupt/i.test(pg)) { res = await post(jar, base + '/kmsi', { LoginOptions: '1', type: '28', ctx, hpgrequestid: cfg.sessionId || '', flowToken: flow, canary, i19: '1000' }); }
       else if (cfg.urlPost && /Converged.*Sign|ConvergedSignIn|Login/i.test(pg + ' ' + (cfg.urlPost || ''))) {
@@ -51,6 +54,7 @@ async function signIn({ username, password }, start = HOME, jar = new Jar()) {
           log('account type: ' + (fed ? 'federated → ' + host(fed) : 'cloud') + ' ifExists=' + cj.IfExistsResult);
           if (fed) { res = await request(jar, fed); url = res.url || fed; html = await res.text(); continue; }
         } catch (e) { log('credtype failed: ' + e.message); }
+        if (!password) { const e = new Error('Session expired, sign in again'); e.code = 'RELOGIN'; throw e; }
         if (posted >= 2) { const e = new Error('Microsoft kept asking for the password'); e.code = 'FLOW'; throw e; }
         posted++;
         res = await post(jar, new URL(cfg.urlPost, base).href, { i13: '0', login: username, loginfmt: username, type: '11', LoginOptions: '3', passwd: password, ps: '2', canary, ctx, hpgrequestid: cfg.sessionId || '', flowToken: flow, NewUser: '1', fspost: '0', i21: '0', CookieDisclosure: '0', IsFidoSupported: '0', isSignupPost: '0', i19: '20000' });
@@ -75,6 +79,42 @@ async function signIn({ username, password }, start = HOME, jar = new Jar()) {
   return { jar, html, url };
 }
 
+/* ---------- Approval in Microsoft Authenticator (the user approves on their own phone) ---------- */
+const MS = 'https://login.microsoftonline.com';
+const sasHeaders = cfg => ({ 'Content-Type': 'application/json', Accept: 'application/json', canary: cfg.apiCanary || '', hpgrequestid: cfg.sessionId || '', hpgid: String(cfg.hpgid || ''), hpgact: String(cfg.hpgact || ''), 'client-request-id': cfg.correlationId || '' });
+async function sas(jar, cfg, url, body) { const r = await request(jar, new URL(url, MS).href, { method: 'POST', headers: sasHeaders(cfg), body: JSON.stringify(body) }); return r.json().catch(() => ({})); }
+async function beginMfa(state) {
+  const { jar, cfg } = state, proofs = cfg.arrUserProofs || [];
+  const pick = proofs.find(p => p.authMethodId === 'PhoneAppNotification') || proofs.find(p => p.isDefault) || proofs[0];
+  if (!pick) { const e = new Error('No approval method on this account'); e.code = 'SETUP'; throw e; }
+  const j = await sas(jar, cfg, cfg.urlBeginAuth || '/common/SAS/BeginAuth', { AuthMethodId: pick.authMethodId, Method: 'BeginAuth', ctx: cfg.sCtx, flowToken: cfg.sFT });
+  log('mfa begin ' + pick.authMethodId + ' → ' + (j.Success ? 'ok' : 'fail ' + (j.ResultValue || j.ErrCode || '')) + (j.Entropy ? ' (number shown)' : ''));
+  if (!j.Success) { const e = new Error('Microsoft did not start the approval (' + (j.ResultValue || j.Message || j.ErrCode || '?') + ')'); e.code = 'MS'; throw e; }
+  Object.assign(state, { method: pick.authMethodId, sid: j.SessionId, flow: j.FlowToken, ctx: j.Ctx, polls: 0, t: Date.now() });
+  return { method: pick.authMethodId, number: j.Entropy || null, needCode: pick.authMethodId !== 'PhoneAppNotification', display: pick.display || '' };
+}
+// one check per call; returns { pending } or { done, jar, html, url }
+async function pollMfa(state, code) {
+  const { jar, cfg } = state;
+  if (Date.now() - state.t > 4 * 60000) { const e = new Error('Approval timed out, try again'); e.code = 'TIMEOUT'; throw e; }
+  const body = { AuthMethodId: state.method, Method: 'EndAuth', SessionId: state.sid, FlowToken: state.flow, Ctx: state.ctx, PollCount: ++state.polls };
+  if (code) body.AdditionalAuthData = String(code).trim();
+  const j = await sas(jar, cfg, cfg.urlEndAuth || '/common/SAS/EndAuth', body);
+  if (j.FlowToken) state.flow = j.FlowToken; if (j.Ctx) state.ctx = j.Ctx;
+  if (!j.Success) {
+    if (/Pending|Waiting|InProgress/i.test(j.ResultValue || '') || (!code && !j.ResultValue)) return { pending: true };
+    log('mfa end → ' + (j.ResultValue || j.ErrCode || 'fail'));
+    const e = new Error(/Denied|Reject/i.test(j.ResultValue || '') ? 'Approval was denied' : /OathCode|Invalid/i.test(j.ResultValue || '') ? 'Wrong code' : 'Approval failed (' + (j.ResultValue || '?') + ')'); e.code = 'MFAFAIL'; throw e;
+  }
+  log('mfa approved');
+  const res = await request(jar, new URL(cfg.urlPost || '/common/SAS/ProcessAuth', MS).href, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: form({ type: '22', request: state.ctx, mfaAuthMethod: state.method, canary: cfg.canary || '', otc: code || '', rememberMFA: 'false', login: state.username || '', flowToken: state.flow, hpgrequestid: cfg.sessionId || '', sacxt: '', hideSmsInMfaProofs: 'false', i19: '' }) });
+  const r = await drive({ username: state.username }, jar, res, res.url || MS, await res.text(), 1);
+  return { done: true, ...r };
+}
+const saveJar = jar => JSON.stringify([...jar.c]);
+const loadJar = txt => { const j = new Jar(); try { for (const [k, v] of JSON.parse(txt)) j.c.set(k, v); } catch (e) {} return j; };
+exports.beginMfa = beginMfa; exports.pollMfa = pollMfa; exports.saveJar = saveJar; exports.loadJar = loadJar;
+
 // Map the site: link texts + paths (no query values) so we can find the load page.
 const linkList = (html, url) => [...html.matchAll(/<a\b[^>]*href\s*=\s*"([^"#]+)"[^>]*>([\s\S]*?)<\/a>/gi)].map(m => { let abs = m[1]; try { abs = new URL(m[1], url).href; } catch (e) {} return { text: m[2].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40), abs }; }).filter(l => /^https?:/i.test(l.abs));
 const shortPath = abs => { try { const u = new URL(abs); return u.host + u.pathname + (u.search ? '?' + [...u.searchParams.keys()].join('&') : ''); } catch (e) { return abs; } };
@@ -90,8 +130,8 @@ async function mapPage(creds, jar, abs, label) {
     return r;
   } catch (e) { log(label + ' failed: ' + (e.code || '') + ' ' + e.message); return null; }
 }
-async function explore(creds) {
-  const { jar, html, url } = await signIn(creds);
+async function explore(creds, done) {
+  const { jar, html, url } = done || await signIn(creds);
   // open the crew tools (COBS), loads, bids and staff travel apps listed on the home page
   const apps = linkList(html, url).filter(l => /cobs|crew|bid|line|load|staff ?travel|id ?90|roster/i.test(l.text + ' ' + l.abs)).slice(0, 5);
   log('apps to open: ' + (apps.map(a => (a.text || '-') + ' => ' + shortPath(a.abs)).join(' | ') || 'none'));
