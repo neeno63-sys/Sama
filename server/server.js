@@ -492,7 +492,7 @@ async function api(req, res, url) {
   return send(res, 404, { error: 'not found' });
 }
 
-const STATIC = { '/': 'index.html', '/index.html': 'index.html', '/sw.js': 'sw.js', '/portal.js': 'portal.js', '/track.js': 'track.js', '/ui.js': 'ui.js', '/lock.js': 'lock.js', '/icon.svg': 'icon.svg', '/apple-touch-icon.png': 'apple-touch-icon.png', '/i18n.js': 'i18n.js', '/announce.js': 'announce.js', '/plane.js': 'plane.js', '/track.js': 'track.js', '/glass.js': 'glass.js', '/announcements.html': 'announcements.html', '/manifest.webmanifest': 'manifest.webmanifest', '/icon-192.png': 'icon-192.png', '/icon-512.png': 'icon-512.png' };
+const STATIC = { '/': 'index.html', '/index.html': 'index.html', '/sw.js': 'sw.js', '/portal.js': 'portal.js', '/track.js': 'track.js', '/ui.js': 'ui.js', '/lock.js': 'lock.js', '/icon.svg': 'icon.svg', '/apple-touch-icon.png': 'apple-touch-icon.png', '/i18n.js': 'i18n.js', '/announce.js': 'announce.js', '/announce-data.js': 'announce-data.js', '/plane.js': 'plane.js', '/track.js': 'track.js', '/glass.js': 'glass.js', '/announcements.html': 'announcements.html', '/manifest.webmanifest': 'manifest.webmanifest', '/icon-192.png': 'icon-192.png', '/icon-512.png': 'icon-512.png' };
 const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', webmanifest: 'application/manifest+json', png: 'image/png', svg: 'image/svg+xml' };
 http.createServer(async (req, res) => {
   res.setHeader('X-Content-Type-Options', 'nosniff'); res.setHeader('Referrer-Policy', 'no-referrer');

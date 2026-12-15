@@ -1,5 +1,5 @@
-const CACHE = 'crewpulse-v31.9';
-const ASSETS = ['./', './index.html', './portal.js', './track.js', './ui.js', './announce.js', './plane.js', './glass.js', './lock.js', './icon.svg', './apple-touch-icon.png', './i18n.js', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
+const CACHE = 'crewpulse-v32.0';
+const ASSETS = ['./', './index.html', './portal.js', './track.js', './ui.js', './announce-data.js', './announce.js', './plane.js', './glass.js', './lock.js', './icon.svg', './apple-touch-icon.png', './i18n.js', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('crewpulse-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 // Real app files come with an X-Sama header. If the server is asleep (hosting "waking up" page) or slow,

@@ -33,7 +33,9 @@
   }
 
   function update() {
-    const p = pick(), el = ensure();
+    // The plane button now lives inside each flight (Track plane), not on Home.
+    const el = ensure(); el.innerHTML = ''; return;
+    const p = pick();
     if (!p) { el.innerHTML = ''; return; }
     const now = Date.now(), d = p.d;
     let tag;
