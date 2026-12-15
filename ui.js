@@ -620,5 +620,40 @@
   ].join('');
   document.head.appendChild(st);
 
+  /* ================= First-open sign-in (Crew Access) ================= */
+  const ob = document.createElement('div'); ob.id = 'onboard'; ob.hidden = true; document.body.appendChild(ob);
+  function showOnboard() {
+    if (!window.P || P.token || sessionStorage.getItem('sama-ob-skip')) return;
+    ob.innerHTML = '<div class="ob-in"><img src="icon-192.png" alt=""><h1>' + T('Welcome to Sama', 'أهلًا بك في سما') + '</h1><p>' + T('Sign in with your Crew Access (CAE) account to load your roster, crew lists and alerts.', 'سجّل دخولك بحساب Crew Access (CAE) عشان نجيب جدولك والطاقم والتنبيهات.') + '</p>' +
+      '<form id="obform" autocomplete="on" onsubmit="obLogin(event)"><input name="username" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="' + T('Crew Access username', 'اسم المستخدم') + '" required maxlength="100">' +
+      '<input name="password" type="password" autocomplete="current-password" placeholder="' + T('Password', 'كلمة المرور') + '" required maxlength="200">' +
+      '<label class="ob-ok"><input type="checkbox" required> <span>' + T('I agree Sama keeps my login encrypted on its server to sync my roster.', 'أوافق إن سما تحفظ بيانات دخولي مشفّرة في سيرفرها لمزامنة جدولي.') + '</span></label>' +
+      '<div id="oberr" class="ob-err" hidden></div><button class="btn primary" type="submit">' + T('Sign in & load my roster', 'دخول وجلب جدولي') + '</button></form>' +
+      '<small>' + T('Your phone can save this login in iCloud Keychain and fill it with Face ID. Sama is independent and not affiliated with Saudia or CAE.', 'جوالك يقدر يحفظ بيانات الدخول في Keychain ويعبيها بـ Face ID. سما تطبيق مستقل وغير تابع للسعودية أو CAE.') + '</small>' +
+      '<button class="ob-skip" onclick="obSkip()">' + T('Not now', 'لاحقًا') + '</button></div>';
+    ob.hidden = false; document.documentElement.classList.add('ob-open');
+  }
+  window.obSkip = function () { try { sessionStorage.setItem('sama-ob-skip', '1'); } catch (e) {} ob.hidden = true; document.documentElement.classList.remove('ob-open'); };
+  window.obLogin = async function (e) {
+    e.preventDefault(); const err = document.getElementById('oberr'); err.hidden = true;
+    try { await window.portalLogin(e); } catch (x) {}
+    if (P.token) {
+      ob.hidden = true; document.documentElement.classList.remove('ob-open');
+      try { closeModal(); } catch (x) {}
+      miniToast(T('Signed in ✓ roster loaded', 'تم الدخول ✓ وجلب الجدول'));
+      if (!(window.SL && SL.on)) setTimeout(() => openLock(T('Protect Sama with a PIN and Face ID.', 'احمِ سما برمز و Face ID.')), 600);
+    } else {
+      const b = e.target.querySelector('button[type=submit]'); b.disabled = false; b.textContent = T('Sign in & load my roster', 'دخول وجلب جدولي');
+      err.textContent = T('Could not sign in. Check your username and password, then try again.', 'تعذر الدخول. تأكد من اسم المستخدم وكلمة المرور وحاول مرة ثانية.'); err.hidden = false;
+    }
+  };
+  const obCss = document.createElement('style');
+  obCss.textContent = '#onboard{position:fixed;inset:0;z-index:2147482000;background:radial-gradient(120% 60% at 50% -10%,#12284a 0%,#04070d 60%);overflow-y:auto;padding:calc(48px + env(safe-area-inset-top)) 22px calc(28px + env(safe-area-inset-bottom))}#onboard[hidden]{display:none}html.ob-open body{overflow:hidden}' +
+    '.ob-in{max-width:420px;margin:auto;display:grid;gap:14px;text-align:center}.ob-in img{width:76px;height:76px;border-radius:20px;margin:auto}.ob-in h1{margin:4px 0 0;font-size:28px}.ob-in p{margin:0;color:#8794a8}.ob-in form{display:grid;gap:10px;text-align:start;margin-top:8px}.ob-in input[name]{font-size:16px;padding:14px;border-radius:14px}' +
+    '.ob-ok{display:flex;gap:9px;align-items:flex-start;font-size:12.5px;color:#aab6c8}.ob-ok input{margin-top:3px}.ob-err{background:#ff6b8118;border:1px solid #ff6b8155;color:#ff9fb0;border-radius:11px;padding:9px 11px;font-size:13px}.ob-in small{color:#6f7d92;font-size:11.5px}.ob-skip{background:none;border:0;color:#8794a8;font:inherit;font-size:14px;padding:8px;text-decoration:underline}';
+  document.head.appendChild(obCss);
+  setTimeout(showOnboard, 300);
+  window.showOnboard = showOnboard;
+
   try { if (typeof render === 'function') render(); } catch (e) {}
 })();
