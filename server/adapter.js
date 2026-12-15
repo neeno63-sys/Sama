@@ -78,6 +78,23 @@ function ciTimeOf(v) {
   return t(v);
 }
 const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+// One-time discovery: read Crew Access's own web app code and list its REST paths that mention check-in / crew status.
+// Logs only URL paths (no personal data).
+async function probeCheckinApi(jar) {
+  if (probeCheckinApi._done) return; probeCheckinApi._done = true;
+  const html = await (await hit(jar, CREW_HOST + '/')).text();
+  const srcs = [...html.matchAll(/<script[^>]+src=["']([^"']+)["']/g)].map(m => new URL(m[1], CREW_HOST + '/').href).slice(0, 25);
+  const found = new Set(), all = new Set();
+  for (const u of srcs) {
+    try {
+      const js = await (await hit(jar, u)).text();
+      for (const m of js.matchAll(/["'`](\/?(?:rest|api)\/[A-Za-z0-9_\-\/{}$.:]{2,120})["'`]/g)) all.add(m[1]);
+      for (const m of js.matchAll(/["'`]([A-Za-z0-9_\-\/{}$.:]*(?:check.?in|checkIn|reportStatus|signOn|crewStatus)[A-Za-z0-9_\-\/{}$.:]*)["'`]/gi)) if (m[1].length < 120) found.add(m[1]);
+    } catch (e) {}
+  }
+  console.log('[probe] scripts=' + srcs.length + ' checkin-strings: ' + [...found].slice(0, 40).join(' , '));
+  console.log('[probe] rest paths: ' + [...all].filter(x => /crew|flight|check|duty|status/i.test(x)).slice(0, 60).join(' , '));
+}
 async function attachCrew(jar, json) {
   let ok = 0, fail = 0;
   for (const act of Object.values(json.schedule.activities)) {
@@ -98,6 +115,7 @@ async function attachCrew(jar, json) {
       if (!r.ok) throw new Error('HTTP ' + r.status);
       const j = JSON.parse(await r.text());
       const list = j.crewOnFlightList || [];
+      if (list.length && !attachCrew._vals) { attachCrew._vals = true; const v = k => [...new Set(list.map(x => typeof x[k] === 'object' ? JSON.stringify(x[k]).slice(0, 60) : String(x[k])))].join('|'); console.log('[crew] values crewOnFlightType=' + v('crewOnFlightType') + ' crewType=' + v('crewType') + ' crewCategory=' + v('crewCategory') + ' member keys=' + Object.keys(list[0].crewMember || {}).join(',')); }
       if (list[0] && !attachCrew._logged) { attachCrew._logged = true; console.log('[crew] entry fields: ' + Object.keys(list[0]).join(',') + ' | member fields: ' + Object.keys(list[0].crewMember || {}).join(',')); }
       const text = list.map(x => {
         const m = x.crewMember || {};
@@ -157,6 +175,7 @@ async function liveFetch({ username, password }) {
   const types = {};
   for (const x of Object.values(json.schedule.activities)) { const k = (x.activityType || "?") + "/" + (x.activitySubType || "?"); types[k] = (types[k] || 0) + 1; }
   await attachCrew(jar, json);
+  probeCheckinApi(jar).catch(e => console.log('[probe] failed: ' + e.message));
   const rows = mapBatchToDuties(json);
   console.log("[portal] activities=" + acts + " types=" + JSON.stringify(types) + " mapped=" + rows.length);
   // Diagnostics (codes only, no personal values): which fields could mark a deadhead / positioning leg
