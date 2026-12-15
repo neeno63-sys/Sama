@@ -337,11 +337,11 @@
     const info = (p.id && window.CREWINFO) ? CREWINFO[p.id] : null;        // base + hire date (Crew Access, else eCrew)
     const base = p.base || (info && info.base) || '';
     const hire = p.join ? seniority(p.join) : (info && info.hire) ? seniority(info.hire) : (p.sen ? seniority(p.sen) : '');
-    const grp = tvl ? 'tvl' : rankGroup(p.rank), rk = tvl ? 'TVL' : (p.rank || '');
+    const realRk = p.rank && !/^(TVL|DH|PAX)$/i.test(p.rank) ? p.rank : '', grp = realRk ? rankGroup(realRk) : (tvl ? 'tvl' : rankGroup(p.rank)), rk = realRk || (tvl ? 'TVL' : (p.rank || ''));
     return '<div class="cw2' + (me ? ' me' : '') + '"><i class="cw2-rail rl-' + grp + '"></i><div class="cw2-main">' +
       '<div class="cw2-name" onclick="' + open + '">' + esc(p.name) + dotHTML(n.rating) +
         (p.ci ? (p.late ? ' <span class="cw-ci late">✓ C/I late</span>' : ' <span class="cw-ci">✓ C/I</span>') : '') + (me ? ' <span class="cw-you">YOU</span>' : '') + '</div>' +
-      '<div class="cw2-meta"><span class="cw2-rk c-' + grp + '">' + esc(rk) + '</span>' +
+      '<div class="cw2-meta"><span class="cw2-rk c-' + grp + '">' + esc(rk) + '</span>' + (tvl && realRk ? '<span class="cw2-tvl">TVL</span>' : '') +
         (p.id ? '<button class="cw-prn" onclick="copyText(\'' + p.id + '\')"><small>PRN</small> <b>' + esc(p.id) + '</b></button>' : '') +
         (base ? '<span>⌂ ' + esc(base) + '</span>' : '') +
         (hire ? '<span class="cw2-sen">' + hire + '</span>' : '') +
@@ -794,7 +794,7 @@
       if (nav) { nav.querySelectorAll('button').forEach(b => { if ((b.getAttribute('onclick') || '').includes("'pay'")) b.remove(); }); nav.style.gridTemplateColumns = 'repeat(' + nav.children.length + ',1fr)'; }
       if (tab === 'more') {
         const g = document.querySelector('#main .grid2');
-        if (g && !document.getElementById('paytile')) { const t = document.createElement('div'); t.innerHTML = tile('pay', T('Pay & allowances', 'البدلات'), T('Calculator', 'الحاسبة'), "go('pay')"); const el = t.firstElementChild; el.id = 'paytile'; g.prepend(el); const nt = document.createElement('div'); nt.innerHTML = tile('users', T('Crew notes', 'ملاحظات الزملاء'), T('Dots & history', 'النقاط والسجل'), 'openCrewNotes()'); g.prepend(nt.firstElementChild); const s2 = document.createElement('div'); s2.innerHTML = tile('map', T('Stations', 'المحطات'), T('Weather, hotel, notes', 'الطقس، الفندق، ملاحظات'), 'openStations()'); g.prepend(s2.firstElementChild); const e2 = document.createElement('div'); e2.innerHTML = tile('pay', T('Expenses', 'المصاريف'), T('Layover spending', 'مصاريف المبيت'), 'openExpenses()'); g.prepend(e2.firstElementChild); const l2 = document.createElement('div'); l2.innerHTML = tile('chart', T('My logbook', 'سجلي'), T('Yearly stats', 'إحصائيات سنوية'), 'openLogbook()'); g.prepend(l2.firstElementChild); const f2 = document.createElement('div'); f2.innerHTML = tile('users', T('Share with family', 'مشاركة مع الأهل'), T('Read-only link', 'رابط للعرض فقط'), 'openFamilyShare()'); g.prepend(f2.firstElementChild); const c2 = document.createElement('div'); c2.innerHTML = tile('calendar', T('Calendar sync', 'مزامنة التقويم'), T('Auto-updating', 'يتحدّث تلقائيًا'), 'openCalSync()'); g.prepend(c2.firstElementChild); const es = document.createElement('div'); es.innerHTML = tile('plane', T('eStaff', 'eStaff'), T('Loads & lines (company login)', 'ربط حساب الشركة'), 'openEstaff()'); g.prepend(es.firstElementChild); }
+        if (g && !document.getElementById('stationstile')) { const s2 = document.createElement('div'); s2.innerHTML = tile('map', T('Stations', 'المحطات'), T('Weather, hotel, notes', 'الطقس، الفندق، ملاحظات'), 'openStations()'); s2.firstElementChild.id = 'stationstile'; g.prepend(s2.firstElementChild); const l2 = document.createElement('div'); l2.innerHTML = tile('chart', T('My logbook', 'سجلي'), T('Yearly stats', 'إحصائيات سنوية'), 'openLogbook()'); g.prepend(l2.firstElementChild); const f2 = document.createElement('div'); f2.innerHTML = tile('users', T('Share with family', 'مشاركة مع الأهل'), T('Read-only link', 'رابط للعرض فقط'), 'openFamilyShare()'); g.prepend(f2.firstElementChild); const es = document.createElement('div'); es.innerHTML = tile('plane', T('eStaff', 'eStaff'), T('Loads & lines (company login)', 'ربط حساب الشركة'), 'openEstaff()'); g.prepend(es.firstElementChild); }
       }
     } catch (e) {}
   };
@@ -842,7 +842,7 @@
     '.rl-gd{background:#3ddc97!important}.rl-snf{background:#4cc2ff!important}.rl-gl{background:#ffc65c!important}.rl-pc{background:#b58cff!important}.rl-yc{background:#2d5bff!important}.rl-tvl{background:#ff9a4d!important}',
     '.cw2-main{min-width:0}.cw2-name{font-size:15px;font-weight:600;letter-spacing:.01em;cursor:pointer}',
     '.cw2-meta{font-size:12px;color:var(--muted);display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:4px;font-variant-numeric:tabular-nums}',
-    '.cw2-rk{font-size:11px;font-weight:700;letter-spacing:.06em}.c-gd{color:#3ddc97}.c-snf{color:#4cc2ff}.c-gl{color:#ffc65c}.c-pc{color:#b58cff}.c-yc{color:#6f94ff}.c-tvl{color:#ff9a4d}.c-x{color:var(--muted)}',
+    '.cw2-rk{font-size:11px;font-weight:700;letter-spacing:.06em}.cw2-tvl{font-size:10px;font-weight:700;letter-spacing:.06em;color:#ff9a4d;border:1px solid #ff9a4d55;border-radius:6px;padding:1px 5px;margin-left:6px}.c-gd{color:#3ddc97}.c-snf{color:#4cc2ff}.c-gl{color:#ffc65c}.c-pc{color:#b58cff}.c-yc{color:#6f94ff}.c-tvl{color:#ff9a4d}.c-x{color:var(--muted)}',
     '.cw2-sen{color:#b7a6ff}'].join('');
   document.head.appendChild(cw2Css);
   const calm = document.createElement('style');

@@ -90,6 +90,8 @@ async function hit(jar, url, opts = {}) {
 }
 const findJwt = txt => (txt.match(/eyJ[\w-]+\.[\w-]+\.[\w-]+/) || [])[0];
 
+// Real rank of a crew member. On deadhead/positioning lines the activity code can sit in the rank field, so skip it.
+const realRank = (x, m) => { const r = String(x.actingRankCode || '').toUpperCase(); return r && !/^(TVL|DH|PAX)$/.test(r) ? r : String(m.rankCode || r || ''); };
 // Crew per flight. Only rank, name, staff number and seniority are kept; passports, visas, addresses etc. are ignored.
 const DIAG = []; const dlog = x => { DIAG.push(new Date().toISOString().slice(11, 19) + ' ' + x); if (DIAG.length > 80) DIAG.shift(); console.log(x); };
 exports.diag = () => DIAG.slice();
@@ -250,7 +252,7 @@ async function attachCrew(jar, json, me) {
         const senKey = Object.keys(m).find(k => /senior|dateOfJoin|joinDate|joiningDate|hireDate|hiringDate|employmentDate|dateOfHire|serviceDate/i.test(k) && /\d{4}-\d{2}-\d{2}/.test(String(m[k])));
         if (!attachCrew._senLogged) { attachCrew._senLogged = true; dlog('[crew] seniority field: ' + (senKey || 'none. member keys=' + Object.keys(m).join(','))); }
         const sen = senKey ? String(m[senKey]).match(/\d{4}-\d{2}-\d{2}/)[0] : '';
-        return [x.actingRankCode || m.rankCode || '', [m.firstName, m.lastName].filter(Boolean).join(' '), m.staffNumber ? 'ID ' + m.staffNumber : '', base ? 'BASE ' + base : '', act ? 'ACT ' + act : '', sen ? 'SEN ' + sen : '', Number.isFinite(+m.seniorityNumber) && +m.seniorityNumber > 0 ? 'SNO ' + (+m.seniorityNumber) : '', hire ? 'HIRE ' + hire : '', ci ? (late ? 'CI LATE' : 'CI') : ''].filter(Boolean).join(' · ');
+        return [realRank(x, m), [m.firstName, m.lastName].filter(Boolean).join(' '), m.staffNumber ? 'ID ' + m.staffNumber : '', base ? 'BASE ' + base : '', act ? 'ACT ' + act : '', sen ? 'SEN ' + sen : '', Number.isFinite(+m.seniorityNumber) && +m.seniorityNumber > 0 ? 'SNO ' + (+m.seniorityNumber) : '', hire ? 'HIRE ' + hire : '', ci ? (late ? 'CI LATE' : 'CI') : ''].filter(Boolean).join(' · ');
       }).join('\n');
       crewCache.set(act.id, { t: Date.now(), text });
       act.__crew = text; ok++;
@@ -452,7 +454,7 @@ async function flightCrew({ username, password }, no, ymd, dep) {
   const j = JSON.parse(await r.text());
   return (j.crewOnFlightList || []).map(x => {
     const m = x.crewMember || {};
-    return { rank: x.actingRankCode || m.rankCode || '', name: [m.firstName, m.lastName].filter(Boolean).join(' '), id: String(m.staffNumber || ''), sen: Number.isFinite(+m.seniorityNumber) && +m.seniorityNumber > 0 ? String(+m.seniorityNumber) : '', hire: joinOf(m), act: String(x.activityTypeCode || '').toUpperCase(), ci: x.checkedIn === true };
+    return { rank: realRank(x, m), name: [m.firstName, m.lastName].filter(Boolean).join(' '), id: String(m.staffNumber || ''), sen: Number.isFinite(+m.seniorityNumber) && +m.seniorityNumber > 0 ? String(+m.seniorityNumber) : '', hire: joinOf(m), act: String(x.activityTypeCode || '').toUpperCase(), ci: x.checkedIn === true };
   });
 }
 exports.flightCrew = flightCrew;
