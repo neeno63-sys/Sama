@@ -96,7 +96,7 @@ async function attachCrew(jar, json) {
         const act = String(x.activityTypeCode || x.activityType || x.crewActivityTypeCode || x.dutyCode || m.activityTypeCode || '').toUpperCase();
         const ciRaw = x.checkedIn ?? x.isCheckedIn ?? x.checkInStatus ?? x.checkinStatus ?? x.checkIn ?? x.checkInTime ?? x.checkedInTime;
         const ci = ciRaw === true || (typeof ciRaw === 'string' && (/CHECK|IN|DONE|YES|TRUE/i.test(ciRaw) || /\d{2}:\d{2}/.test(ciRaw)) && !/NOT|NO_|FALSE|PENDING/i.test(ciRaw));
-        return [m.rankCode || '', [m.firstName, m.lastName].filter(Boolean).join(' '), m.staffNumber ? 'ID ' + m.staffNumber : '', base ? 'BASE ' + base : '', act ? 'ACT ' + act : '', ci ? 'CI' : ''].filter(Boolean).join(' · ');
+        return [x.actingRankCode || m.rankCode || '', [m.firstName, m.lastName].filter(Boolean).join(' '), m.staffNumber ? 'ID ' + m.staffNumber : '', base ? 'BASE ' + base : '', act ? 'ACT ' + act : '', ci ? 'CI' : ''].filter(Boolean).join(' · ');
       }).join('\n');
       crewCache.set(act.id, { t: Date.now(), text });
       act.__crew = text; ok++;
