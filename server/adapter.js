@@ -54,15 +54,19 @@ const BASE_MAP = { map: Object.create(null), t: 0, airports: new Set() };
 // Removed: searchCrew ignores airportCode (every airport returns the same list), so a per-airport map
 // marked everyone with the last airport (RUH). Base now comes only from the crew member's own fields.
 // Hire date (DIV_JOIN_DT) is read from the flight crew data itself.
-const joinOf = m => {
-  let v = '';
-  const pick = (k, val) => { if (!v && /join/i.test(String(k)) && /^\d{4}-\d{2}-\d{2}/.test(String(val || ''))) v = String(val).slice(0, 10); };
-  const ca = m.crewAttributes;
-  if (Array.isArray(ca)) ca.forEach(a => { if (a && typeof a === 'object') { const k = a.name || a.attributeName || a.code || a.key || ''; pick(k, a.value ?? a.attributeValue ?? a.val); } });
-  else if (ca && typeof ca === 'object') Object.entries(ca).forEach(([k, val]) => pick(k, val));
-  Object.entries(m).forEach(([k, val]) => pick(k, val));
-  return v;
+// DIV_JOIN_DT lives inside crewMember.crewAttributes (nested, shape varies): walk it and take the date next to that name.
+const findJoin = node => {
+  if (!node || typeof node !== 'object') return '';
+  if (Array.isArray(node)) { for (const x of node) { const v = findJoin(x); if (v) return v; } return ''; }
+  const vals = Object.values(node);
+  if (vals.some(v => typeof v === 'string' && /DIV_JOIN/i.test(v))) { const d = vals.find(v => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v)); if (d) return d.slice(0, 10); }
+  for (const [k, v] of Object.entries(node)) {
+    if (/join/i.test(k) && typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v)) return v.slice(0, 10);
+    const r = findJoin(v); if (r) return r;
+  }
+  return '';
 };
+const joinOf = m => findJoin(m.crewAttributes) || '';
 exports.joinOf = joinOf;
 exports.baseOf = () => '';
 

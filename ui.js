@@ -335,7 +335,7 @@
     const open = 'crewPerson(\'' + esc(p.id) + '\',\'' + encodeURIComponent(p.name) + '\',\'' + esc(p.rank) + '\')';
     const info = (p.id && window.CREWINFO) ? CREWINFO[p.id] : null;        // base + hire date from eCrew
     const base = p.base || (info && info.base) || '';
-    const hire = (info && info.hire) ? seniority(info.hire) : (p.join ? seniority(p.join) : (p.sen ? seniority(p.sen) : ''));
+    const hire = p.join ? seniority(p.join) : (info && info.hire) ? seniority(info.hire) : (p.sen ? seniority(p.sen) : '');
     return '<div class="cw-card' + (me ? ' me' : '') + (p.rank === 'COB' ? ' cob' : '') + '">' +
       '<div class="cw-av ' + (deck ? 'dk' : 'cb') + '" onclick="' + open + '">' + esc(initials) + '<i class="' + (tvl ? 'tvl' : deck ? 'dk' : 'cb') + '">' + (tvl ? 'TVL' : esc(p.rank)) + '</i></div>' +
       '<div class="cw-main"><div class="cw-name" onclick="' + open + '">' + esc(p.name) + dotHTML(n.rating) +
