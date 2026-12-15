@@ -171,8 +171,8 @@
         const panel = document.createElement('div');
         panel.className = 'card stack fd-panel';
         panel.innerHTML = '<button class="btn primary fd-crew" onclick="crewView(\'' + esc2(d.id) + '\')">Crew on flight</button>' +
-          '<div class="fd-radar"><span class="tr-tag">' + rp.label + '</span><button class="tr-btn" aria-label="Track ' + esc2(rp.no) + '" onclick="trackOpen(\'' + esc2(rp.no) + '\')">' + rp.icon + '</button>' +
-          '<button class="btn an-mini" onclick="openAnnounceFor(\'' + esc2(d.id) + '\')">Announcements</button></div>';
+          '<div class="fd-radar"><span class="tr-tag">' + rp.label + '</span><button class="tr-btn" aria-label="Track ' + esc2(rp.no) + '" onclick="trackOpen(\'' + esc2(rp.no) + '\')">' + rp.icon + '</button></div>' +
+          '<button class="btn fd-ann" onclick="openAnnounceFor(\'' + esc2(d.id) + '\')">Announcements</button>';
         card.replaceWith(panel);
       }
       body.querySelectorAll('.fd-crew').forEach(el => { if (!el.closest('.fd-panel')) el.remove(); });
@@ -181,7 +181,7 @@
   };
   const fdStyle = document.createElement('style');
   fdStyle.textContent = '.fd-panel{gap:10px}.fd-panel .fd-crew{width:100%}.fd-radar{display:flex;flex-direction:column;align-items:flex-end;gap:6px}' +
-    '.fd-radar{gap:8px}.fd-radar .tr-btn{position:static;width:44px;height:44px;font-size:20px;margin-top:2px}.fd-radar .an-mini{margin-top:0}';
+    '.fd-radar{gap:8px}.fd-radar .tr-btn{position:static;width:44px;height:44px;font-size:20px}.fd-panel .fd-ann{width:100%}';
   document.head.appendChild(fdStyle);
 
   // Flight tracker and map get their own screen from More.
