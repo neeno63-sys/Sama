@@ -12,10 +12,10 @@ const LOG = []; const log = x => { LOG.push(new Date().toISOString().slice(11, 1
 exports.diag = () => LOG.slice();
 
 const cfgOf = html => { const m = html.match(/\$Config\s*=\s*(\{[\s\S]*?\});\s*\n/); if (!m) return null; try { return JSON.parse(m[1]); } catch (e) { return null; } };
-const attr = (tag, a) => { const m = tag.match(new RegExp('\\b' + a + '\\s*=\\s*"([^"]*)"', 'i')) || tag.match(new RegExp('\\b' + a + "\\s*=\\s*'([^']*)'", 'i')); return m ? m[1].replace(/&amp;/g, '&') : ''; };
+const attr = (tag, a) => { const m = tag.match(new RegExp('\\b' + a + '\\s*=\\s*"([^"]*)"', 'i')) || tag.match(new RegExp('\\b' + a + "\\s*=\\s*'([^']*)'", 'i')); return m ? m[1].replace(/&amp;/g, '&').replace(/&#x2f;/gi, '/').replace(/&#x3a;/gi, ':').replace(/&#x3d;/gi, '=').replace(/&quot;/g, '"') : ''; };
 function forms(html, base) {
   const out = [];
-  for (const f of html.matchAll(/<form\b[^>]*>[\s\S]*?<\/form>/gi)) {
+  for (const f of html.matchAll(/<form\b[^>]*>[\s\S]*?(?:<\/form>|$)/gi)) {
     const tag = f[0].match(/<form\b[^>]*>/i)[0];
     const fields = {};
     for (const i of f[0].matchAll(/<input\b[^>]*>/gi)) { const n = attr(i[0], 'name'); if (n) fields[n] = attr(i[0], 'value'); }
@@ -143,4 +143,27 @@ async function explore(creds, done) {
   if (frames.length) log('frames: ' + frames.join(', '));
   return { ok: true, links: uniq.length };
 }
-exports.signIn = signIn; exports.explore = explore;
+// Second pass with a saved session: crew tools (COBS / eCrew), staff travel (seat loads), departure control.
+const TARGETS = [
+  ['COBS', 'https://saudia.sv.net/Apps/FOP/COBS/'],
+  ['COBS login', 'https://saudia.sv.net/Apps/FOP/COBS/Account/Login'],
+  ['Travel', 'https://saudia.sv.net/apps/corp/travelportal/'],
+  ['DM', 'https://dm.sv.net/default'],
+  ['DCS', 'https://dcs.sv.net/'],
+  ['SKD', 'https://saudia.sv.net/apps/com/svskd/'],
+];
+async function exploreTargets(jar) {
+  for (const [label, u] of TARGETS) {
+    const r = await mapPage({}, jar, u, '[' + label + ']');
+    if (!r) continue;
+    // show the inputs of any form (names, types and select options) so we know what COBS / Travel ask for
+    for (const f of [...r.html.matchAll(/<form\b[^>]*>[\s\S]*?(?:<\/form>|$)/gi)].slice(0, 2)) {
+      const ins = [...f[0].matchAll(/<(input|select|textarea)\b[^>]*>/gi)].map(m => { const t = m[0]; return (attr(t, 'name') || attr(t, 'id') || '?') + ':' + (m[1].toLowerCase() === 'input' ? (attr(t, 'type') || 'text') : m[1].toLowerCase()); }).filter(x => !/^__|RequestVerificationToken/.test(x));
+      log('[' + label + '] form fields: ' + ins.slice(0, 30).join(', '));
+    }
+    const heads = [...r.html.matchAll(/<(h1|h2|h3|label|th|button)\b[^>]*>([\s\S]*?)<\/\1>/gi)].map(m => m[2].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()).filter(x => x && x.length < 40);
+    if (heads.length) log('[' + label + '] text: ' + [...new Set(heads)].slice(0, 30).join(' | '));
+  }
+  return jar;
+}
+exports.signIn = signIn; exports.explore = explore; exports.exploreTargets = exploreTargets;

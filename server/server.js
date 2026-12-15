@@ -339,7 +339,15 @@ async function api(req, res, url) {
   const a = authed(req);
   if (!a) return send(res, 401, { error: 'غير مسجل الدخول' });
   if (url.pathname === '/api/roster' && req.method === 'GET') return send(res, 200, view(a.u, url.searchParams.get('seq')));
-  if (url.pathname === '/api/diag') return send(res, 200, { lines: (adapter.diag ? adapter.diag() : []).concat(estaff.diag()) });
+  if (url.pathname === '/api/diag') {
+    const a = authed(req);
+    // with a saved eStaff session, map the crew tools / staff travel pages (names only) once every 5 minutes
+    if (a && a.u.esJar && Date.now() - (a.u.esMapped || 0) > 5 * 60000) {
+      a.u.esMapped = Date.now();
+      try { const jar = await estaff.exploreTargets(estaff.loadJar(dec(a.u.esJar))); a.u.esJar = enc(estaff.saveJar(jar)); save(); } catch (e) { console.log('[estaff] targets', e.message); }
+    }
+    return send(res, 200, { lines: (adapter.diag ? adapter.diag() : []).concat(estaff.diag()) });
+  }
   if (url.pathname === '/api/estaff/connect' && req.method === 'POST') {
     const a = authed(req); if (!a) return send(res, 401, { error: 'auth' });
     let b; try { b = await body(req); } catch (e) { return send(res, 400, { error: 'bad request' }); }
