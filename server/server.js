@@ -388,6 +388,20 @@ async function api(req, res, url) {
       return send(res, 200, await esFinish(a.u, r, pw));
     } catch (e) { ES_PENDING.delete(a.id); return send(res, 502, { error: esMsg(e), code: e.code || 'ERR' }); }
   }
+  // the phone re-sends the password it keeps (encrypted, on the device) to renew the eCrew (COBS) session; the server never stores it
+  if (url.pathname === '/api/estaff/refresh' && req.method === 'POST') {
+    const a = authed(req); if (!a) return send(res, 401, { error: 'auth' });
+    if (!a.u.esJar) return send(res, 409, { error: 'Connect eStaff first', code: 'NOJAR' });
+    let b = {}; try { b = await body(req); } catch (e) {}
+    const staff = String(a.u.u ? dec(a.u.u) : '').replace(/\D/g, '');
+    if (!b.password || !staff) return send(res, 400, { error: 'missing' });
+    try {
+      const jar = estaff.loadJar(dec(a.u.esJar));
+      await estaff.cobsLogin(jar, staff, String(b.password));
+      a.u.esJar = enc(estaff.saveJar(jar)); a.u.cobs = true; a.u.cobsAt = Date.now(); save();
+      return send(res, 200, { ok: true, cobs: true });
+    } catch (e) { return send(res, e.code === 'RELOGIN' ? 401 : 502, { error: esMsg(e), code: e.code || 'ERR' }); }
+  }
   if (url.pathname === '/api/estaff/status') { const a = authed(req); if (!a) return send(res, 401, { error: 'auth' }); return send(res, 200, { connected: !!a.u.esJar }); }
   if (url.pathname === '/api/estaff/disconnect' && req.method === 'POST') { const a = authed(req); if (!a) return send(res, 401, { error: 'auth' }); delete a.u.es; delete a.u.esJar; save(); return send(res, 200, { ok: true }); }
   if (url.pathname === '/api/sync' && req.method === 'POST') { a.u.authFailed = false; await syncUser(a.id); return send(res, 200, view(a.u, -1)); }

@@ -340,18 +340,19 @@
   window.openEstaff = async function () {
     const saved = await (window.samaVault ? samaVault.load('estaff') : null);
     let st = {}; try { st = await (await fetch('/api/estaff/status', { headers: { Authorization: 'Bearer ' + P.token } })).json(); } catch (e) {}
-    modal('eStaff', '<div class="small muted">' + T('Sign in once with your Saudia eStaff (Microsoft) account and approve it in Microsoft Authenticator. Sama keeps only the signed-in session, never your password.', '') + '</div>' +
+    modal('eStaff', '<div class="small muted">' + T('Sign in once with your Saudia eStaff (Microsoft) account and approve it in Microsoft Authenticator.', '') + '</div>' +
       (st.connected ? '<div class="ci-sum"><i class="ci-ok">✓</i> ' + T('Connected', 'مربوط') + (saved ? ' · ' + esc(saved.username) : '') + '</div>' : '') +
+      (localStorage.getItem('sama-es-expired') ? '<div class="notice">' + T('Your eStaff session expired. Tap Reconnect and approve in Authenticator.', '') + '</div>' : '') +
       '<form id="esform" class="stack" onsubmit="event.preventDefault();esConnect()" autocomplete="on"><input name="username" type="email" autocomplete="username" placeholder="eStaff email (name@saudia.com)" value="' + esc(saved ? saved.username : '') + '" required><input name="password" type="password" autocomplete="current-password" placeholder="Password" required>' +
-      '<button class="btn primary" type="submit" id="esbtn">' + T(st.connected ? 'Reconnect eStaff' : 'Connect eStaff', 'ربط') + '</button></form><div id="esmsg" class="small"></div>' +
+      '<div class="small muted">' + T('Your password is saved encrypted on this phone only, so eCrew stays signed in.', '') + '</div><button class="btn primary" type="submit" id="esbtn">' + T(st.connected ? 'Reconnect eStaff' : 'Connect eStaff', 'ربط') + '</button></form><div id="esmsg" class="small"></div>' +
       (st.connected ? '<button class="ghost-btn" onclick="esForget()">' + T('Disconnect eStaff', 'فصل') + '</button>' : ''));
   };
   const esApi = async (path, body) => { const r = await fetch('/api/estaff/' + path, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + P.token }, body: JSON.stringify(body || {}) }); return { ok: r.ok, j: await r.json().catch(() => ({})) }; };
   const esSay = (html, color) => { const m = document.getElementById('esmsg'); if (m) m.innerHTML = '<span style="color:' + (color || 'inherit') + '">' + html + '</span>'; };
-  const esDone = async (username, j) => { await samaVault.save('estaff', { username }); esSay(T('Connected ✓ eStaff', '') + (j && j.cobs ? T(' · eCrew (COBS) ✓', '') : T(' · eCrew (COBS) not signed in', '')), '#3ddc97'); const b = document.getElementById('esbtn'); if (b) b.disabled = false; };
+  const esDone = async (username, j) => { const prev = await samaVault.load('estaff'); await samaVault.save('estaff', { username, password: window._esPw || (prev && prev.password) || '' }); window._esPw = ''; esSay(T('Connected ✓ eStaff', '') + (j && j.cobs ? T(' · eCrew (COBS) ✓', '') : T(' · eCrew (COBS) not signed in', '')), '#3ddc97'); const b = document.getElementById('esbtn'); if (b) b.disabled = false; };
   window.esConnect = async function () {
     const f = document.getElementById('esform'); if (!f) return;
-    const username = f.username.value.trim(), password = f.password.value, b = document.getElementById('esbtn');
+    const username = f.username.value.trim(), password = f.password.value, b = document.getElementById('esbtn'); window._esPw = password;
     if (b) b.disabled = true;
     esSay(T('Signing in to eStaff…', ''));
     try {
@@ -384,6 +385,18 @@
     if (p.ok && p.j.pending) return esSay(T('Still waiting… tap Verify again', ''));
     esSay(esc(p.j.error || 'Failed'), '#ff7a59'); const b = document.getElementById('esbtn'); if (b) b.disabled = false;
   };
+  // renew the eCrew (COBS) session from the password kept on this phone, at most every 20 minutes
+  async function esRefresh() {
+    try {
+      if (!(window.P && P.token) || document.hidden) return;
+      const last = +localStorage.getItem('sama-es-refresh') || 0; if (Date.now() - last < 20 * 60000) return;
+      const c = await samaVault.load('estaff'); if (!c || !c.password) return;
+      localStorage.setItem('sama-es-refresh', String(Date.now()));
+      const r = await esApi('refresh', { password: c.password });
+      if (!r.ok && r.j.code === 'RELOGIN') localStorage.setItem('sama-es-expired', '1'); else if (r.ok) localStorage.removeItem('sama-es-expired');
+    } catch (e) {}
+  }
+  setTimeout(esRefresh, 4000); setInterval(esRefresh, 5 * 60000); document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(esRefresh, 1500); });
   window.esForget = async function () { try { await fetch('/api/estaff/disconnect', { method: 'POST', headers: { Authorization: 'Bearer ' + P.token } }); } catch (e) {} await samaVault.drop('estaff'); closeModal(); miniToast(T('eStaff login removed', '')); };
   // Diagnostics: field names/codes only (no personal data) so the user can paste them to support
   window.openDiag = async function () {
