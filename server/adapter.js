@@ -138,6 +138,15 @@ async function liveFetch({ username, password }) {
   await attachCrew(jar, json);
   const rows = mapBatchToDuties(json);
   console.log("[portal] activities=" + acts + " types=" + JSON.stringify(types) + " mapped=" + rows.length);
+  // Diagnostics (codes only, no personal values): which fields could mark a deadhead / positioning leg
+  try {
+    const fly = Object.values(json.schedule.activities).filter(x => x.activityType === 'FLY');
+    if (fly[0]) {
+      const codeKeys = Object.keys(fly[0]).filter(k => /type|sub|code|dead|dh|pax|position|role|duty|kind|category|operat/i.test(k) && !/time|date|airport|aircraft|equipment|number/i.test(k));
+      const vals = {}; fly.forEach(x => codeKeys.forEach(k => { const v = x[k]; if (v != null && typeof v !== 'object' && String(v).length <= 20) (vals[k] = vals[k] || new Set()).add(String(v)); }));
+      console.log('[portal] FLY fields: ' + Object.keys(fly[0]).join(',') + ' | code values: ' + JSON.stringify(Object.fromEntries(Object.entries(vals).map(([k, v]) => [k, [...v].slice(0, 8)]))));
+    }
+  } catch (e) {}
   if (!rows.length) throw Object.assign(new Error("البوابة رجعت " + acts + " نشاط لكن ما قدرنا نحولها لمناوبات. أرسل لي سطر [portal] من نافذة السيرفر."), { code: "CONFIG" });
   rows.profileName = [json.profile && json.profile.firstName, json.profile && json.profile.lastName].filter(Boolean).join(' ');
   return rows;
