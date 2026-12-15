@@ -291,11 +291,12 @@ function mapBatchToDuties(json) {
       const fk = a.flightKey || {};
       const ci = checkIn[a.dutyId];
       const report = firstFly[a.dutyId] === a.id && ci ? loc(ci.scheduledStartDateTimeLocal).h : st.h;
+      const cont = !!(a.dutyId && firstFly[a.dutyId] && firstFly[a.dutyId] !== a.id); // later leg of the same duty: already checked in
       rows.push({ ...common, type: 'FLT', no: ((fk.airlineCode || 'SV') + (fk.flightNumber || '')).toUpperCase(),
         origin: a.startAirportCode, dest: a.endAirportCode, report, std: st.h,
         minutes: a.flightTime || mins(a.scheduledStartDateTime, a.scheduledEndDateTime),
         aircraft: a.aircraftCode || '', equipment: a.equipmentTypeCode || '', crew: a.__crew || '', notes: a.activitySubType === 'DEADHEAD' || a.activityTypeCode === 'TVL' || /DEADHEAD/i.test(String(a.subType || '')) ? 'Deadhead' : '',
-        _ref: a.id, _endUtc: a.scheduledEndDateTime, _endAirport: a.endAirportCode, ...(() => {
+        ...(cont ? { cont: true } : {}), _ref: a.id, _endUtc: a.scheduledEndDateTime, _endAirport: a.endAirportCode, ...(() => {
           const lt = liveTimes(a), out = {};
           const near = Math.abs(Date.parse(a.scheduledStartDateTime || 0) - Date.now()) < 24 * 3600e3;
           if (near && !mapBatchToDuties._tl) { mapBatchToDuties._tl = true; dlog('[times] ' + ((a.flightKey || {}).flightNumber || '') + ' dep=' + (lt.dep ? lt.dep.key : 'none') + ' arr=' + (lt.arr ? lt.arr.key : 'none') + ' | other time keys=' + lt.keys.join(',')); }

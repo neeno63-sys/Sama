@@ -31,12 +31,14 @@ const host = u => { try { return new URL(u).host + new URL(u).pathname; } catch 
 async function signIn({ username, password }, start = HOME, jar = new Jar()) {
   let res = await request(jar, start), url = res.url || start, html = await res.text();
   log('start → ' + res.status + ' ' + host(url));
+  let posted = 0;
   for (let step = 0; step < 12; step++) {
     const cfg = cfgOf(html);
     if (cfg) {
       const pg = cfg.pgid || cfg.sPageId || '';
       log('ms page=' + pg + (cfg.sErrorCode ? ' err=' + cfg.sErrorCode : '') + (cfg.urlPost ? ' post=' + host(new URL(cfg.urlPost, 'https://login.microsoftonline.com').href) : ''));
-      if (cfg.sErrorCode) { const e = new Error(/50126|50034|50053|50055/.test(cfg.sErrorCode) ? 'AUTH' : 'MS ' + cfg.sErrorCode); e.code = /50126|50034/.test(cfg.sErrorCode) ? 'AUTH' : 'MS'; throw e; }
+      // 50058 = 'no one signed in yet' on the first page: normal, carry on and sign in. Real errors only count after we sent the password.
+      if (cfg.sErrorCode && (posted || !/^(50058|16000|50072|50074|50076)$/.test(String(cfg.sErrorCode))) && String(cfg.sErrorCode) !== '50058') { const c = String(cfg.sErrorCode); const e = new Error('MS ' + c); e.code = /^(50126|50034)$/.test(c) ? 'AUTH' : /^(50074|50076|50079|50072)$/.test(c) ? 'MFA' : /^(50053)$/.test(c) ? 'LOCKED' : 'MS'; throw e; }
       if (/ConvergedTFA|ConvergedProofUp|ConvergedChangePassword|ConvergedRemoteConnect/i.test(pg)) { const e = new Error('MFA'); e.code = 'MFA'; log('needs extra verification: ' + pg); throw e; }
       const ctx = cfg.sCtx, flow = cfg.sFT, canary = cfg.canary, base = 'https://login.microsoftonline.com';
       if (/KmsiInterrupt/i.test(pg)) { res = await post(jar, base + '/kmsi', { LoginOptions: '1', type: '28', ctx, hpgrequestid: cfg.sessionId || '', flowToken: flow, canary, i19: '1000' }); }
@@ -49,6 +51,8 @@ async function signIn({ username, password }, start = HOME, jar = new Jar()) {
           log('account type: ' + (fed ? 'federated → ' + host(fed) : 'cloud') + ' ifExists=' + cj.IfExistsResult);
           if (fed) { res = await request(jar, fed); url = res.url || fed; html = await res.text(); continue; }
         } catch (e) { log('credtype failed: ' + e.message); }
+        if (posted >= 2) { const e = new Error('Microsoft kept asking for the password'); e.code = 'FLOW'; throw e; }
+        posted++;
         res = await post(jar, new URL(cfg.urlPost, base).href, { i13: '0', login: username, loginfmt: username, type: '11', LoginOptions: '3', passwd: password, ps: '2', canary, ctx, hpgrequestid: cfg.sessionId || '', flowToken: flow, NewUser: '1', fspost: '0', i21: '0', CookieDisclosure: '0', IsFidoSupported: '0', isSignupPost: '0', i19: '20000' });
       } else { log('unknown Microsoft page, stopping'); break; }
       url = res.url || url; html = await res.text(); continue;

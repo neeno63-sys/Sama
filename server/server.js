@@ -53,7 +53,7 @@ function prepare(list) {
   const seen = new Map();
   return list.slice(0, 5000).map(r => {
     const d = { date: String(r.date || ''), type: String(r.type || 'FLT').toUpperCase(), no: String(r.no || ''), origin: String(r.origin || ''), dest: String(r.dest || ''), report: String(r.report || '00:00'), std: String(r.std || r.report || '00:00'), offset: String(r.offset || '+03:00'), minutes: Number(r.minutes || 0), nights: Number(r.nights || 0), aircraft: String(r.aircraft || ''), equipment: String(r.equipment || ''), hotel: String(r.hotel || ''), service: String(r.service || ''), crew: String(r.crew || ''), notes: String(r.notes || '').slice(0, 200) };
-    const T5 = /^\d{2}:\d{2}$/; if (T5.test(r.etd || '')) d.etd = r.etd; if (T5.test(r.eta || '')) d.eta = r.eta; if (/^(ACT|EST)$/.test(r.tstat || '')) d.tstat = r.tstat; if (Number.isFinite(+r.delay) && r.delay) d.delay = Math.max(-999, Math.min(2880, Math.round(+r.delay))); if (r.departed) d.departed = true;
+    const T5 = /^\d{2}:\d{2}$/; if (T5.test(r.etd || '')) d.etd = r.etd; if (T5.test(r.eta || '')) d.eta = r.eta; if (/^(ACT|EST)$/.test(r.tstat || '')) d.tstat = r.tstat; if (Number.isFinite(+r.delay) && r.delay) d.delay = Math.max(-999, Math.min(2880, Math.round(+r.delay))); if (r.departed) d.departed = true; if (r.cont) d.cont = true;
     const k = keyOf(d), n = seen.get(k) || 0; seen.set(k, n + 1);
     d.id = 'p' + crypto.createHash('sha1').update(k + '#' + n).digest('hex').slice(0, 16);
     return d;
@@ -103,7 +103,7 @@ async function alertsTick() {
     if (!u.push?.length || !Array.isArray(u.roster)) continue;
     u.sent = u.sent || {};
     for (const d of u.roster) {
-      if (['OFF', 'LEAVE'].includes(d.type)) continue;
+      if (['OFF', 'LEAVE'].includes(d.type) || d.cont) continue; // no check-in alerts for later legs of a duty you are already on
       const r = reportMs(d);
       if (!Number.isFinite(r) || r < now - 3600e3) continue;
       for (const [k, m, title] of ALERTS) {
@@ -342,7 +342,7 @@ async function api(req, res, url) {
       a.u.es = enc(JSON.stringify(creds)); save();
       return send(res, 200, { ok: true, ...r });
     } catch (e) {
-      const msg = { AUTH: 'Wrong eStaff email or password', MFA: 'Your company asks for an extra verification (Authenticator) on this sign-in', FLOW: 'Sign-in did not finish; send Diagnostics' }[e.code] || ('eStaff: ' + e.message);
+      const msg = { AUTH: 'Wrong eStaff email or password', MFA: 'Your company asks for an extra verification (Authenticator) on this sign-in', FLOW: 'Sign-in did not finish; send Diagnostics', LOCKED: 'Microsoft locked this sign-in for a while (too many tries). Wait 30 minutes.' }[e.code] || ('eStaff: ' + e.message);
       return send(res, e.code === 'AUTH' ? 401 : 502, { error: msg, code: e.code || 'ERR' });
     }
   }
