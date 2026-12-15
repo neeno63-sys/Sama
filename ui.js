@@ -269,7 +269,7 @@
       try { const host = $('dialog') && $('dialog').open ? $('dialog') : document.body, ta = document.createElement('textarea'); ta.value = t; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;opacity:0'; host.appendChild(ta); ta.select(); ok = document.execCommand('copy'); ta.remove(); } catch (_) {}
     }
     try { navigator.vibrate && navigator.vibrate(30); } catch (e) {}
-    miniToast(ok ? T('Copied ✓  ', 'تم النسخ ✓  ') + t : T('Copy failed', 'تعذر النسخ'));
+    miniToast(ok ? T('Copied ✓  ', 'تم النسخ ✓  ') + (String(t).length > 20 ? '' : t) : T('Copy failed', 'تعذر النسخ'));
   };
 
   /* ================= Crew: colored dot next to the name, tap name for notes + "flown together" ================= */
@@ -325,6 +325,15 @@
         (p.id && !me ? '<button class="cw-btn hist" onclick="' + open + '" title="Flown together">↺' + (together ? '<i>' + together + '</i>' : '') + '</button>' : '') + '</div></div>';
   }
   window.crewRow = line => crewCard(crewParse(line));
+  // Diagnostics: field names/codes only (no personal data) so the user can paste them to support
+  window.openDiag = async function () {
+    modal(T('Diagnostics', 'تشخيص'), '<div class="small muted">' + T('Syncing with the portal…', 'جاري المزامنة…') + '</div>');
+    try { await fetch('/api/sync', { method: 'POST', headers: { Authorization: 'Bearer ' + P.token } }); } catch (e) {}
+    let lines = []; try { lines = (await (await fetch('/api/diag', { headers: { Authorization: 'Bearer ' + P.token } })).json()).lines || []; } catch (e) {}
+    const txt = lines.join('\n') || 'No diagnostics yet';
+    window._diagTxt = txt;
+    modal(T('Diagnostics', 'تشخيص'), '<div class="small muted">' + T('Field names and codes only. Tap Copy and paste it in the chat.', 'أسماء خانات وأكواد فقط') + '</div><textarea readonly class="diag-ta">' + esc(txt) + '</textarea><button class="btn primary" onclick="copyText(window._diagTxt)">' + T('Copy', 'نسخ') + '</button>');
+  };
   function flownWith(id) {
     return S.duties.filter(d => isFlight(d) && d.crew && d.crew.includes(id)).sort((a, b) => departure(b) - departure(a));
   }
@@ -527,6 +536,7 @@
     const groups = {}; ch.forEach(c => { const k = dkey(c.ts, 'Asia/Riyadh'); (groups[k] = groups[k] || []).push(c); });
     modal(T('Roster changes', 'تغييرات الجدول'),
       '<div class="card row"><div><b>' + (connected ? T('CAE portal connected', 'بوابة CAE مربوطة') : T('Portal not connected', 'البوابة غير مربوطة')) + '</b><div class="small muted">' + (P && P.lastSync ? T('Last sync ', 'آخر مزامنة ') + dm(P.lastSync, 'Asia/Riyadh') + ' ' + hhmm(P.lastSync, 'Asia/Riyadh') : T('Not synced yet', 'لم تتم المزامنة بعد')) + '</div></div>' + (connected ? '<button class="btn" onclick="window.pSyncNow&&pSyncNow()">' + T('Sync now', 'مزامنة الآن') + '</button>' : '<button class="btn primary" onclick="openPortal()">' + T('Connect', 'ربط') + '</button>') + '</div>' +
+      (connected ? '<button class="ghost-btn diag-btn" onclick="openDiag()">🛠 ' + T('Diagnostics for support', 'تشخيص') + '</button>' : '') +
       (ch.length ? Object.keys(groups).sort().reverse().map(k => '<div class="tp-day"><span>' + f(Date.parse(k + 'T12:00:00Z'), 'UTC', { weekday: 'short', day: '2-digit', month: 'short' }) + '</span></div>' + groups[k].map(c => { const kk = K[c.kind] || ['•', 'y'], d = S.duties.find(x => x.id === c.id);
         return '<button class="chg ' + kk[1] + '"' + (d ? ' onclick="detail(\'' + d.id + '\')"' : '') + '><i>' + kk[0] + '</i><div><span>' + esc(enChange(c.text)) + '</span><small>' + hhmm(c.ts, 'Asia/Riyadh') + ' KSA</small></div></button>'; }).join('')).join('')
         : '<div class="empty">' + T('No changes yet. When the portal changes your roster, it shows up here and you get a notification.', 'لا توجد تغييرات بعد. لما يتغير جدولك في البوابة يطلع هنا وتوصلك تنبيه.') + '</div>'));
@@ -647,6 +657,7 @@
     '.cw-tags{display:flex;flex-wrap:wrap;align-items:center;gap:5px}.cw-rank{font-size:10.5px;font-weight:700;color:#9cb2ff;background:#7c8cff1c;border-radius:6px;padding:2px 6px}.cw-rank.dk{color:#ffb35c;background:#ffc65c1c}.cw-base{font-size:10.5px;font-weight:700;color:#c7cfdb;background:#ffffff10;border-radius:6px;padding:2px 6px}',
     '.cw-prn{background:#ffffff0d;border:1px solid #ffffff18;border-radius:6px;padding:1px 6px;color:#fff;font:inherit;font-size:11.5px;cursor:pointer}.cw-prn small{color:#8a96a8;font-weight:700;font-size:9px}.cw-prn b{font-weight:800;letter-spacing:.3px}.cw-sen{font-size:10.5px;color:#e8a66a;font-weight:600}',
     '.cw-side{display:flex;flex-direction:column;gap:5px}.cw-btn{position:relative;width:28px;height:28px;border-radius:50%;border:0;font-size:13px;cursor:pointer;background:#4c8dff22;color:#7fb0ff}.cw-btn.hist{background:#ff5c8a1c;color:#ff7aa0}.cw-btn i{position:absolute;top:-5px;right:-5px;font-style:normal;background:#e8264f;color:#fff;font-size:8.5px;font-weight:800;border-radius:9px;min-width:14px;height:14px;display:grid;place-items:center;padding:0 4px}',
+    '.diag-btn{margin-top:8px;font-size:12px;opacity:.75}.diag-ta{width:100%;min-height:320px;font:11px/1.4 ui-monospace,Menlo,monospace;background:#000;color:#cfe;border:1px solid #ffffff22;border-radius:10px;padding:8px;direction:ltr}',
     '.ci-ok{display:inline-grid;place-items:center;width:16px;height:16px;border-radius:50%;background:#3ddc97;color:#04120b;font-style:normal;font-size:10px;font-weight:900;margin-inline-end:7px;vertical-align:1px}.ci-ok.ci-late{background:#ff9f43;color:#1a0d00}.ci-late-sum{margin-inline-start:auto;color:#ffb46b;display:inline-flex;align-items:center}.ci-sum{display:flex;align-items:center;gap:4px;background:#3ddc9712;border:1px solid #3ddc9744;color:#7ff0bd;border-radius:11px;padding:8px 11px;font-size:13px;font-weight:700}',
     '.crew-row.tvl{opacity:.75}.crew-row.tvl .rk{background:#ff8a3d22!important;color:#ff9f5a!important}h3.pos-h{color:#ff9f5a!important}.crew-row.me .nm{color:#4cc2ff}',
     '.crew-row{display:grid;grid-template-columns:44px minmax(0,1fr) auto;align-items:center;gap:10px;padding:11px 2px;font-size:14px;direction:ltr}.crew-row>span[style]{display:none}.crew-row .rk{font-size:12px;font-weight:800;color:var(--mint);background:#4cc2ff1a;border-radius:7px;padding:3px 0;text-align:center;min-width:0}.crew-row .nm{font-weight:600;font-size:13.5px;letter-spacing:.2px;white-space:normal;overflow:visible;line-height:1.3}.crew-row .bs{display:none}',

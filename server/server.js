@@ -329,6 +329,7 @@ async function api(req, res, url) {
   const a = authed(req);
   if (!a) return send(res, 401, { error: 'غير مسجل الدخول' });
   if (url.pathname === '/api/roster' && req.method === 'GET') return send(res, 200, view(a.u, url.searchParams.get('seq')));
+  if (url.pathname === '/api/diag') return send(res, 200, { lines: adapter.diag ? adapter.diag() : [] });
   if (url.pathname === '/api/sync' && req.method === 'POST') { a.u.authFailed = false; await syncUser(a.id); return send(res, 200, view(a.u, -1)); }
   if (url.pathname === '/api/push-key') return webpush ? send(res, 200, { key: VAPID.publicKey }) : send(res, 404, { error: 'الإشعارات في الخلفية غير مفعلة على السيرفر' });
   if (url.pathname === '/api/push' && req.method === 'POST') {

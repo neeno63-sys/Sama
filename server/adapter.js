@@ -69,6 +69,8 @@ async function hit(jar, url, opts = {}) {
 const findJwt = txt => (txt.match(/eyJ[\w-]+\.[\w-]+\.[\w-]+/) || [])[0];
 
 // Crew per flight. Only rank, name, staff number and seniority are kept; passports, visas, addresses etc. are ignored.
+const DIAG = []; const dlog = x => { DIAG.push(new Date().toISOString().slice(11, 19) + ' ' + x); if (DIAG.length > 30) DIAG.shift(); console.log(x); };
+exports.diag = () => DIAG.slice();
 const crewCache = new Map(); // activity id -> { t, text }
 const notCiSeen = new Map(); // activity id + staff -> last time we saw this person NOT checked in (to detect late check-in)
 // pull a time out of the check-in value if the portal gives one (ISO string, epoch number, or an object holding one)
@@ -96,9 +98,10 @@ async function probeCheckinApi(jar) {
       }
     } catch (e) {}
   }
-  snips.slice(0, 6).forEach((x, i) => console.log('[cicode] ' + i + ': ' + x));
+  snips.slice(0, 6).forEach((x, i) => dlog('[cicode] ' + i + ': ' + x));
 }
 async function attachCrew(jar, json, me) {
+  attachCrew._diag = attachCrew._diag2 = attachCrew._ciLogged = attachCrew._senLogged = false;
   let ok = 0, fail = 0;
   for (const act of Object.values(json.schedule.activities)) {
     if (act.activityType !== 'FLY') continue;
@@ -123,9 +126,9 @@ async function attachCrew(jar, json, me) {
         const vals = k => [...new Set(list.map(x => { const v = x[k]; return v && typeof v === 'object' ? 'obj{' + Object.keys(v).join('/') + '}' : String(v); }))].join('|');
         const shape = v => Array.isArray(v) ? (v[0] && typeof v[0] === 'object' ? '[' + Object.keys(v[0]).join('/') + ']' : '[' + typeof v[0] + ']') : v && typeof v === 'object' ? '{' + Object.keys(v).join('/') + '}' : typeof v;
         const m0 = list[0].crewMember || {};
-        console.log('[diag2] crewOnFlightType=' + vals('crewOnFlightType') + ' | crewType=' + vals('crewType') + ' | crewCategory=' + vals('crewCategory') + ' | act=' + vals('activityTypeCode') + ' | anc=' + (j.ancillaryCrewOnFlightList || []).length + ' other=' + (j.otherCompanyCrewOnFlightList || []).length + ' | crewBases=' + shape(m0.crewBases) + ' contracts=' + shape(m0.crewContracts) + ' employment=' + shape(m0.crewEmploymentStatuses) + ' seniorityNumber=' + typeof m0.seniorityNumber + ' custom=' + shape(j.customAttributes));
+        dlog('[diag2] crewOnFlightType=' + vals('crewOnFlightType') + ' | crewType=' + vals('crewType') + ' | crewCategory=' + vals('crewCategory') + ' | act=' + vals('activityTypeCode') + ' | anc=' + (j.ancillaryCrewOnFlightList || []).length + ' other=' + (j.otherCompanyCrewOnFlightList || []).length + ' | crewBases=' + shape(m0.crewBases) + ' contracts=' + shape(m0.crewContracts) + ' employment=' + shape(m0.crewEmploymentStatuses) + ' seniorityNumber=' + typeof m0.seniorityNumber + ' custom=' + shape(j.customAttributes));
       }
-      if (list[0] && !attachCrew._diag) { attachCrew._diag = true; const e0 = list[0], m0 = e0.crewMember || {}; console.log('[diag] me=' + (me ? 'yes' : 'NO') + ' | entry keys=' + Object.keys(e0).join(',') + ' | member keys=' + Object.keys(m0).join(',') + ' | top keys=' + Object.keys(j).join(',')); }
+      if (list[0] && !attachCrew._diag) { attachCrew._diag = true; const e0 = list[0], m0 = e0.crewMember || {}; dlog('[diag] me=' + (me ? 'yes' : 'NO') + ' | entry keys=' + Object.keys(e0).join(',') + ' | member keys=' + Object.keys(m0).join(',') + ' | top keys=' + Object.keys(j).join(',')); }
       if (list[0] && !attachCrew._logged) { attachCrew._logged = true; console.log('[crew] entry fields: ' + Object.keys(list[0]).join(',') + ' | member fields: ' + Object.keys(list[0].crewMember || {}).join(',')); }
       const text = list.map(x => {
         const m = x.crewMember || {};
@@ -139,8 +142,8 @@ async function attachCrew(jar, json, me) {
         // find the check-in field by name (any key on the entry or member that talks about check-in / sign-on)
         const ciKey = Object.keys(x).find(k => /check.?in|checked|sign.?on|signed|reported/i.test(k)) || Object.keys(m).find(k => /check.?in|checked|sign.?on|signed/i.test(k));
         const ciRaw = ciKey ? (ciKey in x ? x[ciKey] : m[ciKey]) : undefined;
-        if (ciKey && !attachCrew._ciLogged) { attachCrew._ciLogged = true; console.log('[crew] checkin field: ' + ciKey + ' type=' + typeof ciRaw + (typeof ciRaw === 'boolean' || (typeof ciRaw === 'string' && ciRaw.length <= 20 && !/\d{4}/.test(ciRaw)) ? ' sample=' + ciRaw : '')); }
-        if (!ciKey && !attachCrew._ciLogged) { attachCrew._ciLogged = true; console.log('[crew] checkin field: none found. keys=' + Object.keys(x).join(',')); }
+        if (ciKey && !attachCrew._ciLogged) { attachCrew._ciLogged = true; dlog('[crew] checkin field: ' + ciKey + ' type=' + typeof ciRaw + (typeof ciRaw === 'boolean' || (typeof ciRaw === 'string' && ciRaw.length <= 20 && !/\d{4}/.test(ciRaw)) ? ' sample=' + ciRaw : '')); }
+        if (!ciKey && !attachCrew._ciLogged) { attachCrew._ciLogged = true; dlog('[crew] checkin field: none found. keys=' + Object.keys(x).join(',')); }
         const ci = ciRaw === true || (ciRaw && typeof ciRaw === 'object' && Object.keys(ciRaw).length > 0) || (typeof ciRaw === 'string' && ciRaw !== '' && !/^(false|no|n|not.*|pending|none|null)$/i.test(ciRaw));
         // late = checked in after report time. Use the portal's own time if it gives one; otherwise we know it was late
         // if we saw this person still not checked in after report time and later saw them checked in.
@@ -151,7 +154,7 @@ async function attachCrew(jar, json, me) {
         const late = ci && (ciAt ? ciAt > reportMs + 60e3 : (notCiSeen.get(key) || 0) > reportMs);
         // seniority date (shown in Crew Access as "30 Sep 2005 · 21y 2m")
         const senKey = Object.keys(m).find(k => /senior|dateOfJoin|joinDate|joiningDate|hireDate|hiringDate|employmentDate|dateOfHire|serviceDate/i.test(k) && /\d{4}-\d{2}-\d{2}/.test(String(m[k])));
-        if (!attachCrew._senLogged) { attachCrew._senLogged = true; console.log('[crew] seniority field: ' + (senKey || 'none. member keys=' + Object.keys(m).join(','))); }
+        if (!attachCrew._senLogged) { attachCrew._senLogged = true; dlog('[crew] seniority field: ' + (senKey || 'none. member keys=' + Object.keys(m).join(','))); }
         const sen = senKey ? String(m[senKey]).match(/\d{4}-\d{2}-\d{2}/)[0] : '';
         return [x.actingRankCode || m.rankCode || '', [m.firstName, m.lastName].filter(Boolean).join(' '), m.staffNumber ? 'ID ' + m.staffNumber : '', base ? 'BASE ' + base : '', act ? 'ACT ' + act : '', sen ? 'SEN ' + sen : '', ci ? (late ? 'CI LATE' : 'CI') : ''].filter(Boolean).join(' · ');
       }).join('\n');
@@ -195,7 +198,7 @@ async function liveFetch({ username, password }) {
   // Crew Access asks for the crew list with the user's own staff number (cofStaffNumber); that is what adds checkedIn per crew member
   const sch = json.schedule || {};
   const me = String((sch.crewMember && sch.crewMember.staffNumber) || sch.staffNumber || (json.crewMember && json.crewMember.staffNumber) || json.staffNumber || (/^\d{5,}$/.test(String(username || '').trim()) ? String(username).trim() : '')).trim();
-  console.log('[crew] own staff number ' + (me ? 'found' : 'NOT found') + ' (schedule keys: ' + Object.keys(sch).join(',') + ')');
+  dlog('[crew] own staff number ' + (me ? 'found' : 'NOT found') + ' (schedule keys: ' + Object.keys(sch).join(',') + ')');
   // fallback: the staff number that appears on almost every one of the user's flights is the user's own
   const meUse = me || liveFetch._me || '';
   await attachCrew(jar, json, meUse);
@@ -204,7 +207,7 @@ async function liveFetch({ username, password }) {
     const cnt = {};
     for (const a of Object.values(json.schedule.activities)) for (const m of String(a.__crew || '').matchAll(/ID (\d+)/g)) cnt[m[1]] = (cnt[m[1]] || 0) + 1;
     const top = Object.entries(cnt).sort((a, b) => b[1] - a[1])[0];
-    if (top && top[0] !== liveFetch._me) { liveFetch._me = top[0]; crewCache.clear(); console.log('[crew] own staff number learned from crew lists; next sync adds check-in'); }
+    if (top && top[0] !== liveFetch._me) { liveFetch._me = top[0]; crewCache.clear(); dlog('[crew] own staff number learned from crew lists; next sync adds check-in'); }
   }
   const rows = mapBatchToDuties(json);
   console.log("[portal] activities=" + acts + " types=" + JSON.stringify(types) + " mapped=" + rows.length);
