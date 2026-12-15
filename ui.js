@@ -77,9 +77,8 @@
     const best = Object.entries(cnt).sort((a, b) => b[1] - a[1])[0];
     const v = best && n >= 2 && best[1] >= Math.max(2, n * 0.8) ? best[0] : ''; myIdCache = { sig, v }; return v;
   }
-  const isDH = d => !!(S.dhMarks || {})[d.no + '|' + d.date] || /deadhead/i.test(d.notes || '') || (() => { const me = myId(); if (!me || !d.crew) return false; const l = d.crew.split('\n').find(x => x.includes(me)); return !!l && /^(TVL|DH|PAX)$/.test(crewParse(l).act); })();
+  const isDH = d => /deadhead/i.test(d.notes || '') || (() => { const me = myId(); if (!me || !d.crew) return false; const l = d.crew.split('\n').find(x => x.includes(me)); return !!l && /^(TVL|DH|PAX)$/.test(crewParse(l).act); })();
   window.isDH = isDH;
-  window.toggleDH = function (id) { const d = S.duties.find(x => x.id === id); if (!d) return; const k = d.no + '|' + d.date; S.dhMarks = S.dhMarks || {}; if (S.dhMarks[k]) delete S.dhMarks[k]; else S.dhMarks[k] = true; save(); miniToast(S.dhMarks[k] ? T('Marked as deadhead ✓', 'تم التحديد كديدهد ✓') : T('Unmarked', 'تم الإلغاء')); flightDetail(id); };
   // standby that runs before the first flight of a duty (called out from standby)
   function sbyBefore(leg) {
     const dep = departure(leg);
@@ -183,7 +182,7 @@
       '<div class="fd-times"><div><small>' + esc(d.origin) + '</small><b>' + hhmm(departure(d), oz) + '</b></div><div class="fd-mid"><small>' + dur(d.minutes * M) + '</small><span>' + ic('plane', 16) + '</span></div><div class="fd-r"><small>' + esc(d.dest) + '</small><b>' + hhmm(end(d), az) + '</b></div></div>' +
       '<div class="row small muted"><span>' + T('Report ', 'التحضير ') + '<b class="ltr" style="color:var(--gold)">' + esc(d.report) + '</b>' + (up ? ' · ' + T('in ', 'بعد ') + dur(repT(d) - Date.now()) : '') + '</span><span>LT</span></div></div>' +
       '<div class="stn-row">' + stationHTML(d.origin) + stationHTML(d.dest) + '</div>' +
-      (up && repT(d) - Date.now() < 3 * 864e5 ? restPlan(d) : '') +
+      (up && repT(d) - Date.now() < 3 * 864e5 && !S.duties.some(x => isFlight(x) && x.id !== d.id && end(x) <= departure(d) && departure(d) - end(x) < 6 * H && x.type !== 'LAY') ? restPlan(d) : '') +
       (d.demo ? '<div class="notice">' + T('Sample only, not an official roster.', 'مثال تجريبي وليس جدولًا رسميًا.') + '</div>' : '') +
       '<div class="card stack"><div class="row"><h3>' + T('Live Flight Status', 'حالة الرحلة المباشرة') + '</h3><button class="iconbtn" style="width:34px;height:34px" aria-label="Refresh" onclick="trackEmbed(S.duties.find(x=>x.id===\'' + id + '\'),true)">↻</button></div><div id="trres" class="stack"></div></div>' +
       '<div class="card stack"><h3>' + T('Flight briefing', 'معلومات الرحلة') + '</h3>' +
@@ -191,8 +190,7 @@
       '<div class="row"><span class="muted">' + T('Service', 'السيرفس') + '</span><b>' + esc(service(d)) + '</b></div>' +
       (d.type === 'LAY' ? '<div class="row"><span class="muted">' + T('Hotel', 'الفندق') + '</span><b>' + esc(d.hotel || '—') + '</b></div>' : '') +
       (d.notes ? '<div class="row"><span class="muted">' + T('Notes', 'ملاحظات') + '</span><b>' + esc(d.notes) + '</b></div>' : '') + '</div>' +
-      '<button class="btn primary fd-crew" onclick="crewView(\'' + id + '\')">' + T('Crew on flight', 'طاقم الرحلة') + '</button>' +
-      '<button class="btn dh-toggle" onclick="toggleDH(\'' + id + '\')">' + (isDH(d) ? T('✓ Deadhead (tap to unmark)', '✓ ديدهد (اضغط للإلغاء)') : T('Mark as deadhead', 'تحديد كديدهد')) + '</button>';
+      '<button class="btn primary fd-crew" onclick="crewView(\'' + id + '\')">' + T('Crew on flight', 'طاقم الرحلة') + '</button>';
     modal(T('Flight ', 'رحلة ') + d.no + ' | ' + d.origin + ' → ' + d.dest, h);
     if (window.trackEmbed) trackEmbed(d, true);
   };
@@ -611,7 +609,7 @@
     '.rest{display:grid;gap:8px}.rest-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;text-align:center}.rest-grid div{background:var(--panel2);border:1px solid var(--line);border-radius:11px;padding:7px 0}.rest-grid small{display:block;font-size:10.5px;color:var(--muted)}.rest-grid b{font-size:18px;font-variant-numeric:tabular-nums}.rest-grid div:first-child b{color:#9cc3ff}.rest-grid div:nth-child(2) b{color:#ffc65c}',
     '.chg{display:flex;gap:10px;align-items:flex-start;width:100%;text-align:start;background:var(--panel);border:1px solid var(--line);border-radius:13px;padding:10px 12px;color:inherit;font:inherit}.chg i{font-style:normal;font-weight:900;width:22px;height:22px;border-radius:7px;display:grid;place-items:center;flex-shrink:0}.chg.g i{background:#3ddc9722;color:#3ddc97}.chg.y i{background:#ffc65c22;color:#ffc65c}.chg.r i{background:#ff6b8122;color:#ff6b81}.chg small{display:block;color:var(--muted);font-size:11px}.chg span{font-size:13.5px}',
     '.today{display:grid;gap:6px;padding:12px 14px}.td-row{display:grid;grid-template-columns:44px 10px 1fr;gap:8px;align-items:center;font-size:13.5px}.td-row span{color:var(--muted);font-variant-numeric:tabular-nums}.td-row i{width:8px;height:8px;border-radius:50%;background:#2a3648}.td-row.now i{background:#4cc2ff;box-shadow:0 0 8px #4cc2ff}.td-row.now b{color:#4cc2ff}.td-row.done{opacity:.5}.lay-crew{margin-top:6px;justify-self:start}',
-    '.dh-toggle{width:100%;border-color:#ff8a3d66!important;color:#ff9f5a!important}.fd-chip.dh{background:#ff8a3d26;color:#ff9f5a}',
+    '.fd-chip.dh{background:#ff8a3d26;color:#ff9f5a}',
     '.tp-sby{border-inline-start-color:#3ddc97!important}.tp-sby .tp-ic{color:#3ddc97}.tp-badge.g{background:#3ddc9722;color:#3ddc97}.tp-dh{border-inline-start-color:#ff8a3d!important}.tp-dh .tp-ic,.tp-dh .tp-title{color:#ff9f5a}',
     '.ci-ok{display:inline-grid;place-items:center;width:16px;height:16px;border-radius:50%;background:#3ddc97;color:#04120b;font-style:normal;font-size:10px;font-weight:900;margin-inline-end:7px;vertical-align:1px}.ci-sum{display:flex;align-items:center;gap:4px;background:#3ddc9712;border:1px solid #3ddc9744;color:#7ff0bd;border-radius:11px;padding:8px 11px;font-size:13px;font-weight:700}',
     '.crew-row.tvl{opacity:.75}.crew-row.tvl .rk{background:#ff8a3d22!important;color:#ff9f5a!important}h3.pos-h{color:#ff9f5a!important}.crew-row.me .nm{color:#4cc2ff}',

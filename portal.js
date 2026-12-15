@@ -121,6 +121,17 @@
 
   setInterval(() => { if (!document.hidden) pSync(false); }, 60000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) pSync(false); });
-  render(); setTimeout(() => pSync(false), 400); setTimeout(() => window.portalPushSilent(), 2500);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) window.portalPushSilent(); });
+  // Keep the roster fresh from Crew Access: pull the latest from the portal on open, when the app comes back, and every 3 min while open
+  let lastPull = 0;
+  async function autoPull() {
+    if (!P.token || P.busy || document.hidden) return;
+    if (Date.now() - lastPull < 3 * 60000) return pSync(false);
+    lastPull = Date.now();
+    P.busy = true;
+    try { ingest(await api('/sync', { method: 'POST' })); } catch (e) { if (e.status === 401) { P.token = ''; pSave(); render(); } else { P.busy = false; return pSync(false); } }
+    finally { P.busy = false; }
+  }
+  render(); setTimeout(autoPull, 400); setTimeout(() => window.portalPushSilent(), 2500);
+  setInterval(autoPull, 3 * 60000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { autoPull(); window.portalPushSilent(); } });
 })();
