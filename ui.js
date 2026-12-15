@@ -331,7 +331,7 @@
         (p.ci ? (p.late ? ' <span class="cw-ci late">✓ C/I late</span>' : ' <span class="cw-ci">✓ C/I</span>') : '') + (me ? ' <span class="cw-you">YOU</span>' : '') + '</div>' +
         '<div class="cw-tags"><span class="cw-rank ' + (deck ? 'dk' : '') + '">' + esc(RANK_NAME[p.rank] || p.rank) + '</span>' + (p.base ? '<span class="cw-base">⌂ ' + esc(p.base) + '</span>' : '') +
         (p.id ? '<button class="cw-prn" onclick="copyText(\'' + p.id + '\')"><small>PRN</small> <b>' + esc(p.id) + '</b></button>' : '') + '</div>' +
-        (p.sen ? '<div class="cw-sen">🎖 ' + seniority(p.sen) + '</div>' : p.sno ? '<div class="cw-sen">🎖 ' + T('Seniority #', 'الأقدمية #') + esc(p.sno) + '</div>' : '') + '</div>' +
+        (p.sen ? '<div class="cw-sen">🎖 ' + seniority(p.sen) + '</div>' : '') + '</div>' +
       '<div class="cw-side">' + (n.note ? '<button class="cw-btn note" onclick="' + open + '" title="Your note">✎</button>' : '') +
         (p.id && !me ? '<button class="cw-btn hist" onclick="' + open + '" title="Flown together">↺' + (together ? '<i>' + together + '</i>' : '') + '</button>' : '') + '</div></div>';
   }

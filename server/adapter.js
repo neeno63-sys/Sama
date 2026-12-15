@@ -114,7 +114,7 @@ async function probeCheckinApi(jar) {
   if (0) for (let i = 0; i < rest.length && i < 160; i += 10) dlog('[api] ' + rest.slice(i, i + 10).join(' ; '));
 }
 async function attachCrew(jar, json, me) {
-  attachCrew._diag = attachCrew._diag2 = attachCrew._ciLogged = attachCrew._senLogged = false; attachCrew._d3 = 0; attachCrew._qlog = false;
+  attachCrew._diag = attachCrew._diag2 = attachCrew._ciLogged = attachCrew._senLogged = false; attachCrew._d3 = 0; attachCrew._qlog = false; attachCrew._emp = false;
   let ok = 0, fail = 0;
   for (const act of Object.values(json.schedule.activities)) {
     if (act.activityType !== 'FLY') continue;
@@ -146,6 +146,12 @@ async function attachCrew(jar, json, me) {
         const ib = list.find(x => x.inboundFlight); const ibShape = ib ? JSON.stringify(ib.inboundFlight, (k, v) => typeof v === 'string' && !/^[A-Z]{2,4}$/.test(v) && !/^\d{4}-\d{2}/.test(v) && !/^\d{1,5}$/.test(v) ? 's' : v).slice(0, 400) : 'none';
         const b0 = (list[0].crewMember || {}).crewBases; const bShape = JSON.stringify(b0, (k, v) => typeof v === 'string' && !/^[A-Z]{3}$/.test(v) && !/^\d{4}-\d{2}/.test(v) ? 's' : v).slice(0, 200);
         dlog('[diag3] ' + (act.flightKey || {}).flightNumber + ' dep ' + String(act.scheduledStartDateTime).slice(11, 16) + 'Z | n=' + list.length + ' | entry keys=' + [...keys].join(',') + ' | member+ ' + [...mkeys].filter(k => !Object.keys(list[0].crewMember || {}).includes(k)).join(',') + ' | custom=' + ca.slice(0, 600) + ' | bases=' + bShape + ' | inbound=' + ibShape);
+      }
+      if (list.length && !attachCrew._emp) {
+        // hire date: look in every crew member for a filled employment / contract / function list and log its field names (no values)
+        const pickK = k => { const x = list.map(e => (e.crewMember || {})[k]).find(v => Array.isArray(v) ? v.length : v && typeof v === 'object' && Object.keys(v).length); return x ? (Array.isArray(x) ? '[' + Object.keys(x[0] || {}).join('/') + ']' : '{' + Object.keys(x).join('/') + '}') : 'empty'; };
+        const f = ['crewEmploymentStatuses', 'crewContracts', 'crewFunctions', 'crewQualifications', 'crewTeams', 'crewFleets', 'crewAttributes'].map(k => k + '=' + pickK(k)).join(' ');
+        if (!/=\[|=\{/.test(f)) {} else { attachCrew._emp = true; dlog('[hire] ' + f); }
       }
       if (list[0] && !attachCrew._diag2) { attachCrew._diag2 = true;
         const vals = k => [...new Set(list.map(x => { const v = x[k]; return v && typeof v === 'object' ? 'obj{' + Object.keys(v).join('/') + '}' : String(v); }))].join('|');
