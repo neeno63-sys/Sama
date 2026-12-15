@@ -371,7 +371,7 @@ http.createServer(async (req, res) => {
     }
     const f = STATIC[url.pathname];
     if (!f) { res.writeHead(404); return res.end('Not found'); }
-    res.writeHead(200, { 'Content-Type': TYPES[f.split('.').pop()] || 'application/octet-stream', 'Cache-Control': f === 'sw.js' ? 'no-cache' : 'public, max-age=300' });
+    res.writeHead(200, { 'Content-Type': TYPES[f.split('.').pop()] || 'application/octet-stream', 'Cache-Control': f === 'sw.js' ? 'no-cache' : 'no-cache', 'X-Sama': '1' });
     fs.createReadStream(path.join(ROOT, f)).pipe(res);
   } catch (e) { if (!res.headersSent) send(res, 500, { error: e.message || 'server error' }); }
 }).listen(PORT, () => console.log(`Sama on :${PORT} · portal mode: ${adapter.mode} · poll every ${POLL_MS / 60000} min`));
