@@ -311,7 +311,7 @@
       (d.aircraft || d.equipment ? '<div class="small muted ltr">' + esc([d.aircraft, d.equipment].filter(Boolean).join(' · ')) + '</div>' : '') + '</div>' : '';
     modal(T('Crew on flight · ', 'طاقم ') + d.no,
       L.length ? comp + (hasCI ? '<div class="ci-sum"><i class="ci-ok">✓</i> ' + T(ckd + ' of ' + work.length + ' working crew checked in', ckd + ' من ' + work.length + ' سجلوا حضور') + (lateN ? ' <span class="ci-late-sum"><i class="ci-ok ci-late">✓</i>' + lateN + ' late</span>' : '') + '</div>' : '') +
-        (obs.length ? '<div class="cw-obs-h">👁 ' + T('Observer on board', 'أوبزيرفر على الرحلة') + ' <i>' + obs.length + '</i><small>' + T('Heads up, crew', 'انتبهوا يا كرو') + '</small></div>' + obs.map(p => crewCard(p)).join('') : '') +
+        (obs.length ? '<div class="cw-obs-h">👁 ' + T('Observer on board', 'أوبزيرفر على الرحلة') + ' <i>' + obs.length + '</i></div>' + obs.map(p => crewCard(p)).join('') : '') +
         sec(T('Cockpit crew', 'القمرة'), dk) + sec(T('Cockpit crew TVL', 'القمرة TVL'), pos.filter(p => DECK.includes(p.rank)), 'pos-h') +
         sec(T('Cabin crew', 'الضيافة'), cab) + sec(T('Cabin crew TVL', 'الضيافة TVL'), pos.filter(p => !DECK.includes(p.rank)), 'pos-h')
         : '<div class="empty">' + T('No crew listed for this flight.', 'لا يوجد طاقم مسجل لهذي الرحلة.') + '</div>');
