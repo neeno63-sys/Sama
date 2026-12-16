@@ -357,7 +357,7 @@
     if (!x) return '<div class="fd-band fd-info"><div class="fb-kit-h">Fleet info · ' + esc2(t || '—') + '</div><small class="muted">No fleet data for this tail yet.</small></div>';
     const crew = aug ? row2('Crew (augmented, Full / Min)', x.aug.full + ' / ' + x.aug.min) : row2('Crew (Dom / Intl / Min)', x.crew.dom + ' / ' + x.crew.intl + ' / ' + x.crew.min);
     return '<div class="fd-band fd-info"><div class="fb-kit-h">Fleet info · ' + esc2(t || '—') + ' · ' + esc2(x.code) + '</div>' +
-      row2('Block', hm2(m)) + row2('Crew mode', d.crewMode ? d.crewMode : 'Not set · check eCrew') + row2('Max duty (CCOM Table A)', aug ? '20 h (only with takeoff/landing outside KSA), else 18 h' : '14 h') + crew +
+      row2('Block', hm2(m)) + row2('Max duty (CCOM Table A)', aug ? '20 h (only with takeoff/landing outside KSA), else 18 h' : '14 h') + crew +
       row2('Aircraft', esc2(x.model)) + row2('Business / Economy', (x.B || '—') + ' / ' + (x.Y || '—')) +
       row2('Connectivity · Streaming', yn(x.conn) + ' · ' + yn(x.stream)) + row2('Entertainment', esc2(x.ife)) +
       row2('Jump seats · Lavs · Galleys', x.jump + ' · ' + x.lav + ' · ' + x.galley) + '</div>';
