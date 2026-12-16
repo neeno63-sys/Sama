@@ -30,6 +30,10 @@
   // Fill slot: a green value if the roster has it, otherwise a visible blank to type in.
   const slot = (v, label) => v ? '<span class="an-fill">' + esc2(v) + '</span>' : '<span class="an-blank">[' + esc2(label) + ']</span>';
 
+  // Arrival local time (HH:MM at the destination) and the destination's English airport name.
+  const localTime = d => (typeof end === 'function' && d.origin && tzOf(d.dest)) ? new Intl.DateTimeFormat('en-GB', { timeZone: tzOf(d.dest), hour: '2-digit', minute: '2-digit', hour12: false }).format(end(d)) : '';
+  const apName = code => (window.STN && window.STN[code] && window.STN[code][1]) || '';
+
   // Facts shown at the top of each flight's announcements.
   function factsOf(d) {
     const dom = isDomestic(d);
@@ -40,11 +44,10 @@
     ];
     if (!dom) {
       const cur = CUR[tzOf(d.dest)] || '';
-      const local = typeof end === 'function' && d.origin ? new Intl.DateTimeFormat('en-GB', { timeZone: tzOf(d.dest) || 'UTC', hour: '2-digit', minute: '2-digit', hour12: false }).format(end(d)) : '';
-      rows.push(['Local time at arrival', local ? esc2(local) + ' <small class="muted">' + esc2(tzOf(d.dest)) + '</small>' : slot('', 'local time')]);
+      rows.push(['Local time at arrival', localTime(d) ? esc2(localTime(d)) + ' <small class="muted">' + esc2(tzOf(d.dest)) + '</small>' : slot('', 'local time')]);
       rows.push(['Currency', cur ? esc2(cur) : slot('', 'currency')]);
-      rows.push(['Temperature', '<span class="an-blank small">[°C]</span>']);
     }
+    rows.push(['Temperature', '<span class="an-blank small">[°C]</span>']);
     return '<div class="an-facts">' + rows.map(r => '<div><span class="muted small">' + r[0] + '</span><b>' + r[1] + '</b></div>').join('') + '</div>';
   }
 
@@ -64,12 +67,32 @@
     '.an-list details{border-top:1px solid rgba(255,255,255,.07);padding:8px 0}.an-list summary{cursor:pointer;list-style:none;display:grid;gap:2px}' +
     '.an-list summary::-webkit-details-marker{display:none}.an-ar{direction:rtl;text-align:right;color:var(--muted);font-size:13px}' +
     '.an-tag{font-size:11px;color:#8e8e98}.an-txt{font-size:14px;line-height:1.5;margin-top:6px}.an-h{font-size:12px;letter-spacing:1.5px;color:#8e8e98;margin:14px 0 2px}' +
-    '.an-bar{display:flex;justify-content:flex-end;margin:0 0 10px}.an-mini{padding:4px 10px!important;font-size:12px!important;opacity:.9}';
+    '.an-bar{display:flex;justify-content:flex-end;margin:0 0 10px}.an-mini{padding:4px 10px!important;font-size:12px!important;opacity:.9}' +
+    '.an-ar-body{direction:rtl;text-align:right;font-size:15px;line-height:1.9;margin-top:10px;padding-top:10px;border-top:1px solid rgba(255,255,255,.08);color:#dfe7f3}';
   document.head.appendChild(st);
 
-  // Flight-specific body text: the welcome script is filled from the roster, the rest is the PDF note.
+  // Arabic welcome script (FAIC version, company file), filled from the roster.
+  function arWelcomeHTML(d) {
+    const t = hm(d.minutes);
+    return 'ضيوفنا الأعزاء، السلام عليكم ورحمة الله تعالى وبركاته، مرحباً بكم على متن الطائرة. نيابةً عن قائد الطائرة الكابتن ' + slot(captainOf(d), 'captain') +
+      '، ومدير/مديرة المقصورة ' + slot(gdFirstName(), 'first name') + '، وطاقم الرحلة، يسعدنا أن تكونوا معنا على متن رحلة السعودية ' + slot(String(d.no || '').replace(/^SV\s*/i, ''), 'flight') +
+      ' والمتجهة بإذن الله إلى ' + slot(arCity(d.dest), 'destination') + '. ستستغرق رحلتنا اليوم ' + slot(t.h ? String(t.h) : '', 'hours') + ' ساعة/ساعات و' + slot(String(t.m), 'minutes') + ' دقيقة/دقائق.';
+  }
+  // Landing script (EN and AR), with the destination airport name, local time and temperature.
+  function landingHTML(d) {
+    const lt = localTime(d);
+    const en = 'Dear guests, welcome to ' + slot(apName(d.dest), 'airport name') + ' in ' + slot(cityOf(d.dest), 'city/country') + '. The local time is ' + slot(lt, 'time') +
+      ', and the outside temperature is <span class="an-blank">[temperature]</span> degrees centigrade.';
+    const ar = 'ضيوفنا الأعزاء، مرحباً بكم في مطار ' + slot(apName(d.dest), 'airport name') + ' في ' + slot(arCity(d.dest), 'city/country') + '، حيث التوقيت المحلي هو الساعة ' + slot(lt, 'time') +
+      ' ودرجة الحرارة الخارجية ' + '<span class="an-blank">[temperature]</span>' + ' درجة مئوية.';
+    return { en, ar };
+  }
+  const arBox = html => '<div class="an-ar-body" dir="rtl">' + html + '</div>';
+
+  // Flight-specific body text: welcome and landing in English and Arabic, filled from the roster; the rest is the PDF note.
   function bodyOf(item, d) {
-    if (/^Welcome announcement/.test(item.en)) return welcomeHTML(d);
+    if (/^Welcome announcement/.test(item.en)) return '<p>' + welcomeHTML(d) + '</p>' + arBox(arWelcomeHTML(d));
+    if (/^Landing announcement \((cabin crew|FAIC)\)/.test(item.en)) { const L = landingHTML(d); return '<p>' + L.en + '</p>' + arBox(L.ar); }
     return item.note ? esc2(item.note) : '<span class="muted">Read as written in the company script.</span>';
   }
 
@@ -87,12 +110,41 @@
     return S.duties.filter(d => isFlight(d) && departure(d) > now).sort((a, b) => departure(a) - departure(b)).slice(0, 8);
   }
 
+  // More > Announcements: the full library (63 scripts, company file order). Search, language switch, and quick chips.
+  let annLang = 'all';
+  const annTag = it => it.t === 'FAIC' ? 'GD / FAIC' : it.t === 'DEL' ? 'Delegated crew' : it.t === 'REC' ? 'Pre-recorded' : 'Reference';
+  function annRender() {
+    const el = document.getElementById('annlist'); if (!el) return;
+    const q = ((document.getElementById('annq') || {}).value || '').trim().toLowerCase();
+    let shown = 0;
+    const html = (window.ANN_SECTIONS || []).map(sec => {
+      const items = sec[1].filter(it => !q || (it.en + ' ' + it.ar + ' ' + it.note + ' ' + it.at + ' ' + it.when).toLowerCase().includes(q));
+      if (!items.length) return '';
+      shown += items.length;
+      return '<div class="an-h">' + esc2(sec[0]).toUpperCase() + '</div><div class="an-list">' + items.map(it =>
+        '<details><summary><b>' + esc2(it.en) + '</b><span class="an-ar" dir="rtl">' + esc2(it.ar) + '</span>' +
+        '<span class="an-tag">' + esc2(annTag(it)) + (it.when ? ' · ' + esc2(it.when) : '') + '</span></summary>' +
+        (annLang !== 'ar' ? '<div class="an-txt">' + (it.note ? esc2(it.note) : '<span class="muted">—</span>') + '</div>' : '') +
+        (annLang !== 'en' ? '<div class="an-ar-body" dir="rtl">' + (it.at ? esc2(it.at) : '<span class="muted">لا يوجد نص عربي لهذا الإعلان في الملف</span>') + '</div>' : '') +
+        '</details>').join('') + '</div>';
+    }).join('');
+    el.innerHTML = shown ? html : '<div class="notice">No match.</div>';
+  }
+  window.annFilter = annRender;
+  window.annSet = function (l) { annLang = l; document.querySelectorAll('.an-seg button').forEach(b => b.classList.toggle('on', b.getAttribute('data-l') === l)); annRender(); };
+  window.annChip = function (q) { const i = document.getElementById('annq'); if (i) i.value = q; annRender(); };
   window.openAnnounce = function () {
-    const list = upcoming();
-    const body = list.length
-      ? '<div class="stack">' + list.map(d => '<button class="fw-row" onclick="openAnnounceFor(\'' + esc2(d.id) + '\')"><b class="ltr">' + esc2(d.no || '') + '</b><span>' + esc2(d.origin || '') + ' → ' + esc2(d.dest || '') + '</span><small class="muted">' + esc2(isDomestic(d) ? 'Domestic' : 'International') + '</small></button>').join('') + '</div>'
-      : '<div class="notice">No upcoming flights in your roster.</div>';
-    modal('Announcements', '<p class="muted small">Pick a flight. Details fill in from the roster; the rest are [blanks] you type.</p>' + body);
+    annLang = 'all';
+    const chips = ['Welcome', 'Landing', 'Seat belt', 'Delay', 'Safety', 'Entering KSA', 'Iftar', 'Ihram', 'Internet', 'Umrah'];
+    modal('Announcements',
+      '<input id="annq" dir="auto" autocomplete="off" placeholder="Search: welcome, delay, iftar, USA…" oninput="annFilter()" style="width:100%;margin-bottom:10px">' +
+      '<div class="an-seg" style="display:flex;gap:6px;margin-bottom:10px">' +
+      '<button class="btn on" data-l="all" onclick="annSet(\'all\')">الكل / All</button>' +
+      '<button class="btn" data-l="ar" onclick="annSet(\'ar\')">عربي</button>' +
+      '<button class="btn" data-l="en" onclick="annSet(\'en\')">English</button></div>' +
+      '<div class="an-chips" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px">' + chips.map(c => '<button class="btn an-mini" onclick="annChip(\'' + c + '\')">' + c + '</button>').join('') + '</div>' +
+      '<div id="annlist"></div>');
+    annRender();
   };
 
   window.openAnnounceFor = function (id) {
@@ -135,7 +187,7 @@
     box.id = 'trip-radar';
     box.setAttribute('data-id', d.id);
     box.className = 'tr-wrap' + cls;
-    box.innerHTML = '<span class="tr-tag">' + label + '</span><button class="tr-btn" aria-label="Track ' + esc2(no) + '" onclick="trackOpen(\'' + esc2(no) + '\')">' + icon + '</button>';
+    box.innerHTML = '<span class="tr-tag">' + label + '</span><button class="tr-btn" aria-label="Track ' + esc2(no) + '" onclick="radarOpen(\'' + esc2(d.id) + '\')">' + icon + '</button>';
     dlg.appendChild(box);
   }
   const trStyle = document.createElement('style');
@@ -170,18 +222,27 @@
         const rp = radarParts(d);
         const panel = document.createElement('div');
         panel.className = 'card stack fd-panel';
-        panel.innerHTML = '<button class="btn primary fd-crew" onclick="crewView(\'' + esc2(d.id) + '\')">Crew on flight</button>' +
-          '<div class="fd-radar"><span class="tr-tag">' + rp.label + '</span><button class="tr-btn" aria-label="Track ' + esc2(rp.no) + '" onclick="trackOpen(\'' + esc2(rp.no) + '\')">' + rp.icon + '</button></div>' +
-          '<button class="btn fd-ann" onclick="openAnnounceFor(\'' + esc2(d.id) + '\')">Announcements</button>';
+        panel.innerHTML = '<button class="fd-crewrow" onclick="crewView(\'' + esc2(d.id) + '\')"><span>Crew on flight</span><span class="fd-chev">›</span></button>' +
+          '<button class="btn fd-ann" onclick="openAnnounceFor(\'' + esc2(d.id) + '\')">Announcements</button>' +
+          '<div class="fd-radar"><span class="tr-tag">' + rp.label + '</span><button class="tr-btn" aria-label="Track ' + esc2(rp.no) + '" onclick="radarOpen(\'' + esc2(d.id) + '\')">' + rp.icon + '</button></div>';
         card.replaceWith(panel);
       }
       body.querySelectorAll('.fd-crew').forEach(el => { if (!el.closest('.fd-panel')) el.remove(); });
     } catch (e) {}
     return r;
   };
+  // Radar tap: only this flight's plane (status and position), not the whole tracker.
+  window.radarOpen = function (id) {
+    const d = S.duties.find(x => x.id === id);
+    if (!d) return;
+    modal('✈ ' + (d.no || ''), '<div id="trres" class="stack"></div>');
+    if (window.trackEmbed) window.trackEmbed(d, true);
+  };
   const fdStyle = document.createElement('style');
-  fdStyle.textContent = '.fd-panel{gap:10px}.fd-panel .fd-crew{width:100%}.fd-radar{display:flex;flex-direction:column;align-items:flex-end;gap:6px}' +
-    '.fd-radar{gap:8px}.fd-radar .tr-btn{position:static;width:44px;height:44px;font-size:20px}.fd-panel .fd-ann{width:100%}';
+  fdStyle.textContent = '.fd-panel{gap:10px;padding:0!important;background:none!important;border:0!important}' +
+    '.fd-crewrow{display:flex;justify-content:space-between;align-items:center;width:100%;background:none;border:0;border-top:1px solid rgba(160,190,255,.14);border-bottom:1px solid rgba(160,190,255,.14);padding:12px 2px;color:#e8eef9;font-size:15px;font-weight:700;text-align:start;cursor:pointer}' +
+    '.fd-chev{color:#7f93b5;font-size:20px}' +
+    '.fd-radar{display:flex;flex-direction:column;align-items:flex-end;gap:8px}.fd-radar .tr-btn{position:static;width:44px;height:44px;font-size:20px}.fd-panel .fd-ann{width:100%}';
   document.head.appendChild(fdStyle);
 
   // Flight tracker and map get their own screen from More.
