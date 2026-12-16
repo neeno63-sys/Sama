@@ -20,5 +20,9 @@
   const tag = document.createElement('div');
   tag.textContent = 'build 42ed3da · v58';
   tag.style.cssText = 'position:fixed;top:4px;left:6px;z-index:9999;font:10px monospace;color:#6fc8ff;opacity:.8;pointer-events:none';
+  // Buttons should not start text selection on a long press (iPhone showed Copy/Look Up on "Crew on flight")
+  const noSel = document.createElement('style');
+  noSel.textContent = 'button,[onclick],.fd-crewrow{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}';
+  document.head.appendChild(noSel);
   document.body.appendChild(tag);
 })();
