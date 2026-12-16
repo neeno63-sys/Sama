@@ -318,18 +318,26 @@
     row2('Jump seats · Lavs · Galleys', x.jump + ' · ' + x.lav + ' · ' + x.galley) +
     row2('Crew, un-augmented (Dom / Intl / Min)', x.crew.dom + ' / ' + x.crew.intl + ' / ' + x.crew.min) +
     (x.aug ? row2('Crew, augmented (Full / Min)', x.aug.full + ' / ' + x.aug.min) : '');
+  // Augmented crew suggestion by block time. The threshold is an estimate: confirm against the company crew complement before use.
+  const AUG_FROM_MIN = 480;
   window.fleetHTML = function (d) {
-    const x = fleetOf(d.aircraft); const t = tailOf(d);
-    return '<div class="fd-band fd-info"><div class="fb-kit-h">Fleet info · ' + esc2(t || '—') + '</div>' +
-      (x ? typeCard(x) : '<small class="muted">No fleet data for this tail yet.</small>') +
-      '<button class="btn" style="margin-top:8px;width:100%" onclick="openFleet()">View all fleet</button></div>';
+    const x = fleetOf(d.aircraft); const t = tailOf(d); const m = Number(d.minutes) || 0;
+    const aug = !!(x && x.aug && m >= AUG_FROM_MIN);
+    const hm2 = v => Math.floor(v / 60) + 'h ' + String(v % 60).padStart(2, '0') + 'm';
+    if (!x) return '<div class="fd-band fd-info"><div class="fb-kit-h">Fleet info · ' + esc2(t || '—') + '</div><small class="muted">No fleet data for this tail yet.</small></div>';
+    const crew = aug ? row2('Crew (augmented, Full / Min)', x.aug.full + ' / ' + x.aug.min) : row2('Crew (Dom / Intl / Min)', x.crew.dom + ' / ' + x.crew.intl + ' / ' + x.crew.min);
+    return '<div class="fd-band fd-info"><div class="fb-kit-h">Fleet info · ' + esc2(t || '—') + ' · ' + esc2(x.code) + '</div>' +
+      row2('Block', hm2(m)) + row2('Crew mode', aug ? 'Augmented' : 'Un-augmented') + crew +
+      row2('Aircraft', esc2(x.model)) + row2('Business / Economy', (x.B || '—') + ' / ' + (x.Y || '—')) +
+      row2('Connectivity · Streaming', yn(x.conn) + ' · ' + yn(x.stream)) + row2('Entertainment', esc2(x.ife)) +
+      row2('Jump seats · Lavs · Galleys', x.jump + ' · ' + x.lav + ' · ' + x.galley) + '</div>';
   };
   window.openFleet = function () {
     const fam = {};
     (window.FLEET_TYPES || []).forEach(x => { (fam[x.fam] = fam[x.fam] || []).push(x); });
     modal('Saudia fleet', Object.keys(fam).map(k => '<h3>' + esc2(k) + '</h3>' + fam[k].map(x =>
-      '<details class="fd-band lb-eq"><summary><span>' + esc2(x.code) + ' · ' + esc2(x.model) + '</span><small>' + x.tails.length + '</small></summary>' +
-      typeCard(x) + '<div class="muted ltr" style="margin-top:6px;font-size:12px">' + esc2(x.tails.join(' · ')) + '</div></details>').join('')).join(''));
+      '<details class="fd-band lb-eq" ontoggle="if(this.open)loadFleetDiag(this.querySelector(\'.fd-diag\'))"><summary><span>' + esc2(x.code) + ' · ' + esc2(x.model) + '</span><small>' + x.tails.length + '</small></summary>' +
+      typeCard(x) + fleetDiagHTML(x.code) + '<div class="muted ltr" style="margin-top:6px;font-size:12px">' + esc2(x.tails.join(' · ')) + '</div></details>').join('')).join(''));
   };
   window.hotelHTML = function (d) {
     const code = String(d.dest || '').toUpperCase(); const h = (window.HOTELS || {})[code];

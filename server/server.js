@@ -71,6 +71,8 @@ const DBF = path.join(DATA, 'users.json');
 let DB = { users: {} };
 const LBF = path.join(DATA, 'logbook.json');
 let LB = {}; try { LB = JSON.parse(fs.readFileSync(LBF, 'utf8')); } catch (e) {}
+const FLEETIMG = path.join(DATA, 'fleet-img'); try { fs.mkdirSync(FLEETIMG, { recursive: true }); } catch (e) {}
+const FLEET_KINDS = ['layout', 'boarding', 'takeoff', 'deplaning', 'safety'];
 const LBIMG = path.join(DATA, 'logbook-img'); try { fs.mkdirSync(LBIMG, { recursive: true }); } catch (e) {}
 const bodyBig = req => new Promise((ok, no) => { let b = ''; req.on('data', c => { b += c; if (b.length > 420000) { no(Error('too large')); req.destroy(); } }); req.on('end', () => { try { ok(b ? JSON.parse(b) : {}); } catch (e) { no(e); } }); });
 const lbSave = () => { const t = LBF + '.tmp'; fs.writeFileSync(t, JSON.stringify(LB), { mode: 0o600 }); fs.renameSync(t, LBF); };
@@ -519,6 +521,23 @@ async function api(req, res, url) {
     if (!e || !e.img || !/^[a-f0-9]{12}$/.test(id)) { res.writeHead(404); return res.end('Not found'); }
     res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=600' });
     return fs.createReadStream(path.join(LBIMG, id + '.jpg')).pipe(res);
+  }
+  if (url.pathname === '/api/fleet-img' && req.method === 'POST') {
+    const a = authed(req); if (!a) return send(res, 401, { error: 'auth' });
+    let b; try { b = await bodyBig(req); } catch (e) { return send(res, 400, { error: 'bad request' }); }
+    const code = String(b.code || '').toUpperCase(), kind = String(b.kind || '');
+    if (!/^[0-9A-Z]{2,4}$/.test(code) || !FLEET_KINDS.includes(kind)) return send(res, 400, { error: 'bad slot' });
+    if (typeof b.img !== 'string' || !b.img.startsWith('data:image/jpeg;base64,') || b.img.length > 320000) return send(res, 400, { error: 'bad image' });
+    fs.writeFileSync(path.join(FLEETIMG, code + '-' + kind + '.jpg'), Buffer.from(b.img.split(',')[1], 'base64'), { mode: 0o600 });
+    return send(res, 200, { ok: true });
+  }
+  if (url.pathname === '/api/fleet-img' && req.method === 'GET') {
+    const a = authed(req); if (!a) return send(res, 401, { error: 'auth' });
+    const code = String(url.searchParams.get('code') || '').toUpperCase(), kind = String(url.searchParams.get('kind') || '');
+    const p = path.join(FLEETIMG, code + '-' + kind + '.jpg');
+    if (!/^[0-9A-Z]{2,4}$/.test(code) || !FLEET_KINDS.includes(kind) || !fs.existsSync(p)) { res.writeHead(404); return res.end('Not found'); }
+    res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=600' });
+    return fs.createReadStream(p).pipe(res);
   }
   if (url.pathname === '/api/logbook/close' && req.method === 'POST') {
     const a = authed(req); if (!a) return send(res, 401, { error: 'auth' });
