@@ -78,12 +78,33 @@ const LB_OWNER = process.env.LOGBOOK_OWNER ? sha(process.env.LOGBOOK_OWNER.trim(
 const pr = s => String(s || '').replace(/\D/g, '').slice(0, 8);
 const LBIMG = path.join(DATA, 'logbook-img'); try { fs.mkdirSync(LBIMG, { recursive: true }); } catch (e) {}
 const bodyBig = req => new Promise((ok, no) => { let b = ''; req.on('data', c => { b += c; if (b.length > 420000) { no(Error('too large')); req.destroy(); } }); req.on('end', () => { try { ok(b ? JSON.parse(b) : {}); } catch (e) { no(e); } }); });
-const lbSave = () => { const t = LBF + '.tmp'; fs.writeFileSync(t, JSON.stringify(LB), { mode: 0o600 }); fs.renameSync(t, LBF); };
+// Database (Supabase Postgres) keeps logbook, reviews and photos across deploys. Without DATABASE_URL the files are used.
+let pool = null, dbChain = Promise.resolve();
+const dbSet = (k, v) => { const j = JSON.stringify(v); dbChain = dbChain.then(() => pool.query('insert into kv (k, v) values ($1, $2::jsonb) on conflict (k) do update set v = excluded.v', [k, j])).catch(e => console.error('db save failed:', k, e.message)); };
+const lbSave = () => { if (pool) return dbSet('logbook', LB); const t = LBF + '.tmp'; fs.writeFileSync(t, JSON.stringify(LB), { mode: 0o600 }); fs.renameSync(t, LBF); };
 // Crew tips and reviews per station. Signed-in crew only. Anonymous posts carry no name; owners are stored as a hash.
 const PLF = path.join(DATA, 'places.json');
 let PL = {}; try { PL = JSON.parse(fs.readFileSync(PLF, 'utf8')); } catch (e) {}
 const PLIMG = path.join(DATA, 'places-img'); try { fs.mkdirSync(PLIMG, { recursive: true }); } catch (e) {}
-const plSave = () => { const t = PLF + '.tmp'; fs.writeFileSync(t, JSON.stringify(PL), { mode: 0o600 }); fs.renameSync(t, PLF); };
+const plSave = () => { if (pool) return dbSet('places', PL); const t = PLF + '.tmp'; fs.writeFileSync(t, JSON.stringify(PL), { mode: 0o600 }); fs.renameSync(t, PLF); };
+// Photos: keys 'lb:<id>', 'pl:<id>', 'fl:<code>-<kind>'. Stored in the database when it is connected, else in files.
+const IMGDIRS = { lb: LBIMG, pl: PLIMG, fl: FLEETIMG };
+const imgFile = key => { const i = key.indexOf(':'); return path.join(IMGDIRS[key.slice(0, i)], key.slice(i + 1) + '.jpg'); };
+async function imgPut(key, b64) { if (pool) return pool.query('insert into imgs (k, d) values ($1, $2) on conflict (k) do update set d = excluded.d', [key, b64]); fs.writeFileSync(imgFile(key), Buffer.from(b64, 'base64'), { mode: 0o600 }); }
+async function imgGet(key) { if (pool) { const r = await pool.query('select d from imgs where k = $1', [key]); return r.rows[0] ? Buffer.from(r.rows[0].d, 'base64') : null; } try { return fs.readFileSync(imgFile(key)); } catch (e) { return null; } }
+async function imgDel(key) { if (pool) return pool.query('delete from imgs where k = $1', [key]); try { fs.unlinkSync(imgFile(key)); } catch (e) {} }
+const dbReady = (async () => {
+  if (!process.env.DATABASE_URL) { console.log('DATABASE_URL not set: logbook, reviews and photos use files in DATA_DIR'); return; }
+  try {
+    const { Pool } = require('pg');
+    const p = new Pool({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false }, max: 3 });
+    await p.query('create table if not exists kv (k text primary key, v jsonb not null)');
+    await p.query('create table if not exists imgs (k text primary key, d text not null)');
+    const a = await p.query("select v from kv where k = 'logbook'"); if (a.rows[0]) LB = a.rows[0].v;
+    const b = await p.query("select v from kv where k = 'places'"); if (b.rows[0]) PL = b.rows[0].v;
+    pool = p; console.log('database ready');
+  } catch (e) { console.error('database init failed:', e.message); }
+})();
 const PL_KINDS = ['hotel', 'restaurant', 'shop', 'transport', 'delivery', 'other'];
 try { DB = JSON.parse(fs.readFileSync(DBF, 'utf8')); } catch (e) {}
 let saveT = null;
@@ -524,7 +545,7 @@ async function api(req, res, url) {
     const hasImg = typeof b.img === 'string' && b.img.startsWith('data:image/jpeg;base64,') && b.img.length <= 320000;
     if (!/^[A-Z0-9]{3,8}$/.test(tail) || (!text && !hasImg)) return send(res, 400, { error: 'Enter the defect or a photo' });
     const id = crypto.randomBytes(6).toString('hex');
-    if (hasImg) fs.writeFileSync(path.join(LBIMG, id + '.jpg'), Buffer.from(b.img.split(',')[1], 'base64'), { mode: 0o600 });
+    if (hasImg) await imgPut('lb:' + id, b.img.split(',')[1]);
     LB[tail] = LB[tail] || []; LB[tail].push({ id, t: Date.now(), text, open: true, img: hasImg, prn: pr(b.prn) });
     LB[tail] = LB[tail].slice(-300); lbSave();
     return send(res, 200, { ok: true });
@@ -534,8 +555,9 @@ async function api(req, res, url) {
     const tail = String(url.searchParams.get('tail') || '').toUpperCase(), id = String(url.searchParams.get('id') || '');
     const e = (LB[tail] || []).find(x => x.id === id);
     if (!e || !e.img || !/^[a-f0-9]{12}$/.test(id)) { res.writeHead(404); return res.end('Not found'); }
+    const buf = await imgGet('lb:' + id); if (!buf) { res.writeHead(404); return res.end('Not found'); }
     res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=600' });
-    return fs.createReadStream(path.join(LBIMG, id + '.jpg')).pipe(res);
+    return res.end(buf);
   }
   // Station tips and reviews (signed-in crew). Entries hidden after 3 different reports.
   if (url.pathname === '/api/places' && req.method === 'GET') {
@@ -556,7 +578,7 @@ async function api(req, res, url) {
     if (!/^[A-Z]{3}$/.test(st) || !PL_KINDS.includes(kind) || !name) return send(res, 400, { error: 'Enter a name, a type and a station' });
     if (!text && !hasImg && !rating) return send(res, 400, { error: 'Add a rating, text or a photo' });
     const id = crypto.randomBytes(6).toString('hex');
-    if (hasImg) fs.writeFileSync(path.join(PLIMG, id + '.jpg'), Buffer.from(b.img.split(',')[1], 'base64'), { mode: 0o600 });
+    if (hasImg) await imgPut('pl:' + id, b.img.split(',')[1]);
     const e = { id, t: Date.now(), kind, name, text, rating: rating >= 1 && rating <= 5 ? rating : 0, img: hasImg, anon, prn: pr(b.prn), author: anon ? '' : (String(a.u.name || '').trim() || 'Crew member'), uid: sha(a.id), reports: 0, reporters: [] };
     PL[st] = PL[st] || []; PL[st].push(e); PL[st] = PL[st].slice(-500); plSave();
     return send(res, 200, { ok: true, id });
@@ -569,7 +591,7 @@ async function api(req, res, url) {
     const isOwner = !!LB_OWNER && a.id === LB_OWNER;
     if (!e || (e.uid !== sha(a.id) && !isOwner)) return send(res, 404, { error: 'not found' });
     PL[st] = PL[st].filter(x => x.id !== id);
-    if (e.img) { try { fs.unlinkSync(path.join(PLIMG, id + '.jpg')); } catch (x) {} }
+    if (e.img) await imgDel('pl:' + id);
     plSave(); return send(res, 200, { ok: true });
   }
   if (url.pathname === '/api/places/report' && req.method === 'POST') {
@@ -586,8 +608,9 @@ async function api(req, res, url) {
     const st = String(url.searchParams.get('station') || '').toUpperCase(), id = String(url.searchParams.get('id') || '');
     const e = (PL[st] || []).find(x => x.id === id);
     if (!e || !e.img || !/^[a-f0-9]{12}$/.test(id)) { res.writeHead(404); return res.end('Not found'); }
+    const buf = await imgGet('pl:' + id); if (!buf) { res.writeHead(404); return res.end('Not found'); }
     res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=600' });
-    return fs.createReadStream(path.join(PLIMG, id + '.jpg')).pipe(res);
+    return res.end(buf);
   }
   if (url.pathname === '/api/fleet-img' && req.method === 'POST') {
     const a = authed(req); if (!a) return send(res, 401, { error: 'auth' });
@@ -595,16 +618,16 @@ async function api(req, res, url) {
     const code = String(b.code || '').toUpperCase(), kind = String(b.kind || '');
     if (!/^[0-9A-Z]{2,4}$/.test(code) || !FLEET_KINDS.includes(kind)) return send(res, 400, { error: 'bad slot' });
     if (typeof b.img !== 'string' || !b.img.startsWith('data:image/jpeg;base64,') || b.img.length > 320000) return send(res, 400, { error: 'bad image' });
-    fs.writeFileSync(path.join(FLEETIMG, code + '-' + kind + '.jpg'), Buffer.from(b.img.split(',')[1], 'base64'), { mode: 0o600 });
+    await imgPut('fl:' + code + '-' + kind, b.img.split(',')[1]);
     return send(res, 200, { ok: true });
   }
   if (url.pathname === '/api/fleet-img' && req.method === 'GET') {
     const a = authed(req); if (!a) return send(res, 401, { error: 'auth' });
     const code = String(url.searchParams.get('code') || '').toUpperCase(), kind = String(url.searchParams.get('kind') || '');
-    const p = path.join(FLEETIMG, code + '-' + kind + '.jpg');
-    if (!/^[0-9A-Z]{2,4}$/.test(code) || !FLEET_KINDS.includes(kind) || !fs.existsSync(p)) { res.writeHead(404); return res.end('Not found'); }
+    if (!/^[0-9A-Z]{2,4}$/.test(code) || !FLEET_KINDS.includes(kind)) { res.writeHead(404); return res.end('Not found'); }
+    const buf = await imgGet('fl:' + code + '-' + kind); if (!buf) { res.writeHead(404); return res.end('Not found'); }
     res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=600' });
-    return fs.createReadStream(p).pipe(res);
+    return res.end(buf);
   }
   if (url.pathname === '/api/logbook/close' && req.method === 'POST') {
     const a = authed(req); if (!a) return send(res, 401, { error: 'auth' });
@@ -622,7 +645,7 @@ async function api(req, res, url) {
     if (!e) return send(res, 404, { error: 'not found' });
     if (e.open) return send(res, 409, { error: 'open ticket cannot be deleted' });
     LB[tail] = LB[tail].filter(x => x.id !== id);
-    if (e.img) { try { fs.unlinkSync(path.join(LBIMG, id + '.jpg')); } catch (x) {} }
+    if (e.img) await imgDel('lb:' + id);
     lbSave(); return send(res, 200, { ok: true });
   }
   if (url.pathname === '/api/logout' && req.method === 'POST') { delete DB.users[a.id]; save(); return send(res, 200, { ok: true }); }
@@ -631,7 +654,7 @@ async function api(req, res, url) {
 
 const STATIC = { '/': 'index.html', '/index.html': 'index.html', '/sw.js': 'sw.js', '/portal.js': 'portal.js', '/track.js': 'track.js', '/ui.js': 'ui.js', '/lock.js': 'lock.js', '/icon.svg': 'icon.svg', '/apple-touch-icon.png': 'apple-touch-icon.png', '/i18n.js': 'i18n.js', '/announce.js': 'announce.js', '/directory.js': 'directory.js', '/announce-data.js': 'announce-data.js', '/plane.js': 'plane.js', '/places.js': 'places.js', '/fleet.js': 'fleet.js', '/hotels.js': 'hotels.js', '/track.js': 'track.js', '/glass.js': 'glass.js', '/announcements.html': 'announcements.html', '/manifest.webmanifest': 'manifest.webmanifest', '/icon-192.png': 'icon-192.png', '/icon-512.png': 'icon-512.png' };
 const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', webmanifest: 'application/manifest+json', png: 'image/png', svg: 'image/svg+xml' };
-http.createServer(async (req, res) => {
+const server = http.createServer(async (req, res) => {
   res.setHeader('X-Content-Type-Options', 'nosniff'); res.setHeader('Referrer-Policy', 'no-referrer');
   const url = new URL(req.url, 'http://x');
   try {
@@ -655,4 +678,6 @@ http.createServer(async (req, res) => {
     res.writeHead(200, { 'Content-Type': TYPES[f.split('.').pop()] || 'application/octet-stream', 'Cache-Control': f === 'sw.js' ? 'no-cache' : 'no-cache', 'X-Sama': '1' });
     fs.createReadStream(path.join(ROOT, f)).pipe(res);
   } catch (e) { if (!res.headersSent) send(res, 500, { error: e.message || 'server error' }); }
-}).listen(PORT, () => console.log(`Sama on :${PORT} · portal mode: ${adapter.mode} · poll every ${POLL_MS / 60000} min`));
+});
+// Wait for the database (if any) before serving, so the saved logbook and reviews are loaded first.
+dbReady.then(() => server.listen(PORT, () => console.log(`Sama on :${PORT} · portal mode: ${adapter.mode} · poll every ${POLL_MS / 60000} min`)));

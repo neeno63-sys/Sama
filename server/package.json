@@ -4,6 +4,7 @@
   "private": true,
   "description": "CrewPulse sync server: encrypted credential storage, roster polling, change detection, web-push",
   "scripts": { "start": "node server.js" },
+  "dependencies": { "pg": "^8.11.3" },
   "engines": { "node": ">=18.15" },
   "optionalDependencies": { "web-push": "^3.6.7" }
 }
