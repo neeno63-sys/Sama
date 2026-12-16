@@ -101,7 +101,7 @@
     const stars = e.rating ? '★'.repeat(e.rating) + '☆'.repeat(5 - e.rating) : '';
     const who = e.author === null ? T('Anonymous', 'مجهول') : esc4(e.author || '');
     const d = new Date(e.t).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' });
-    const act = e.mine ? '<button class="ghost-btn" data-id="' + esc4(e.id) + '" onclick="placesDel(this)">' + T('Delete', 'حذف') + '</button>'
+    const act = e.canDel ? '<button class="ghost-btn" data-id="' + esc4(e.id) + '" onclick="placesDel(this)">' + T('Delete', 'حذف') + '</button>'
                        : '<button class="ghost-btn" data-id="' + esc4(e.id) + '" onclick="placesReport(this)">' + T('Report', 'إبلاغ') + '</button>';
     return '<div class="pl-entry"><div class="row"><b>' + esc4(e.name) + '</b><span class="pl-kind">' + esc4(KIND[e.kind] || e.kind) + '</span></div>' +
       (stars ? '<div class="pl-stars">' + stars + '</div>' : '') +

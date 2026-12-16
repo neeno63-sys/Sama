@@ -542,8 +542,8 @@ async function api(req, res, url) {
     const a = authed(req); if (!a) return send(res, 401, { error: 'auth' });
     const st = String(url.searchParams.get('station') || '').toUpperCase();
     if (!/^[A-Z]{3}$/.test(st)) return send(res, 400, { error: 'station' });
-    const me = sha(a.id);
-    const entries = (PL[st] || []).filter(e => (e.reports || 0) < 3).slice(-150).reverse().map(e => ({ id: e.id, t: e.t, kind: e.kind, name: e.name, text: e.text, rating: e.rating, img: !!e.img, author: e.anon ? null : (e.author || ''), mine: e.uid === me }));
+    const me = sha(a.id), isOwner = !!LB_OWNER && a.id === LB_OWNER;
+    const entries = (PL[st] || []).filter(e => (e.reports || 0) < 3).slice(-150).reverse().map(e => ({ id: e.id, t: e.t, kind: e.kind, name: e.name, text: e.text, rating: e.rating, img: !!e.img, author: e.anon ? null : (e.author || ''), mine: e.uid === me, canDel: e.uid === me || isOwner }));
     return send(res, 200, { station: st, entries });
   }
   if (url.pathname === '/api/places' && req.method === 'POST') {
@@ -566,7 +566,8 @@ async function api(req, res, url) {
     let b; try { b = await body(req); } catch (e) { return send(res, 400, { error: 'bad request' }); }
     const st = String(b.station || '').toUpperCase(), id = String(b.id || '');
     const e = (PL[st] || []).find(x => x.id === id);
-    if (!e || e.uid !== sha(a.id)) return send(res, 404, { error: 'not found' });
+    const isOwner = !!LB_OWNER && a.id === LB_OWNER;
+    if (!e || (e.uid !== sha(a.id) && !isOwner)) return send(res, 404, { error: 'not found' });
     PL[st] = PL[st].filter(x => x.id !== id);
     if (e.img) { try { fs.unlinkSync(path.join(PLIMG, id + '.jpg')); } catch (x) {} }
     plSave(); return send(res, 200, { ok: true });
