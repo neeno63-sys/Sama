@@ -320,6 +320,23 @@
     (x.aug ? row2('Crew, augmented (Full / Min)', x.aug.full + ' / ' + x.aug.min) : '');
   // Crew mode comes only from the flight record (d.crewMode), set from the scheduled complement.
   // Block time does not decide augmentation (CCOM 1.7.3.1 and 1.8.1), so nothing is guessed here.
+  // Complement check on the crew screen: compares the cabin crew listed with the fleet complement.
+  // Duty is an estimate: block + 1h30 report + 30m release (the same defaults the flight panel shows). Limit: CCOM Table A (14 h un-augmented).
+  window.compNote = function (d, cabN) {
+    const x = fleetOf(d.aircraft); if (!x) return '';
+    const dom = KSA.has(d.origin) && KSA.has(d.dest);
+    const duty = (Number(d.minutes) || 0) + 120;
+    const needAug = duty > 14 * 60;
+    let reg, min, mode;
+    if (needAug) {
+      if (!x.aug) return '<div class="small" style="color:#ff6b6b">Duty ~' + Math.floor(duty / 60) + 'h is over 14h, and this type has no augmented complement.</div>';
+      reg = x.aug.full; min = x.aug.min; mode = 'Augmented';
+    } else { reg = dom ? x.crew.dom : x.crew.intl; min = x.crew.min; mode = 'Un-augmented'; }
+    const n = Number(cabN) || 0;
+    const st = n < min ? ['#ff6b6b', 'SHORT: below minimum'] : n < reg ? ['#ffc65c', 'Below planned complement'] : ['#3ddc97', 'Complement OK'];
+    return '<div class="small" style="margin-top:6px"><b style="color:' + st[0] + '">' + st[1] + '</b> · ' + esc2(mode) + ' · ' + (dom ? 'domestic' : 'international') +
+      '<br>Listed cabin ' + n + ' · planned ' + reg + ' · minimum ' + min + ' · est. duty ' + Math.floor(duty / 60) + 'h ' + String(duty % 60).padStart(2, '0') + 'm</div>';
+  };
   window.augMode = function (d) { return d && (d.crewMode === 'Augmented' || d.crewMode === 'Un-augmented') ? d.crewMode : ''; };
   window.fleetHTML = function (d) {
     const x = fleetOf(d.aircraft); const t = tailOf(d); const m = Number(d.minutes) || 0;

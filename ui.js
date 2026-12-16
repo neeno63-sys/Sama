@@ -473,7 +473,7 @@
     const comp = L.length ? '<div class="cw-comp"><div class="cw-comp-h"><b>👥 ' + T('Cabin complement', 'طاقم الضيافة') + '</b><span>' + cab.length + '</span></div>' +
       '<div class="cw-chips">' + (obs.length ? '<span class="cob-chip">👁 COB <b>' + obs.length + '</b></span>' : '') + cnt(cab).map(([r, n]) => '<span>' + esc(r) + ' <b>' + n + '</b></span>').join('') + '</div>' +
       (dk.length ? '<div class="small muted">✈ ' + T('Cockpit', 'القمرة') + ': ' + dk.length + ' ' + T(dk.length === 1 ? 'pilot' : 'pilots', 'طيارين') + ' (' + cnt(dk).map(([r, n]) => r + ' ' + n).join(' · ') + ')</div>' : '') +
-      (d.aircraft || d.equipment ? '<div class="small muted ltr">' + esc([d.aircraft, d.equipment].filter(Boolean).join(' · ')) + '</div>' : '') + '</div>' : '';
+      (d.aircraft || d.equipment ? '<div class="small muted ltr">' + esc([d.aircraft, d.equipment].filter(Boolean).join(' · ')) + '</div>' : '') + '</div>' + (window.compNote ? window.compNote(d, cab.length) : '') : '';
     modal(T('Crew on flight · ', 'طاقم ') + d.no,
       L.length ? comp + (hasCI ? '<div class="ci-sum"><i class="ci-ok">✓</i> ' + T(ckd + ' of ' + work.length + ' working crew checked in', ckd + ' من ' + work.length + ' سجلوا حضور') + (lateN ? ' <span class="ci-late-sum"><i class="ci-ok ci-late">✓</i>' + lateN + ' late</span>' : '') + '</div>' : '') +
         (obs.length ? '<div class="cw-obs-h">👁 ' + T('Observer on board', 'أوبزيرفر على الرحلة') + ' <i>' + obs.length + '</i></div>' + obs.map(p => crewCard(p)).join('') : '') +
