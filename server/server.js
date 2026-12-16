@@ -543,7 +543,7 @@ async function api(req, res, url) {
     const st = String(url.searchParams.get('station') || '').toUpperCase();
     if (!/^[A-Z]{3}$/.test(st)) return send(res, 400, { error: 'station' });
     const me = sha(a.id), isOwner = !!LB_OWNER && a.id === LB_OWNER;
-    const entries = (PL[st] || []).filter(e => (e.reports || 0) < 3).slice(-150).reverse().map(e => ({ id: e.id, t: e.t, kind: e.kind, name: e.name, text: e.text, rating: e.rating, img: !!e.img, author: e.anon ? null : (e.author || ''), mine: e.uid === me, canDel: e.uid === me || isOwner }));
+    const entries = (PL[st] || []).filter(e => (e.reports || 0) < 3).slice(-150).reverse().map(e => ({ id: e.id, t: e.t, kind: e.kind, name: e.name, text: e.text, rating: e.rating, img: !!e.img, author: e.anon ? null : (e.prn || e.author || ''), mine: e.uid === me, canDel: e.uid === me || isOwner }));
     return send(res, 200, { station: st, entries });
   }
   if (url.pathname === '/api/places' && req.method === 'POST') {
@@ -557,7 +557,7 @@ async function api(req, res, url) {
     if (!text && !hasImg && !rating) return send(res, 400, { error: 'Add a rating, text or a photo' });
     const id = crypto.randomBytes(6).toString('hex');
     if (hasImg) fs.writeFileSync(path.join(PLIMG, id + '.jpg'), Buffer.from(b.img.split(',')[1], 'base64'), { mode: 0o600 });
-    const e = { id, t: Date.now(), kind, name, text, rating: rating >= 1 && rating <= 5 ? rating : 0, img: hasImg, anon, author: anon ? '' : (String(a.u.name || '').trim() || 'Crew member'), uid: sha(a.id), reports: 0, reporters: [] };
+    const e = { id, t: Date.now(), kind, name, text, rating: rating >= 1 && rating <= 5 ? rating : 0, img: hasImg, anon, prn: pr(b.prn), author: anon ? '' : (String(a.u.name || '').trim() || 'Crew member'), uid: sha(a.id), reports: 0, reporters: [] };
     PL[st] = PL[st] || []; PL[st].push(e); PL[st] = PL[st].slice(-500); plSave();
     return send(res, 200, { ok: true, id });
   }

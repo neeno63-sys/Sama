@@ -37,8 +37,9 @@
   const st = document.createElement('style');
   st.textContent = '.pl-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}.pl-chips span{font-size:12px;padding:3px 9px;border-radius:999px;background:#ffffff14}' +
     '.pl-entry{border-top:1px solid rgba(120,230,180,.12);padding:8px 0}.pl-entry .row{display:flex;justify-content:space-between;gap:8px;align-items:baseline}' +
-    '.pl-kind{font-size:11px;color:#9fb6d8}.pl-stars{color:#ffc65c;letter-spacing:1px;font-size:13px}.pl-text{font-size:13px;margin:4px 0;white-space:pre-wrap}' +
-    '.pl-img{display:block;max-width:100%;border-radius:10px;margin:6px 0}.pl-form{display:grid;gap:6px}.pl-anon{font-size:13px;display:flex;gap:6px;align-items:center}' +
+    '.pl-kind{font-size:11px;color:#9fb6d8}.pl-stars{color:#ffc65c;letter-spacing:1px;font-size:13px}.pl-text{font-size:13px;margin:4px 0;white-space:pre-wrap;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}' +
+    '.pl-entry{cursor:pointer}.pl-entry.open .pl-text{display:block;overflow:visible}.pl-entry .pl-img{width:84px;height:84px;object-fit:cover}.pl-entry.open .pl-img{width:100%;height:auto;object-fit:contain}' +
+    '.pl-img{display:block;border-radius:10px;margin:6px 0}.pl-form{display:grid;gap:6px}.pl-anon{font-size:13px;display:flex;gap:6px;align-items:center}' +
     '.pl-acts{display:flex;gap:8px;margin-top:4px}';
   document.head.appendChild(st);
 
@@ -81,7 +82,7 @@
     const say = t => { if (msg) msg.textContent = t; };
     if (!(window.P && P.token)) return say(T('Connect the CAE portal to post.', 'اربط بوابة CAE عشان تنشر.'));
     const fd = new FormData(form);
-    const payload = { station: code, kind: fd.get('kind'), name: fd.get('name'), text: fd.get('text'), rating: fd.get('rating') || 0, anon: !!fd.get('anon'), img: form._img || '' };
+    const payload = { station: code, kind: fd.get('kind'), name: fd.get('name'), text: fd.get('text'), rating: fd.get('rating') || 0, anon: !!fd.get('anon'), img: form._img || '', prn: window.myPrn ? window.myPrn() : '' };
     try {
       const r = await fetch('/api/places', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + P.token }, body: JSON.stringify(payload) });
       const j = await r.json(); if (!r.ok) throw new Error(j.error || 'error');
@@ -99,11 +100,11 @@
 
   function entryHTML(e) {
     const stars = e.rating ? '★'.repeat(e.rating) + '☆'.repeat(5 - e.rating) : '';
-    const who = e.author === null ? T('Anonymous', 'مجهول') : esc4(e.author || '');
+    const who = e.author === null ? T('Anonymous', 'مجهول') : (/^\d+$/.test(e.author || '') ? 'PRN ' + esc4(e.author) : esc4(e.author || ''));
     const d = new Date(e.t).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' });
-    const act = e.canDel ? '<button class="ghost-btn" data-id="' + esc4(e.id) + '" onclick="placesDel(this)">' + T('Delete', 'حذف') + '</button>'
-                       : '<button class="ghost-btn" data-id="' + esc4(e.id) + '" onclick="placesReport(this)">' + T('Report', 'إبلاغ') + '</button>';
-    return '<div class="pl-entry"><div class="row"><b>' + esc4(e.name) + '</b><span class="pl-kind">' + esc4(KIND[e.kind] || e.kind) + '</span></div>' +
+    const act = e.canDel ? '<button class="ghost-btn" data-id="' + esc4(e.id) + '" onclick="event.stopPropagation();placesDel(this)">' + T('Delete', 'حذف') + '</button>'
+                       : '<button class="ghost-btn" data-id="' + esc4(e.id) + '" onclick="event.stopPropagation();placesReport(this)">' + T('Report', 'إبلاغ') + '</button>';
+    return '<div class="pl-entry" onclick="this.classList.toggle(\'open\')"><div class="row"><b>' + esc4(e.name) + '</b><span class="pl-kind">' + esc4(KIND[e.kind] || e.kind) + '</span></div>' +
       (stars ? '<div class="pl-stars">' + stars + '</div>' : '') +
       (e.text ? '<div class="pl-text">' + esc4(e.text) + '</div>' : '') +
       (e.img ? '<img class="pl-img" alt="" data-id="' + esc4(e.id) + '">' : '') +
