@@ -11,8 +11,8 @@
   const dmy = (ts, z) => f(ts, z, { day: '2-digit', month: 'short', year: 'numeric' });
   const dm = (ts, z) => f(ts, z, { day: 'numeric', month: 'short' });
   const dmt = (ts, z) => f(ts, z, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false });
-  // Hotel to airport transit (minutes). Default 45; pickup = next report minus this.
-  const transitMin = () => Math.min(180, Math.max(15, +((S.prefs && S.prefs.transit) || 45)));
+  // Hotel to airport transit (minutes). Default 60; pickup = next report minus this.
+  const transitMin = () => Math.min(180, Math.max(15, +((S.prefs && S.prefs.transit) || 60)));
   window.cdHTML = t => { const df = t - Date.now(); const txt = df <= 0 ? T('Pickup time passed', 'وقت البك أب مرّ') : (Math.floor(df / 36e5) + 'h ' + String(Math.floor(df % 36e5 / 6e4)).padStart(2, '0') + 'm'); return '⏳ ' + T('Pickup in ', 'باقي على البك أب ') + txt; };
   setInterval(() => document.querySelectorAll('.tp-cd').forEach(el => { el.textContent = window.cdHTML(+el.dataset.t); }), 30000);
   const dur = ms => { let m = Math.max(0, Math.round(ms / M)), d = Math.floor(m / 1440), h = Math.floor(m % 1440 / 60), mm = m % 60; return (d ? d + T('d ', 'ي ') : '') + (d || h ? h + 'h ' : '') + String(mm).padStart(d || h ? 2 : 1, '0') + 'm'; };
