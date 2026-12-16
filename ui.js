@@ -126,7 +126,7 @@
     window.calendar = function () {
       const cur = month, nowM = monthNow(), nextM = addM(nowM, 1);
       const dm = S.duties.map(d => d.date.slice(0, 7)).filter(Boolean).sort();
-      const startM = dm.length && dm[0] < nowM ? dm[0] : nowM;
+      const back = addM(nowM, -6); const startM = dm.length && dm[0] < back ? dm[0] : back;
       const endM = dm.length && dm[dm.length - 1] > nextM ? dm[dm.length - 1] : nextM;
       const wk = ['أحد','اثن','ثلا','أرب','خمي','جمع','سبت'].map(x => '<span class="weekday">' + x + '</span>').join('');
       let blocks = '', active = null;
@@ -142,9 +142,9 @@
       const a = active || stats(monthDuties());
       const go = window._calGo; window._calGo = false;
       if (go) setTimeout(() => { const e = document.getElementById('mo-' + cur); if (e) e.scrollIntoView({ block: 'start' }); }, 0);
-      const head = '<div class="row">' + title('جدول الرحلات', 'MY ROSTER · التعديل والحفظ محليًا') + '<button class="iconbtn" onclick="editDuty()" aria-label="إضافة مناوبة">+</button></div>';
+      const head = '<div class="row">' + title('جدول الرحلات', 'MY ROSTER · التعديل والحفظ محليًا') + '</div>';
       const strip = '<div class="row small" style="justify-content:space-around;margin:6px 0 12px"><span><b class="ltr">' + hm(a.minutes) + '</b> <span class="muted">block</span></span><span><b>' + a.flights + '</b> <span class="muted">flights</span></span><span><b>' + a.off + '</b> <span class="muted">days off</span></span></div>';
-      const nav = '<div class="row small"><span class="muted">مرّر لفوق للشهور السابقة</span><button class="btn" onclick="goToday()">اليوم</button></div>';
+      const nav = '<div class="row small"><button class="btn" onclick="goToday()">اليوم</button></div>';
       const sel = selected ? '<div class="row"><h2>' + esc(selected) + '</h2></div>' + (dayGroups(S.duties.filter(d => d.date === selected)) || '') : '';
       return head + strip + nav + blocks + LEGEND + sel;
     };

@@ -86,23 +86,45 @@
   }).join(' · ');
   const mails = s => String(s || '').split('/').map(x => x.trim()).filter(Boolean).map(m => '<a class="dir-mail" href="mailto:' + esc3(m) + '">' + esc3(m) + '</a>').join('<br>');
 
+  let scope = 'intl';
+  const DOM = []; // domestic contacts (Riyadh, Jeddah, etc.): add rows in the same shape as DIR
+  // One contact block inside a station
+  function contactHTML(r) {
+    return '<div class="dir-row"><div class="dir-name">' + esc3(r[4]) + ' <small class="muted">' + esc3(r[5]) + '</small></div>' +
+      (r[6] ? '<div class="dir-nums"><small class="muted">Mobile</small> ' + numbers(r[6]) + '</div>' : '') +
+      (r[7] ? '<div class="dir-nums"><small class="muted">Office</small> ' + numbers(r[7]) + '</div>' : '') +
+      (r[8] ? '<div class="dir-mails">' + mails(r[8]) + '</div>' : '') + '</div>';
+  }
+  // Country -> stations (one per city) -> tap a station to open its contacts
   function rowsHTML(q) {
     const s = String(q || '').trim().toLowerCase();
-    const list = DIR.filter(r => !s || r.join(' ').toLowerCase().includes(s));
+    if (scope === 'dom' && !DOM.length) return '<div class="notice">No domestic contacts added yet.</div>';
+    const list = (scope === 'dom' ? DOM : DIR).filter(r => !s || r.join(' ').toLowerCase().includes(s));
     if (!list.length) return '<div class="notice">No match.</div>';
-    let last = '';
-    return list.map(r => {
-      const head = r[1] !== last ? '<div class="dir-h">' + r[0] + ' ' + esc3(r[1]) + '</div>' : ''; last = r[1];
-      return head + '<div class="dir-row"><div class="dir-top"><b class="ltr">' + esc3(r[2]) + '</b> <span>' + esc3(r[3]) + '</span></div>' +
-        '<div class="dir-name">' + esc3(r[4]) + ' <small class="muted">' + esc3(r[5]) + '</small></div>' +
-        (r[6] ? '<div class="dir-nums"><small class="muted">Mobile</small> ' + numbers(r[6]) + '</div>' : '') +
-        (r[7] ? '<div class="dir-nums"><small class="muted">Office</small> ' + numbers(r[7]) + '</div>' : '') +
-        (r[8] ? '<div class="dir-mails">' + mails(r[8]) + '</div>' : '') + '</div>';
+    const countries = {};
+    list.forEach(r => { (countries[r[1]] = countries[r[1]] || []).push(r); });
+    return Object.keys(countries).map(c => {
+      const stations = {};
+      countries[c].forEach(r => { const k = r[2] + '|' + r[3]; (stations[k] = stations[k] || []).push(r); });
+      const body = Object.keys(stations).map(k => {
+        const rows = stations[k];
+        return '<details class="dir-st"><summary><b class="ltr">' + esc3(rows[0][2]) + '</b> <span>' + esc3(rows[0][3]) + '</span> <small class="muted">' + rows.length + '</small></summary>' + rows.map(contactHTML).join('') + '</details>';
+      }).join('');
+      return '<div class="dir-h"><span class="dir-flag">' + esc3(countries[c][0][0]) + '</span>' + esc3(c) + '</div>' + body;
     }).join('');
   }
   window.dirFilter = function () { const el = document.getElementById('dirlist'); if (el) el.innerHTML = rowsHTML((document.getElementById('dirq') || {}).value); };
+  window.dirScope = function (v) { const q = (document.getElementById('dirq') || {}).value || ''; scope = v; window.openDirectory(); const e = document.getElementById('dirq'); if (e) { e.value = q; dirFilter(); } };
+  // Opens the directory filtered to one station (used by the flight panel)
+  window.stationContacts = function (code) {
+    const c = String(code || '').toUpperCase();
+    const KSA = ['JED', 'RUH', 'DMM', 'MED', 'AHB', 'TIF', 'GIZ', 'EAM', 'AJF', 'ELQ', 'HAS', 'ABT', 'YNB', 'RAE', 'WAE', 'URY', 'TUU'];
+    scope = KSA.includes(c) ? 'dom' : 'intl';
+    window.openDirectory();
+    const e = document.getElementById('dirq'); if (e) { e.value = c; dirFilter(); }
+  };
   window.openDirectory = function () {
-    modal('Important numbers', '<input id="dirq" class="ltr" dir="ltr" autocomplete="off" placeholder="Search city, name, country…" oninput="dirFilter()" style="width:100%;margin-bottom:10px">' +
+    modal('Important numbers', '<div class="grid2" style="margin-bottom:10px"><button class="btn' + (scope === 'intl' ? ' primary' : '') + '" onclick="dirScope(\'intl\')">International</button><button class="btn' + (scope === 'dom' ? ' primary' : '') + '" onclick="dirScope(\'dom\')">Domestic</button></div>' + '<input id="dirq" class="ltr" dir="ltr" autocomplete="off" placeholder="Search city, name, country…" oninput="dirFilter()" style="width:100%;margin-bottom:10px">' +
       '<div id="dirlist">' + rowsHTML('') + '</div>');
   };
 
@@ -110,7 +132,7 @@
   st.textContent = '.dir-h{font-size:13px;font-weight:800;letter-spacing:.3px;color:#9fb6d8;margin:16px 0 4px}' +
     '.dir-row{padding:10px 0;border-bottom:1px solid rgba(120,230,180,.12)}.dir-top{display:flex;gap:8px;align-items:baseline}.dir-top b{color:#6fc8ff}' +
     '.dir-name{font-weight:600;margin-top:2px}.dir-nums{font-size:14px;margin-top:4px;line-height:1.6}.dir-mails{font-size:13px;margin-top:4px;word-break:break-all;color:#8fe6c0}' +
-    '.dir-tel{color:#6fc8ff;text-decoration:none;font-weight:600}.dir-mail{color:#8fe6c0;text-decoration:none}';
+    '.dir-flag{display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;border-radius:50%;overflow:hidden;background:none;border:0;margin-inline-end:10px;font-size:50px;line-height:1;vertical-align:middle;flex:0 0 auto;}.dir-st{padding:8px 0;border-bottom:1px solid rgba(120,230,180,.12)}.dir-st summary{cursor:pointer;list-style:none;font-size:16px;display:flex;gap:8px;align-items:baseline;padding:4px 0}.dir-st summary::-webkit-details-marker{display:none}.dir-st[open] summary{color:#8fe6c0}.dir-st .dir-row{border-bottom:0;padding:6px 0 4px 4px}.dir-tel{color:#6fc8ff;text-decoration:none;font-weight:600}.dir-mail{color:#8fe6c0;text-decoration:none}';
   document.head.appendChild(st);
 
   // More: the directory tile first in the grid.
