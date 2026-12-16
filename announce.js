@@ -395,7 +395,7 @@
     try {
       const r = await fetch('/api/logbook?tail=' + encodeURIComponent(box.dataset.tail), { headers: { Authorization: 'Bearer ' + P.token } });
       const j = await r.json();
-      list.innerHTML = (j.entries || []).length ? j.entries.map(e => '<div class="lb-row' + (e.open ? '' : ' lb-closed') + '"><div><small class="muted ltr">' + esc2(new Date(e.t).toLocaleString('en-GB', { timeZone: 'Asia/Riyadh', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })) + '</small><div>' + esc2(e.text || '') + '</div>' + (e.img ? '<img class="lb-img" alt="" data-id="' + esc2(e.id) + '" data-tail="' + esc2(box.dataset.tail) + '">' : '') + '</div>' + (e.open ? '<button class="btn lb-done" data-id="' + esc2(e.id) + '" onclick="lbClose(this)">Resolved</button>' : '<small class="muted">Resolved</small>') + '</div>').join('') : '<small class="muted">No entries yet.</small>';
+      list.innerHTML = (j.entries || []).length ? j.entries.map(e => '<div class="lb-row' + (e.open ? '' : ' lb-closed') + '"><div><small class="muted ltr">' + esc2(new Date(e.t).toLocaleString('en-GB', { timeZone: 'Asia/Riyadh', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })) + '</small> <small class="muted ltr">PRN ' + esc2(e.prn || '—') + '</small><div>' + esc2(e.text || '') + '</div>' + (e.img ? '<img class="lb-img" alt="" data-id="' + esc2(e.id) + '" data-tail="' + esc2(box.dataset.tail) + '">' : '') + '</div>' + (e.open ? '<button class="btn lb-done" data-id="' + esc2(e.id) + '" onclick="lbClose(this)">Resolved</button>' : '<small class="muted">Resolved' + (e.closedPrn ? ' · PRN ' + esc2(e.closedPrn) : '') + '</small>') + (e.canDel ? ' <button class="btn lb-done" data-id="' + esc2(e.id) + '" onclick="lbDelete(this)">Delete</button>' : '') + '</div>').join('') : '<small class="muted">No entries yet.</small>';
       list.querySelectorAll('img.lb-img').forEach(async im => {
         try {
           const ir = await fetch('/api/logbook/img?tail=' + encodeURIComponent(im.dataset.tail) + '&id=' + encodeURIComponent(im.dataset.id), { headers: { Authorization: 'Bearer ' + P.token } });
@@ -425,20 +425,32 @@
     const text = form.text.value.trim(), img = form.dataset.img || ''; if (!text && !img) return;
     const box = form.closest('.fd-logbook');
     try {
-      const r = await fetch('/api/logbook', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + P.token }, body: JSON.stringify({ tail: box.dataset.tail, text, img }) });
+      const r = await fetch('/api/logbook', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + P.token }, body: JSON.stringify({ tail: box.dataset.tail, text, img, prn: window.myPrn ? window.myPrn() : '' }) });
       if (r.ok) { form.reset(); delete form.dataset.img; box.querySelector('.lb-pick').textContent = ''; loadLogbook(box); } else toast('Not saved');
     } catch (e) { toast('Not saved'); }
   };
   window.lbClose = async function (btn) {
     const box = btn.closest('.fd-logbook');
     try {
-      const r = await fetch('/api/logbook/close', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + P.token }, body: JSON.stringify({ tail: box.dataset.tail, id: btn.dataset.id }) });
+      const r = await fetch('/api/logbook/close', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + P.token }, body: JSON.stringify({ tail: box.dataset.tail, id: btn.dataset.id, prn: window.myPrn ? window.myPrn() : '' }) });
       if (r.ok) loadLogbook(box); else toast('Not saved');
     } catch (e) { toast('Not saved'); }
   };
-  (function () { const st = document.createElement('style'); st.textContent = '.lb-row{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px solid rgba(120,230,180,.12);font-size:13px}.lb-closed{opacity:.5}.lb-form{display:flex;gap:8px;margin-top:10px}.lb-form input{flex:1;min-width:0}.lb-tail{margin-top:8px;border:0;padding:0}.lb-tail summary{cursor:pointer;font-weight:700;padding:6px 0}.lb-eq{margin-top:8px}.fd-hd{margin:6px 0 0;padding-inline-start:18px;font-size:13px;line-height:1.6}.fd-hotel{padding:8px 0;border-bottom:1px solid rgba(120,230,180,.12)}.aug-tag{font-size:9px;letter-spacing:.05em;opacity:.75;margin-inline-start:4px;white-space:nowrap}.lb-img{display:block;max-width:100%;max-height:220px;border-radius:10px;margin-top:6px}.lb-cam{display:grid;place-items:center;width:44px;border-radius:12px;background:rgba(120,230,180,.12);cursor:pointer;font-size:18px;flex:none}.lb-pick{display:block;margin-top:6px;font-size:12px}.lb-done{min-height:0;padding:4px 10px;font-size:12px;white-space:nowrap}'; document.head.appendChild(st); })();
+  window.lbDelete = async function (btn) {
+    const box = btn.closest('.fd-logbook');
+    if (!confirm('Delete this resolved entry? This cannot be undone.')) return;
+    try {
+      const r = await fetch('/api/logbook/delete', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + P.token }, body: JSON.stringify({ tail: box.dataset.tail, id: btn.dataset.id }) });
+      if (r.ok) loadLogbook(box); else toast('Not allowed');
+    } catch (e) { toast('Not saved'); }
+  };
+  (function () { const st = document.createElement('style'); st.textContent = '.lb-open{margin-inline-start:6px;background:#ffb547;color:#1a1000;border-radius:999px;padding:1px 7px;font-size:11px;font-weight:800;vertical-align:middle}.lb-row{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px solid rgba(120,230,180,.12);font-size:13px}.lb-closed{opacity:.5}.lb-form{display:flex;gap:8px;margin-top:10px}.lb-form input{flex:1;min-width:0}.lb-tail{margin-top:8px;border:0;padding:0}.lb-tail summary{cursor:pointer;font-weight:700;padding:6px 0}.lb-eq{margin-top:8px}.fd-hd{margin:6px 0 0;padding-inline-start:18px;font-size:13px;line-height:1.6}.fd-hotel{padding:8px 0;border-bottom:1px solid rgba(120,230,180,.12)}.aug-tag{font-size:9px;letter-spacing:.05em;opacity:.75;margin-inline-start:4px;white-space:nowrap}.lb-img{display:block;max-width:100%;max-height:220px;border-radius:10px;margin-top:6px}.lb-cam{display:grid;place-items:center;width:44px;border-radius:12px;background:rgba(120,230,180,.12);cursor:pointer;font-size:18px;flex:none}.lb-pick{display:block;margin-top:6px;font-size:12px}.lb-done{min-height:0;padding:4px 10px;font-size:12px;white-space:nowrap}'; document.head.appendChild(st); })();
   // Aircraft logbook, organised as fleet -> equipment -> tail. Tails come from the flights in the roster.
-  window.openLogbook = function () {
+  async function openCounts() {
+    if (!(window.P && P.token)) return {};
+    try { const r = await fetch('/api/logbook/summary', { headers: { Authorization: 'Bearer ' + P.token } }); const j = await r.json(); return j.counts || {}; } catch (e) { return {}; }
+  }
+  window.openLogbook = async function () {
     const tails = {};
     S.duties.filter(isFlight).forEach(d => { const t = tailOf(d); if (!t) return; const eq = String(d.equipment || '').toUpperCase() || '—'; if (!tails[t] || tails[t] === '—') tails[t] = eq; });
     // every tail in the fleet list shows, even if none of your flights were on it (crew can write on any tail)
@@ -447,9 +459,11 @@
     const tree = {};
     Object.keys(tails).forEach(t => { const eq = tails[t], F = fam(eq); (tree[F] = tree[F] || {}); (tree[F][eq] = tree[F][eq] || []).push(t); });
     const fams = Object.keys(tree).sort();
-    const body = fams.length ? fams.map(F => '<details class="fd-band"><summary><span>' + esc2(F) + '</span></summary>' +
-      Object.keys(tree[F]).sort().map(eq => '<details class="fd-band lb-eq"><summary><span>' + esc2(eq) + '</span><small>' + tree[F][eq].length + '</small></summary>' +
-        tree[F][eq].sort().map(t => '<details class="lb-tail" ontoggle="if(this.open)loadLogbook(this.querySelector(\'.fd-logbook\'))"><summary><span class="ltr">' + esc2(t) + '</span></summary>' + logHTML({ aircraft: t }) + '</details>').join('') +
+    const cnt = await openCounts(), ob = n => n ? '<b class="lb-open" title="open">' + n + '</b>' : '';
+    const sumT = list => list.reduce((a, t) => a + (cnt[t] || 0), 0);
+    const body = fams.length ? fams.map(F => '<details class="fd-band"><summary><span>' + esc2(F) + '</span>' + ob(sumT([].concat(...Object.values(tree[F])))) + '</summary>' +
+      Object.keys(tree[F]).sort().map(eq => '<details class="fd-band lb-eq"><summary><span>' + esc2(eq) + '</span>' + ob(sumT(tree[F][eq])) + '<small>' + tree[F][eq].length + '</small></summary>' +
+        tree[F][eq].sort().map(t => '<details class="lb-tail" ontoggle="if(this.open)loadLogbook(this.querySelector(\'.fd-logbook\'))"><summary><span class="ltr">' + esc2(t) + '</span>' + ob(cnt[t] || 0) + '</summary>' + logHTML({ aircraft: t }) + '</details>').join('') +
         '</details>').join('') + '</details>').join('')
       : '<div class="notice">No aircraft yet. Tails appear here after your flights are loaded from the roster.</div>';
     modal('Aircraft logbook', '<div class="notice">Shared with crew who use this app. Entries show no names. Official defects still go through the official tech log.</div>' + body);

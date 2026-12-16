@@ -73,6 +73,9 @@ const LBF = path.join(DATA, 'logbook.json');
 let LB = {}; try { LB = JSON.parse(fs.readFileSync(LBF, 'utf8')); } catch (e) {}
 const FLEETIMG = path.join(DATA, 'fleet-img'); try { fs.mkdirSync(FLEETIMG, { recursive: true }); } catch (e) {}
 const FLEET_KINDS = ['layout', 'boarding', 'takeoff', 'deplaning', 'safety'];
+// Only the owner (login name in env LOGBOOK_OWNER) can delete, and only resolved entries. Nobody can delete an open one.
+const LB_OWNER = process.env.LOGBOOK_OWNER ? sha(process.env.LOGBOOK_OWNER.trim().toLowerCase()).slice(0, 24) : '';
+const pr = s => String(s || '').replace(/\D/g, '').slice(0, 8);
 const LBIMG = path.join(DATA, 'logbook-img'); try { fs.mkdirSync(LBIMG, { recursive: true }); } catch (e) {}
 const bodyBig = req => new Promise((ok, no) => { let b = ''; req.on('data', c => { b += c; if (b.length > 420000) { no(Error('too large')); req.destroy(); } }); req.on('end', () => { try { ok(b ? JSON.parse(b) : {}); } catch (e) { no(e); } }); });
 const lbSave = () => { const t = LBF + '.tmp'; fs.writeFileSync(t, JSON.stringify(LB), { mode: 0o600 }); fs.renameSync(t, LBF); };
@@ -506,7 +509,13 @@ async function api(req, res, url) {
     const a = authed(req); if (!a) return send(res, 401, { error: 'auth' });
     const tail = String(url.searchParams.get('tail') || '').toUpperCase();
     if (!/^[A-Z0-9]{3,8}$/.test(tail)) return send(res, 400, { error: 'tail' });
-    return send(res, 200, { tail, entries: (LB[tail] || []).slice(-150).reverse() });
+    const canDel = !!LB_OWNER && a.id === LB_OWNER;
+    return send(res, 200, { tail, entries: (LB[tail] || []).slice(-150).reverse().map(e => ({ id: e.id, t: e.t, text: e.text, open: e.open, img: e.img, prn: e.prn || '', closedPrn: e.closedPrn || '', canDel: canDel && !e.open })) });
+  }
+  if (url.pathname === '/api/logbook/summary' && req.method === 'GET') {
+    const a = authed(req); if (!a) return send(res, 401, { error: 'auth' });
+    const counts = {}; Object.keys(LB).forEach(t => { const n = (LB[t] || []).filter(e => e.open).length; if (n) counts[t] = n; });
+    return send(res, 200, { counts });
   }
   if (url.pathname === '/api/logbook' && req.method === 'POST') {
     const a = authed(req); if (!a) return send(res, 401, { error: 'auth' });
@@ -516,7 +525,7 @@ async function api(req, res, url) {
     if (!/^[A-Z0-9]{3,8}$/.test(tail) || (!text && !hasImg)) return send(res, 400, { error: 'Enter the defect or a photo' });
     const id = crypto.randomBytes(6).toString('hex');
     if (hasImg) fs.writeFileSync(path.join(LBIMG, id + '.jpg'), Buffer.from(b.img.split(',')[1], 'base64'), { mode: 0o600 });
-    LB[tail] = LB[tail] || []; LB[tail].push({ id, t: Date.now(), text, open: true, img: hasImg });
+    LB[tail] = LB[tail] || []; LB[tail].push({ id, t: Date.now(), text, open: true, img: hasImg, prn: pr(b.prn) });
     LB[tail] = LB[tail].slice(-300); lbSave();
     return send(res, 200, { ok: true });
   }
@@ -601,8 +610,19 @@ async function api(req, res, url) {
     let b; try { b = await body(req); } catch (e) { return send(res, 400, { error: 'bad request' }); }
     const tail = String(b.tail || '').toUpperCase(), e = (LB[tail] || []).find(x => x.id === String(b.id || ''));
     if (!e) return send(res, 404, { error: 'not found' });
-    e.open = false; e.closedAt = Date.now(); lbSave();
+    e.open = false; e.closedAt = Date.now(); e.closedPrn = pr(b.prn); lbSave();
     return send(res, 200, { ok: true });
+  }
+  if (url.pathname === '/api/logbook/delete' && req.method === 'POST') {
+    const a = authed(req); if (!a) return send(res, 401, { error: 'auth' });
+    if (!LB_OWNER || a.id !== LB_OWNER) return send(res, 403, { error: 'owner only' });
+    let b; try { b = await body(req); } catch (e) { return send(res, 400, { error: 'bad request' }); }
+    const tail = String(b.tail || '').toUpperCase(), id = String(b.id || ''), e = (LB[tail] || []).find(x => x.id === id);
+    if (!e) return send(res, 404, { error: 'not found' });
+    if (e.open) return send(res, 409, { error: 'open ticket cannot be deleted' });
+    LB[tail] = LB[tail].filter(x => x.id !== id);
+    if (e.img) { try { fs.unlinkSync(path.join(LBIMG, id + '.jpg')); } catch (x) {} }
+    lbSave(); return send(res, 200, { ok: true });
   }
   if (url.pathname === '/api/logout' && req.method === 'POST') { delete DB.users[a.id]; save(); return send(res, 200, { ok: true }); }
   return send(res, 404, { error: 'not found' });

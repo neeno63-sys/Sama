@@ -221,6 +221,7 @@
     return { rank: parts[0] || '', name: parts.length > 2 ? parts[1] : '', id, base, act, sen, sno, join, ci: parts.some(x => x === 'CI' || x === 'CI LATE'), late: parts.some(x => x === 'CI LATE') };
   }
   let myIdCache = null;
+  window.myPrn = () => { try { return myId(); } catch (e) { return ''; } };
   function myId() {
     const sig = S.duties.length + ':' + (S.duties[0] || {}).id; if (myIdCache && myIdCache.sig === sig) return myIdCache.v;
     const cnt = {}; let n = 0;
