@@ -3,6 +3,8 @@
    company PDF is listed in phase order, English title first with the Arabic title under it.
    Anything the roster does not know is a [blank] to fill by hand. Source list: announce-data.js. */
 (function () {
+  // fleet.js may be missing or stale on a phone; never let that break the flight panel
+  const fleetOf = t => (typeof window.fleetOf === 'function' ? window.fleetOf(t) : null);
   const esc2 = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   // Airports inside Saudi Arabia (domestic). Everything else is international.
