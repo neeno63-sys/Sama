@@ -251,8 +251,10 @@
       if (same) out.push({ k: 'gap', from: end(leg), to: departure(next), z: tz(leg.dest), sit: true });
       else {
         out.push({ k: 'release', at: leg.dest, from: end(leg), to: end(leg) + 30 * M, z: tz(leg.dest), leg });
-        if (next) { const rp = repT(next), lead = Math.min(120, Math.max(60, +(S.prefs.lead || 120))) * M, from0 = end(leg) + 30 * M;
-          out.push({ k: 'hotel', at: leg.dest, from: from0, to: Math.max(from0, rp - transitMin() * M), wake: Math.max(from0, rp - lead), rep: rp, z: tz(leg.dest), leg }); }
+        if (next) { const rp = repT(next), lead = Math.min(120, Math.max(60, +(S.prefs.lead || 120))) * M, T1 = transitMin() * M, a = end(leg) + 30 * M, from0 = a + T1, pick = Math.max(from0, rp - T1);
+          out.push({ k: 'transit', dir: 'in', at: leg.dest, from: a, to: from0, z: tz(leg.dest), leg });
+          out.push({ k: 'hotel', at: leg.dest, from: from0, to: pick, wake: Math.max(from0, rp - lead), rep: rp, z: tz(leg.dest), leg });
+          out.push({ k: 'transit', dir: 'out', at: leg.dest, from: pick, to: Math.max(pick, rp), z: tz(leg.dest), leg }); }
       }
     });
     return out;
@@ -271,6 +273,7 @@
     if (x.k === 'sby') return '<div class="tp-item tp-sby"><div class="tp-ic">' + ic('clock', 20) + '</div><div class="tp-body"><div class="row"><b class="tp-title">' + T('Standby', 'استعداد') + ' <span class="muted small">(' + esc(x.leg.no || 'SB') + ')</span></b>' + badge(ic('clock', 12) + ' ' + dur(x.to - x.from), 'g') + '</div><div class="tp-cols">' + row(T('Location', 'المكان'), esc(x.at)) + row(T('From', 'من'), hhmm(x.from, x.z)) + row(T('To', 'إلى'), hhmm(x.to, x.z)) + '</div></div></div>';
     if (x.k === 'report' && x.start) return '<div class="tp-item tp-report"><div class="tp-ic">' + ic('report', 20) + '</div><div class="tp-body"><b class="tp-title">' + T('Report', 'التحضير') + '</b><div class="tp-cols">' + row(T('Location', 'المكان'), esc(x.at)) + row(T('Start', 'البداية'), hhmm(x.from, x.z)) + '</div></div></div>';
     if (x.k === 'report' || x.k === 'release') return '<div class="tp-item tp-' + x.k + '"><div class="tp-ic">' + ic(x.k, 20) + '</div><div class="tp-body"><div class="row"><b class="tp-title">' + (x.k === 'report' ? T('Report', 'التحضير') : T('Release', 'الانصراف')) + '</b>' + badge(ic('clock', 12) + ' ' + dur(x.to - x.from), 'o') + '</div><div class="tp-cols">' + row(T('Location', 'المكان'), esc(x.at)) + row(T('From', 'من'), hhmm(x.from, x.z)) + row(T('To', 'إلى'), hhmm(x.to, x.z)) + '</div></div></div>';
+    if (x.k === 'transit') return '<div class="tp-item tp-sby"><div class="tp-ic">' + ic('clock', 20) + '</div><div class="tp-body"><div class="row"><b class="tp-title">' + (x.dir === 'in' ? T('Transit to hotel', 'ترانزيت للفندق') : T('Transit to airport', 'ترانزيت للمطار')) + '</b>' + badge(ic('clock', 12) + ' ' + dur(x.to - x.from), 'g') + '</div><div class="tp-cols">' + row(T('From', 'من'), hhmm(x.from, x.z)) + row(T('To', 'إلى'), hhmm(x.to, x.z)) + '</div></div></div>';
     if (x.k === 'hotel') return '<div class="tp-item tp-hotel" role="button" onclick="openStation(\'' + x.at + '\')"><div class="tp-ic">' + ic('bed', 20) + '</div><div class="tp-body"><div class="row"><b class="tp-title">' + esc(x.leg.hotel || T('Hotel', 'الفندق')) + '</b>' + badge(ic('bed', 12) + ' ' + dur(x.to - x.from), 'p') + '</div><div class="tp-line">' + esc(x.at) + ' · ' + hhmm(x.from, x.z) + ' - ' + hhmm(x.to, x.z) + '</div><div class="tp-line">' + T('Wake up ', 'الصحيان ') + hhmm(x.wake, x.z) + ' · ' + T('Pickup ', 'البك أب ') + hhmm(x.to, x.z) + '</div><div class="tp-cd small" data-t="' + x.to + '">' + window.cdHTML(x.to) + '</div><small class="muted">' + dm(x.from, x.z) + ' - ' + dmy(x.to, x.z) + (STN[x.at] ? ' · ' + esc(STN[x.at][0]) + ' · 💱 ' + esc(STN[x.at][2]) : '') + '</small>' + (x.leg.crew ? '<button class="ghost-btn lay-crew" onclick="event.stopPropagation();crewView(\'' + x.leg.id + '\')">👥 ' + T('Layover crew', 'طاقم المبيت') + ' (' + x.leg.crew.split(/\n/).filter(Boolean).length + ')</button>' : '') + '</div></div>';
     const L = x.leg, az = tz(L.dest), plus = dkey(end(L), az) > dkey(departure(L), x.z) ? '<sup>+1</sup>' : '';
     const dh = isDH(L);
@@ -291,7 +294,7 @@
     let body = '';
     const shown = tripDay === 'ALL' ? ds : [tripDay];
     shown.forEach(day => {
-      const di = it.filter((x, i) => x.k === 'gap' ? onDay(it[i - 1], day) : onDay(x, day));
+      const di = it.filter((x, i) => x.k === 'gap' ? onDay(it[i - 1], day) : (onDay(x, day) && !(x.k === 'hotel' && dkey(x.from, x.z) !== day)));
       const n = di.filter(x => x.k !== 'gap').length;
       const startDay = dkey(it[0].from, it[0].z), cont = day > startDay ? '<div class="tp-cont small muted">' + T('Continues from the duty that started ', 'مستمرة من مناوبة بدأت ') + f(it[0].from, it[0].z, { weekday: 'short', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }) + '</div>' : '';
       body += '<div class="tp-day"><span>' + f(Date.parse(day + 'T12:00:00Z'), 'UTC', { weekday: 'short', day: '2-digit', month: 'short' }) + '</span><small class="muted">' + n + ' ' + T(n === 1 ? 'activity' : 'activities', 'نشاط') + '</small></div>' + cont + di.map(itemHTML).join('');
@@ -902,7 +905,7 @@
     const P2 = pairings().find(P => P.some(l => dkey(departure(l), tz(l.origin)) === td || (l.type === 'LAY' && departure(l) < now && repT(P[P.indexOf(l) + 1] || l) > now)));
     if (!P2) return '';
     // home base is JED: no hotel line there, only away from base (layovers)
-    const it = items(P2).filter(x => x.k !== 'gap' && !(x.k === 'hotel' && x.at === 'JED') && (onDay(x, td) || (x.from <= now && x.to >= now))).slice(0, 4);
+    const it = items(P2).filter(x => x.k !== 'gap' && x.k !== 'transit' && !(x.k === 'hotel' && x.at === 'JED') && (onDay(x, td) || (x.from <= now && x.to >= now))).slice(0, 4);
     if (!it.length) return '';
     const lbl = x => x.k === 'flight' ? esc(x.leg.no) + ' ' + esc(x.leg.origin) + '→' + esc(x.leg.dest) : x.k === 'report' ? T('Report', 'التحضير') + ' ' + esc(x.at) : x.k === 'release' ? T('Release', 'الانصراف') + ' ' + esc(x.at) : T('Hotel', 'الفندق') + ' ' + esc(x.at);
     return '<div class="card today"><div class="row"><b>' + T('Today', 'اليوم') + '</b><span class="muted small">' + f(now, 'Asia/Riyadh', { weekday: 'long', day: 'numeric', month: 'short' }) + '</span></div>' +
