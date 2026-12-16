@@ -384,6 +384,13 @@
     const map = {}, base = S.prefs.base || 'JED';
     const put = (k, v) => { if (!map[k] || v.r >= map[k].r) map[k] = v; };
     S.duties.slice().sort((a, b) => repT(a) - repT(b)).forEach(d => {
+      // Arrow markers so duties that cross midnight show on both days (low priority: real entries win)
+      if ((isFlight(d) || d.type === 'SBY') && d.type !== 'LAY') {
+        const fl = isFlight(d), zs = tz(d.origin || base), rd = dkey(repT(d), zs), endMs = fl ? end(d) : repT(d) + (d.minutes || 0) * M, ed = dkey(endMs, fl ? tz(d.dest) : zs);
+        const cls = fl ? 'fl ' + dayCat(d) : 'sby';
+        if (rd < d.date) put(rd, { k: fl ? 'plane' : 'clock', code: '→', id: d.id, r: 0.5, cls });
+        if (ed > d.date) put(ed, { k: fl ? 'plane' : 'clock', code: '←', id: d.id, r: 0.5, cls });
+      }
       if (isFlight(d)) {
         put(d.date, { k: 'plane', code: d.dest, id: d.id, r: 5, cls: 'fl ' + dayCat(d) });
         if (d.type === 'LAY') for (let i = 1; i <= d.nights; i++) put(addDays(d.date, i), { k: 'bed', code: d.dest, id: d.id, r: 3, cls: 'lay' });
