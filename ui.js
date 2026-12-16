@@ -745,11 +745,13 @@
       '<div class="card stack"><div class="small muted">' + esc(i[1]) + '</div><div class="stn-tags" style="justify-content:flex-start">' + (i[2] ? '<span>💱 ' + esc(i[2]) + '</span>' : '') + (z !== 'UTC' ? '<span>🕐 ' + hhmm(Date.now(), z) + '</span>' : '') + (diff !== null ? '<span>' + (diff === 0 ? T('Same time as KSA', 'نفس توقيت السعودية') : (diff > 0 ? '+' : '') + diff + 'h ' + T('vs KSA', 'عن السعودية')) + '</span>' : '') + (v.length ? '<span>🛏 ' + v.length + T(v.length === 1 ? ' layover' : ' layovers', ' مبيت') + '</span>' : '') + '</div></div>' +
       '<div class="card stack"><h3>' + T('Weather', 'الطقس') + '</h3><div id="wx" class="wx muted small">' + T('Loading…', 'جاري التحميل…') + '</div></div>' +
       (window.hotelHTML ? window.hotelHTML({ dest: code }) : '') +
+      (window.placesBox ? window.placesBox(code) : '') +
       '<div class="card stack"><div class="row"><h3>' + T('Packing', 'الشنطة') + '</h3><button class="ghost-btn" onclick="resetPack(\'' + code + '\')">' + T('Reset', 'تصفير') + '</button></div><div id="packtips" class="stack"></div>' +
         BASE_PACK.map((x, k) => '<label class="pack-row"><input type="checkbox"' + ((st.pack || {})[k] ? ' checked' : '') + ' onchange="togglePack(\'' + code + '\',' + k + ',this.checked)"> ' + T(x, x) + '</label>').join('') + '</div>' +
       '<div class="card stack"><h3>' + T('Expenses here', 'مصاريفي هنا') + '</h3>' + expenseForm(code) + '<div id="explist" class="stack"></div></div>' +
       (v.length ? '<div class="card stack"><h3>' + T('Your layovers here', 'مبيتاتك هنا') + '</h3>' + v.slice(0, 8).map(d => { const s0 = departure(d), e0 = s0 + (Number(d.nights) || 0) * 86400000; return '<button class="fw-row" onclick="openTrip(\'' + d.id + '\')"><b class="ltr">' + esc(d.no) + '</b><span class="ltr">' + dm(s0, tz(code)) + ' → ' + dm(e0, tz(code)) + '</span></button>'; }).join('') + '</div>' : ''));
     const ex = document.getElementById('explist'); if (ex) expenseList(code, ex);
+    const plb = document.querySelector('.pl-box'); if (plb && window.placesLoad) window.placesLoad(plb);
     const nextLay = v.filter(d => end(d) > Date.now()).pop();
     weather(code).then(w => {
       const pt = document.getElementById('packtips'); if (pt) { const tips = packTips(w, nextLay ? nextLay.nights : 0); pt.innerHTML = tips.length ? tips.map(t => '<div class="pack-tip">' + t + '</div>').join('') : ''; }

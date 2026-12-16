@@ -76,6 +76,12 @@ const FLEET_KINDS = ['layout', 'boarding', 'takeoff', 'deplaning', 'safety'];
 const LBIMG = path.join(DATA, 'logbook-img'); try { fs.mkdirSync(LBIMG, { recursive: true }); } catch (e) {}
 const bodyBig = req => new Promise((ok, no) => { let b = ''; req.on('data', c => { b += c; if (b.length > 420000) { no(Error('too large')); req.destroy(); } }); req.on('end', () => { try { ok(b ? JSON.parse(b) : {}); } catch (e) { no(e); } }); });
 const lbSave = () => { const t = LBF + '.tmp'; fs.writeFileSync(t, JSON.stringify(LB), { mode: 0o600 }); fs.renameSync(t, LBF); };
+// Crew tips and reviews per station. Signed-in crew only. Anonymous posts carry no name; owners are stored as a hash.
+const PLF = path.join(DATA, 'places.json');
+let PL = {}; try { PL = JSON.parse(fs.readFileSync(PLF, 'utf8')); } catch (e) {}
+const PLIMG = path.join(DATA, 'places-img'); try { fs.mkdirSync(PLIMG, { recursive: true }); } catch (e) {}
+const plSave = () => { const t = PLF + '.tmp'; fs.writeFileSync(t, JSON.stringify(PL), { mode: 0o600 }); fs.renameSync(t, PLF); };
+const PL_KINDS = ['hotel', 'restaurant', 'shop', 'transport', 'delivery', 'other'];
 try { DB = JSON.parse(fs.readFileSync(DBF, 'utf8')); } catch (e) {}
 let saveT = null;
 const save = () => { clearTimeout(saveT); saveT = setTimeout(() => { const t = DBF + '.tmp'; fs.writeFileSync(t, JSON.stringify(DB), { mode: 0o600 }); fs.renameSync(t, DBF); }, 200); };
@@ -522,6 +528,57 @@ async function api(req, res, url) {
     res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=600' });
     return fs.createReadStream(path.join(LBIMG, id + '.jpg')).pipe(res);
   }
+  // Station tips and reviews (signed-in crew). Entries hidden after 3 different reports.
+  if (url.pathname === '/api/places' && req.method === 'GET') {
+    const a = authed(req); if (!a) return send(res, 401, { error: 'auth' });
+    const st = String(url.searchParams.get('station') || '').toUpperCase();
+    if (!/^[A-Z]{3}$/.test(st)) return send(res, 400, { error: 'station' });
+    const me = sha(a.id);
+    const entries = (PL[st] || []).filter(e => (e.reports || 0) < 3).slice(-150).reverse().map(e => ({ id: e.id, t: e.t, kind: e.kind, name: e.name, text: e.text, rating: e.rating, img: !!e.img, author: e.anon ? null : (e.author || ''), mine: e.uid === me }));
+    return send(res, 200, { station: st, entries });
+  }
+  if (url.pathname === '/api/places' && req.method === 'POST') {
+    const a = authed(req); if (!a) return send(res, 401, { error: 'auth' });
+    let b; try { b = await bodyBig(req); } catch (e) { return send(res, 400, { error: 'bad request' }); }
+    const st = String(b.station || '').toUpperCase(), kind = String(b.kind || '');
+    const name = String(b.name || '').trim().slice(0, 80), text = String(b.text || '').trim().slice(0, 600);
+    const rating = Math.round(Number(b.rating)) || 0, anon = !!b.anon;
+    const hasImg = typeof b.img === 'string' && b.img.startsWith('data:image/jpeg;base64,') && b.img.length <= 320000;
+    if (!/^[A-Z]{3}$/.test(st) || !PL_KINDS.includes(kind) || !name) return send(res, 400, { error: 'Enter a name, a type and a station' });
+    if (!text && !hasImg && !rating) return send(res, 400, { error: 'Add a rating, text or a photo' });
+    const id = crypto.randomBytes(6).toString('hex');
+    if (hasImg) fs.writeFileSync(path.join(PLIMG, id + '.jpg'), Buffer.from(b.img.split(',')[1], 'base64'), { mode: 0o600 });
+    const e = { id, t: Date.now(), kind, name, text, rating: rating >= 1 && rating <= 5 ? rating : 0, img: hasImg, anon, author: anon ? '' : (String(a.u.name || '').trim() || 'Crew member'), uid: sha(a.id), reports: 0, reporters: [] };
+    PL[st] = PL[st] || []; PL[st].push(e); PL[st] = PL[st].slice(-500); plSave();
+    return send(res, 200, { ok: true, id });
+  }
+  if (url.pathname === '/api/places/delete' && req.method === 'POST') {
+    const a = authed(req); if (!a) return send(res, 401, { error: 'auth' });
+    let b; try { b = await body(req); } catch (e) { return send(res, 400, { error: 'bad request' }); }
+    const st = String(b.station || '').toUpperCase(), id = String(b.id || '');
+    const e = (PL[st] || []).find(x => x.id === id);
+    if (!e || e.uid !== sha(a.id)) return send(res, 404, { error: 'not found' });
+    PL[st] = PL[st].filter(x => x.id !== id);
+    if (e.img) { try { fs.unlinkSync(path.join(PLIMG, id + '.jpg')); } catch (x) {} }
+    plSave(); return send(res, 200, { ok: true });
+  }
+  if (url.pathname === '/api/places/report' && req.method === 'POST') {
+    const a = authed(req); if (!a) return send(res, 401, { error: 'auth' });
+    let b; try { b = await body(req); } catch (e) { return send(res, 400, { error: 'bad request' }); }
+    const st = String(b.station || '').toUpperCase(), id = String(b.id || '');
+    const e = (PL[st] || []).find(x => x.id === id); if (!e) return send(res, 404, { error: 'not found' });
+    const who = sha(a.id); e.reporters = e.reporters || [];
+    if (!e.reporters.includes(who)) { e.reporters.push(who); e.reports = e.reporters.length; plSave(); }
+    return send(res, 200, { ok: true });
+  }
+  if (url.pathname === '/api/places/img' && req.method === 'GET') {
+    const a = authed(req); if (!a) return send(res, 401, { error: 'auth' });
+    const st = String(url.searchParams.get('station') || '').toUpperCase(), id = String(url.searchParams.get('id') || '');
+    const e = (PL[st] || []).find(x => x.id === id);
+    if (!e || !e.img || !/^[a-f0-9]{12}$/.test(id)) { res.writeHead(404); return res.end('Not found'); }
+    res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=600' });
+    return fs.createReadStream(path.join(PLIMG, id + '.jpg')).pipe(res);
+  }
   if (url.pathname === '/api/fleet-img' && req.method === 'POST') {
     const a = authed(req); if (!a) return send(res, 401, { error: 'auth' });
     let b; try { b = await bodyBig(req); } catch (e) { return send(res, 400, { error: 'bad request' }); }
@@ -551,7 +608,7 @@ async function api(req, res, url) {
   return send(res, 404, { error: 'not found' });
 }
 
-const STATIC = { '/': 'index.html', '/index.html': 'index.html', '/sw.js': 'sw.js', '/portal.js': 'portal.js', '/track.js': 'track.js', '/ui.js': 'ui.js', '/lock.js': 'lock.js', '/icon.svg': 'icon.svg', '/apple-touch-icon.png': 'apple-touch-icon.png', '/i18n.js': 'i18n.js', '/announce.js': 'announce.js', '/directory.js': 'directory.js', '/announce-data.js': 'announce-data.js', '/plane.js': 'plane.js', '/fleet.js': 'fleet.js', '/hotels.js': 'hotels.js', '/track.js': 'track.js', '/glass.js': 'glass.js', '/announcements.html': 'announcements.html', '/manifest.webmanifest': 'manifest.webmanifest', '/icon-192.png': 'icon-192.png', '/icon-512.png': 'icon-512.png' };
+const STATIC = { '/': 'index.html', '/index.html': 'index.html', '/sw.js': 'sw.js', '/portal.js': 'portal.js', '/track.js': 'track.js', '/ui.js': 'ui.js', '/lock.js': 'lock.js', '/icon.svg': 'icon.svg', '/apple-touch-icon.png': 'apple-touch-icon.png', '/i18n.js': 'i18n.js', '/announce.js': 'announce.js', '/directory.js': 'directory.js', '/announce-data.js': 'announce-data.js', '/plane.js': 'plane.js', '/places.js': 'places.js', '/fleet.js': 'fleet.js', '/hotels.js': 'hotels.js', '/track.js': 'track.js', '/glass.js': 'glass.js', '/announcements.html': 'announcements.html', '/manifest.webmanifest': 'manifest.webmanifest', '/icon-192.png': 'icon-192.png', '/icon-512.png': 'icon-512.png' };
 const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', webmanifest: 'application/manifest+json', png: 'image/png', svg: 'image/svg+xml' };
 http.createServer(async (req, res) => {
   res.setHeader('X-Content-Type-Options', 'nosniff'); res.setHeader('Referrer-Policy', 'no-referrer');
