@@ -108,9 +108,9 @@
 
   const st = document.createElement('style');
   st.textContent = '.dir-h{font-size:13px;font-weight:800;letter-spacing:.3px;color:#9fb6d8;margin:16px 0 4px}' +
-    '.dir-row{padding:10px 0;border-bottom:1px solid rgba(160,190,255,.12)}.dir-top{display:flex;gap:8px;align-items:baseline}.dir-top b{color:#6fc8ff}' +
-    '.dir-name{font-weight:600;margin-top:2px}.dir-nums{font-size:14px;margin-top:4px;line-height:1.6}.dir-mails{font-size:13px;margin-top:4px;word-break:break-all;color:#9cc8ff}' +
-    '.dir-tel{color:#6fc8ff;text-decoration:none;font-weight:600}.dir-mail{color:#9cc8ff;text-decoration:none}';
+    '.dir-row{padding:10px 0;border-bottom:1px solid rgba(120,230,180,.12)}.dir-top{display:flex;gap:8px;align-items:baseline}.dir-top b{color:#6fc8ff}' +
+    '.dir-name{font-weight:600;margin-top:2px}.dir-nums{font-size:14px;margin-top:4px;line-height:1.6}.dir-mails{font-size:13px;margin-top:4px;word-break:break-all;color:#8fe6c0}' +
+    '.dir-tel{color:#6fc8ff;text-decoration:none;font-weight:600}.dir-mail{color:#8fe6c0;text-decoration:none}';
   document.head.appendChild(st);
 
   // More: the directory tile first in the grid.
