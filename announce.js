@@ -279,10 +279,34 @@
     const list = B.dests.slice().sort((a, b) => (a === dest ? -1 : b === dest ? 1 : a.localeCompare(b)));
     const ground = B.ground ? '<div class="fb-sec"><b>On ground</b><div>' + GROUND_STEPS.map(x => esc2(x)).join(' · ') + '</div></div>' : '';
     const dests = list.length ? '<div class="fb-sec"><b>Destinations in this band</b><div class="fb-dest">' + list.map(c => c === dest ? '<b>' + esc2(c) + '</b>' : esc2(c)).join(' · ') + '</div></div>' : '';
-    const ph = B.phases.map(p => '<div class="fb-ph"><b class="ltr">' + esc2(p[0]) + '</b> <span class="ltr">' + esc2(p[1]) + '</span><div class="fb-items">' + p[2].map(x => esc2(x)).join(' · ') + '</div></div>').join('');
+    // Active phase = the window that contains take-off time (KSA clock)
+    const dep = (typeof departure === 'function' ? departure(d) : 0) || 0;
+    const kt = new Date(dep + 3 * 3600e3), tm = kt.getUTCHours() * 60 + kt.getUTCMinutes();
+    const WIN = [[151, 570], [571, 1320], [1321, 150]];
+    const inWin = (x, w) => (w[0] <= w[1] ? (x >= w[0] && x <= w[1]) : (x >= w[0] || x <= w[1]));
+    const CONTAINER = /\((box|tray|cart|patchi)\)/;
+    // Illustrated setup tiles for boxes, trays, carts and hot-drink containers (drawn in-app, not photos)
+    const KIT = {
+      box: ['Box', '<path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/>'],
+      tray: ['Tray', '<path d="M3 15h18M5 15a7 7 0 0 1 14 0M8 19h8"/>'],
+      cart: ['Cart', '<path d="M3 4h2l2.4 10.2a1.5 1.5 0 0 0 1.5 1.2h8.7a1.5 1.5 0 0 0 1.5-1.1L21 8H6.2"/><circle cx="9.5" cy="19.5" r="1.3"/><circle cx="17" cy="19.5" r="1.3"/>'],
+      patchi: ['Hot drinks', '<path d="M5 9h11v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5z"/><path d="M16 11h2a2 2 0 0 1 0 4h-2M9 3v2M12 3v2"/>']
+    };
+    const kitHTML = items => {
+      const g = {};
+      items.forEach(x => { const m = x.match(/\((box|tray|cart|patchi)\)/); if (m) (g[m[1]] = g[m[1]] || []).push(x.replace(/\s*\(.*\)\s*$/, '')); });
+      return '<div class="fb-kit"><div class="fb-kit-h">Cart & box setup</div>' + Object.keys(g).map(k => '<div class="fb-tile"><img class="fb-kit-img" src="/kit/' + k + '.jpg" alt="" onerror="this.remove()"><div><b>' + KIT[k][0] + '</b><small>' + g[k].map(x => esc2(x)).join(' · ') + '</small></div></div>').join('') + '</div>';
+    };
+    const ph = B.phases.map((p, k) => {
+      const now = !!dep && inWin(tm, WIN[k]);
+      const setup = p[2].filter(x => CONTAINER.test(x));
+      return '<div class="fb-ph' + (now ? ' fb-now' : '') + '"><b class="ltr">' + esc2(p[0]) + '</b> <span class="ltr">' + esc2(p[1]) + '</span>' + (now ? ' <em>· at take-off</em>' : '') +
+        '<div class="fb-items">' + p[2].map(x => esc2(x)).join(' · ') + '</div>' +
+        (now && setup.length ? kitHTML(setup) : '') + '</div>';
+    }).join('');
     return '<details class="fd-band"><summary><span>Service band · Band ' + B.id + ' · Economy</span><small>' + esc2(B.name) + ' · ' + esc2(B.range) + '</small></summary>' + ground + dests + '<div class="fb-sec"><b>After take-off</b></div>' + ph + '</details>';
   };
-  (function () { const st = document.createElement('style'); st.textContent = '.fd-band{background:#ffffff08;border:1px solid rgba(120,230,180,.14);border-radius:14px;padding:10px 12px;margin-top:8px}.fd-band summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-weight:700;font-size:15px}.fd-band summary::-webkit-details-marker{display:none}.fd-band summary small{color:#9fb6d8;font-weight:600;font-size:12px}.fb-sec{margin-top:10px;font-size:13px}.fb-sec b{color:#8fe6c0}.fb-dest{color:#9fb6d8;line-height:1.7;font-size:12px}.fb-dest b{color:#fde68a}.fb-ph{margin-top:8px;font-size:13px}.fb-ph > b{color:#6fc8ff}.fb-ph > span{color:#c4b5fd;font-weight:700}.fb-items{color:#dbe7f7;line-height:1.6;font-size:12px;margin-top:2px}'; document.head.appendChild(st); })();
+  (function () { const st = document.createElement('style'); st.textContent = '.fd-band{background:#ffffff08;border:1px solid rgba(120,230,180,.14);border-radius:14px;padding:10px 12px;margin-top:8px}.fd-band summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-weight:700;font-size:15px}.fd-band summary::-webkit-details-marker{display:none}.fd-band summary small{color:#9fb6d8;font-weight:600;font-size:12px}.fb-sec{margin-top:10px;font-size:13px}.fb-sec b{color:#8fe6c0}.fb-dest{color:#9fb6d8;line-height:1.7;font-size:12px}.fb-dest b{color:#fde68a}.fb-ph{margin-top:8px;font-size:13px}.fb-ph > b{color:#6fc8ff}.fb-ph > span{color:#c4b5fd;font-weight:700}.fb-items{color:#dbe7f7;line-height:1.6;font-size:12px;margin-top:2px}.fb-now{border:1px solid #3ddc97;border-radius:12px;padding:8px 10px;background:#3ddc9714}.fb-now em{color:#3ddc97;font-style:normal;font-size:12px;font-weight:700}.fb-setup{margin-top:6px;font-size:12px;color:#8fe6c0}.fb-setup b{color:#8fe6c0}.fb-kit{margin-top:8px;display:grid;gap:6px}.fb-kit-h{font-size:12px;font-weight:800;color:#8fe6c0;letter-spacing:.04em}.fb-tile{display:flex;gap:10px;align-items:center;padding:8px 10px;border-radius:12px;background:#0b1a1c;border:1px solid #3ddc9733;color:#3ddc97}.fb-kit-img{width:72px;height:54px;object-fit:cover;border-radius:10px;flex:0 0 auto}.fb-tile b{display:block;color:#eafff5;font-size:13px}.fb-tile small{display:block;color:#9fd8bd;font-size:11px;line-height:1.4}'; document.head.appendChild(st); })();
   window.openTracker = function () { modal('Flight tracker', window.trackCard ? trackCard() : ''); };
 
   // More: Announcements and Flight tracker tiles, first in the grid.
