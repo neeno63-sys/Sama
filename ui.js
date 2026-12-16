@@ -41,8 +41,8 @@
     document.head.appendChild(st); })();
   /* Brighter palette: lighter background and cards, softer text */
   (function () { const st = document.createElement('style'); st.textContent =
-    'html body{background:#17213a!important;color:#f1f6ff!important}' +
-    'html body .tabbar,html body nav{background:#17213a!important}' +
+    'html body{background:#0c2a20!important;color:#f1f6ff!important}' +
+    'html body .tabbar,html body nav{background:#0c2a20!important}' +
     'html body .card{background:#1e2a47!important}' +
     'html body .muted,html body .small{color:#bccbe3!important}';
     document.head.appendChild(st); })();
