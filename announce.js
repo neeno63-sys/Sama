@@ -230,7 +230,7 @@
         const rp = radarParts(d);
         const panel = document.createElement('div');
         panel.className = 'card stack fd-panel';
-        panel.innerHTML = '<button class="fd-crewrow" onclick="crewView(\'' + esc2(d.id) + '\')"><span>Crew on flight</span><span class="fd-chev">›</span></button>' +
+        panel.innerHTML = '<button class="fd-crewrow" onclick="crewView(\'' + esc2(d.id) + '\')"><span>Crew on flight</span><span class="fd-chev">›</span></button>' + bandHTML(d) +
           '<button class="fd-crewrow" onclick="stationContacts(\'' + esc2(d.dest || '') + '\')"><span>Station contacts · ' + esc2(d.dest || '') + '</span><span class="fd-chev">›</span></button>' +
           '<button class="btn fd-ann" onclick="openAnnounceFor(\'' + esc2(d.id) + '\')">Announcements</button>' +
           '<div class="fd-radar"><span class="tr-tag">' + rp.label + '</span><button class="tr-btn" aria-label="Track ' + esc2(rp.no) + '" onclick="radarOpen(\'' + esc2(d.id) + '\')">' + rp.icon + '</button></div>';
@@ -255,6 +255,34 @@
   document.head.appendChild(fdStyle);
 
   // Flight tracker and map get their own screen from More.
+  // Service bands, economy (tourist) class, by block time. Source: Bandings 2024. Business class bands to be added separately.
+  const BANDS = [
+    { id: '2', name: 'Ultra short haul', range: '01:31–02:30', min: 91, max: 150, ground: false, dests: [],
+      phases: [['02:31–11:00', 'SB', ['Croissant & muffins', 'Clearance (cart)']], ['11:01–22:00', 'SL', ['Pizza & muffins', 'Clearance (cart)']], ['22:01–02:30', 'SL', ['Pizza & muffins', 'Clearance (cart)']]] },
+    { id: '3', name: 'Short haul', range: '02:31–04:00', min: 151, max: 240, ground: true, dests: ['AAE', 'ADD', 'ATH', 'BEY', 'BLR', 'BOM', 'COK', 'DAC', 'DEL', 'DOH', 'DXB', 'EBL', 'HYD', 'IST', 'ISB', 'KHI', 'LHE', 'LKO', 'MAA', 'MCT', 'MUX', 'NBO', 'PEW', 'CAI'],
+      phases: [['02:31–11:00', 'LBP', ['LBP meal service (juices)', 'Hot drinks service', 'Clearance (box)']], ['11:01–22:00', 'LMP', ['LMP meal service (juices)', 'Hot drinks service', 'Clearance (box)']], ['22:01–02:30', 'LMP', ['LMP meal service (juices)', 'Hot drinks service', 'Clearance (box)']]] },
+    { id: '4', name: 'Medium haul', range: '04:01–06:30', min: 241, max: 390, ground: true, dests: ['ALG', 'AMS', 'BCN', 'CDG', 'DAR', 'EBB', 'FCO', 'FRA', 'GVA', 'KAN', 'MAD', 'MLE', 'MUC', 'MXP', 'TUN', 'VIE'],
+      phases: [['02:31–09:30', 'FB-MS', ['FB meal service (juices & hot drinks)', 'Movie snack (box)', 'Juices (tray)']], ['09:31–22:00', 'FM-MS', ['FM meal service (juices)', 'Hot drinks service (patchi)', 'Saudi coffee from 11:00–22:00', 'Movie snack (box)', 'Juices (tray)']], ['22:01–02:30', 'MS-FB', ['Movie snack (box)', 'Juices (tray)', 'FB meal service (juices & hot drinks)']]] },
+    { id: '5', name: 'Long haul', range: '06:31–08:30', min: 391, max: 510, ground: true, dests: ['BHX', 'BKK', 'CGK', 'CMN', 'JNB', 'KUL', 'LGW', 'LHR', 'MAN', 'MRU', 'SIN'],
+      phases: [['02:31–09:30', 'FB-SL', ['FB meal service (juices & hot drinks)', 'SL snack service (juices & hot drinks)']], ['09:31–22:00', 'FM-SL', ['FM meal service (juices)', 'Hot drinks service (patchi)', 'SL snack service (juices & hot drinks)', 'Saudi coffee from 11:00–22:00']], ['22:01–02:30', 'SL-FB', ['SL snack service (juices & hot drinks)', 'FB meal service (juices & hot drinks)']]] },
+    { id: '6', name: 'Long haul plus', range: '08:31–11:00', min: 511, max: 660, ground: true, dests: ['CAN', 'ICN', 'MNL', 'PKK'],
+      phases: [['02:31–09:30', 'FB-MS-LM', ['FB meal service (juices & hot drinks)', 'Movie snack (box)', 'Juices (tray)', 'LM meal service (juices & hot drinks)']], ['09:31–22:00', 'FM-MS-LM', ['FM meal service (juices)', 'Hot drinks service (patchi)', 'Movie snack (box)', 'Juices (tray)', 'LM meal service (juices & hot drinks)', 'Saudi coffee from 11:00–22:00']], ['22:01–02:30', 'LM-MS-FB', ['LM meal service (juices & hot drinks)', 'Movie snack (box)', 'Juices (tray)', 'FB meal service (juices & hot drinks)']]] },
+    { id: '7', name: 'Ultra long haul', range: 'Above 11:01', min: 661, max: 99999, ground: true, dests: ['IAD', 'JFK', 'LAX', 'YYZ'],
+      phases: [['02:31–09:30', 'FB-MS-SL-LMP', ['FB meal service (juices & hot drinks)', 'Movie snack (box)', 'Juices (tray)', 'SL snack service (juices & hot drinks)', 'LMP meal service (juices)', 'Hot drinks service (patchi)']], ['09:31–22:00', 'FM-MS-SL-LMP', ['FM meal service (juices)', 'Hot drinks service (patchi)', 'Movie snack (box)', 'Juices (tray)', 'SL snack service (juices & hot drinks)', 'LMP meal service (juices)', 'Saudi coffee from 11:00–22:00']], ['22:01–02:30', 'LMP-MS-SL-FB', ['LMP meal service (juices)', 'Hot drinks service (patchi)', 'Movie snack (box)', 'Juices (tray)', 'SL snack service (juices & hot drinks)', 'FB meal service (juices & hot drinks)']]] }
+  ];
+  const GROUND_STEPS = ['Distribute hot towels', 'Clearance by box', 'Distribute headsets', 'Distribute child bags'];
+  window.bandHTML = function (d) {
+    const m = Number(d.minutes) || 0;
+    const B = BANDS.find(b => m >= b.min && m <= b.max);
+    if (!B) return '';
+    const dest = String(d.dest || '').toUpperCase();
+    const list = B.dests.slice().sort((a, b) => (a === dest ? -1 : b === dest ? 1 : a.localeCompare(b)));
+    const ground = B.ground ? '<div class="fb-sec"><b>On ground</b><div>' + GROUND_STEPS.map(x => esc2(x)).join(' · ') + '</div></div>' : '';
+    const dests = list.length ? '<div class="fb-sec"><b>Destinations in this band</b><div class="fb-dest">' + list.map(c => c === dest ? '<b>' + esc2(c) + '</b>' : esc2(c)).join(' · ') + '</div></div>' : '';
+    const ph = B.phases.map(p => '<div class="fb-ph"><b class="ltr">' + esc2(p[0]) + '</b> <span class="ltr">' + esc2(p[1]) + '</span><div class="fb-items">' + p[2].map(x => esc2(x)).join(' · ') + '</div></div>').join('');
+    return '<details class="fd-band"><summary><span>Service band · Band ' + B.id + ' · Economy</span><small>' + esc2(B.name) + ' · ' + esc2(B.range) + '</small></summary>' + ground + dests + '<div class="fb-sec"><b>After take-off</b></div>' + ph + '</details>';
+  };
+  (function () { const st = document.createElement('style'); st.textContent = '.fd-band{background:#ffffff08;border:1px solid rgba(120,230,180,.14);border-radius:14px;padding:10px 12px;margin-top:8px}.fd-band summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-weight:700;font-size:15px}.fd-band summary::-webkit-details-marker{display:none}.fd-band summary small{color:#9fb6d8;font-weight:600;font-size:12px}.fb-sec{margin-top:10px;font-size:13px}.fb-sec b{color:#8fe6c0}.fb-dest{color:#9fb6d8;line-height:1.7;font-size:12px}.fb-dest b{color:#fde68a}.fb-ph{margin-top:8px;font-size:13px}.fb-ph > b{color:#6fc8ff}.fb-ph > span{color:#c4b5fd;font-weight:700}.fb-items{color:#dbe7f7;line-height:1.6;font-size:12px;margin-top:2px}'; document.head.appendChild(st); })();
   window.openTracker = function () { modal('Flight tracker', window.trackCard ? trackCard() : ''); };
 
   // More: Announcements and Flight tracker tiles, first in the grid.
