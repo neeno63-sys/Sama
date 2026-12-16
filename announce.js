@@ -320,6 +320,7 @@
     (x.aug ? row2('Crew, augmented (Full / Min)', x.aug.full + ' / ' + x.aug.min) : '');
   // Augmented crew suggestion by block time. The threshold is an estimate: confirm against the company crew complement before use.
   const AUG_FROM_MIN = 480;
+  window.augMode = function (d) { const x = fleetOf(d.aircraft); if (!x) return ''; return x.aug && (Number(d.minutes) || 0) >= AUG_FROM_MIN ? 'Augmented' : 'Un-augmented'; };
   window.fleetHTML = function (d) {
     const x = fleetOf(d.aircraft); const t = tailOf(d); const m = Number(d.minutes) || 0;
     const aug = !!(x && x.aug && m >= AUG_FROM_MIN);
@@ -406,7 +407,7 @@
       if (r.ok) loadLogbook(box); else toast('Not saved');
     } catch (e) { toast('Not saved'); }
   };
-  (function () { const st = document.createElement('style'); st.textContent = '.lb-row{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px solid rgba(120,230,180,.12);font-size:13px}.lb-closed{opacity:.5}.lb-form{display:flex;gap:8px;margin-top:10px}.lb-form input{flex:1;min-width:0}.lb-tail{margin-top:8px;border:0;padding:0}.lb-tail summary{cursor:pointer;font-weight:700;padding:6px 0}.lb-eq{margin-top:8px}.fd-hd{margin:6px 0 0;padding-inline-start:18px;font-size:13px;line-height:1.6}.fd-hotel{padding:8px 0;border-bottom:1px solid rgba(120,230,180,.12)}.lb-img{display:block;max-width:100%;max-height:220px;border-radius:10px;margin-top:6px}.lb-cam{display:grid;place-items:center;width:44px;border-radius:12px;background:rgba(120,230,180,.12);cursor:pointer;font-size:18px;flex:none}.lb-pick{display:block;margin-top:6px;font-size:12px}.lb-done{min-height:0;padding:4px 10px;font-size:12px;white-space:nowrap}'; document.head.appendChild(st); })();
+  (function () { const st = document.createElement('style'); st.textContent = '.lb-row{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px solid rgba(120,230,180,.12);font-size:13px}.lb-closed{opacity:.5}.lb-form{display:flex;gap:8px;margin-top:10px}.lb-form input{flex:1;min-width:0}.lb-tail{margin-top:8px;border:0;padding:0}.lb-tail summary{cursor:pointer;font-weight:700;padding:6px 0}.lb-eq{margin-top:8px}.fd-hd{margin:6px 0 0;padding-inline-start:18px;font-size:13px;line-height:1.6}.fd-hotel{padding:8px 0;border-bottom:1px solid rgba(120,230,180,.12)}.aug-tag{font-size:9px;letter-spacing:.05em;opacity:.75;margin-inline-start:4px;white-space:nowrap}.lb-img{display:block;max-width:100%;max-height:220px;border-radius:10px;margin-top:6px}.lb-cam{display:grid;place-items:center;width:44px;border-radius:12px;background:rgba(120,230,180,.12);cursor:pointer;font-size:18px;flex:none}.lb-pick{display:block;margin-top:6px;font-size:12px}.lb-done{min-height:0;padding:4px 10px;font-size:12px;white-space:nowrap}'; document.head.appendChild(st); })();
   // Aircraft logbook, organised as fleet -> equipment -> tail. Tails come from the flights in the roster.
   window.openLogbook = function () {
     const tails = {};
