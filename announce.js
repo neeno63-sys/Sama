@@ -243,7 +243,7 @@
         const panel = document.createElement('div');
         panel.className = 'card stack fd-panel';
         panel.innerHTML = '<button class="fd-crewrow" onclick="crewView(\'' + esc2(d.id) + '\')"><span>Crew on flight</span><span class="fd-chev">›</span></button>' + fleetHTML(d) + hotelHTML(d) + bandHTML(d) + logHTML(d) +
-          '<button class="fd-crewrow" onclick="stationContacts(\'' + esc2(d.dest || '') + '\')"><span>Station contacts · ' + esc2(d.dest || '') + '</span><span class="fd-chev">›</span></button>' +
+          '<button class="fd-crewrow" onclick="stationContacts(\'' + esc2([d.origin, d.dest].filter(Boolean).join(' ')) + '\')"><span>Station contacts · ' + esc2([d.origin, d.dest].filter(Boolean).join(' / ')) + '</span><span class="fd-chev">›</span></button>' +
           '<button class="btn fd-ann" onclick="openAnnounceFor(\'' + esc2(d.id) + '\')">Announcements</button>' +
           '<div class="fd-radar"><span class="tr-tag">' + rp.label + '</span><button class="tr-btn" aria-label="Track ' + esc2(rp.no) + '" onclick="radarOpen(\'' + esc2(d.id) + '\')">' + rp.icon + '</button></div>';
         card.replaceWith(panel);
