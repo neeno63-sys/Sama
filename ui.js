@@ -15,6 +15,10 @@
   const repT = d => { let r = report(d), dp = departure(d); return r > dp ? r - 864e5 : r; };
   // later legs of a duty (you checked in for the first leg): count down to departure, not report
   const cdT = d => d.cont ? departure(d) + (+d.delay || 0) * 60000 : repT(d);
+  // high-speed Wi-Fi fleet (Cabin Crew Information Bulletin IFS/130/159/26, 13 Dec 2026)
+  const HSI_TAILS = new Set(["HZAS51","HZAS53","HZAS54","HZAS55","HZAS56","HZAS57","HZAS58","HZAS59","HZAS60","HZAS61","HZAS62","HZAS63","HZAS64","HZAS65","HZAS66","HZAS67","HZAS68","HZAS72","HZAS73","HZAS74","HZAS75","HZAS76","HZAS79","HZASC","HZASD","HZASE","HZASF","HZASJ","HZASK","HZASL","HZASN","HZASO","HZASP","HZASQ","HZASU","HZASV","HZASW","HZASAA","HZASAB","HZASAC","HZASAD","HZASAE","HZASAH","HZASBA","HZASBB","HZASBC","HZASBE","HZAQA","HZAQH","HZAQJ","HZAQK","HZAQL","HZAQG"].map(x => x));
+  const hsWifi = d => HSI_TAILS.has(regOf(d));
+  window.hsWifi = hsWifi;
   const regOf = d => { const m = String(d.aircraft || '').toUpperCase().replace(/\s+/g, '').match(/^HZ-?([A-Z0-9]{3,4})$/); return m ? 'HZ' + m[1] : ''; };
   const acLine = d => [d.equipment, regOf(d) || (d.aircraft && !regOf(d) ? d.aircraft : '')].filter(Boolean).join(' · ');
   const service = d => d.service || (d.minutes >= 360 ? T('Long haul', 'رحلة طويلة') : d.minutes >= 180 ? T('Medium haul', 'رحلة متوسطة') : T('Short haul', 'رحلة قصيرة'));
@@ -76,22 +80,25 @@
     document.head.appendChild(st); })();
   /* Buttons: flat, soft fill, no blue outline rings */
   (function () { const st = document.createElement('style'); st.textContent =
-    'html body button{border:0!important;border-radius:12px!important;background:#ffffff0d!important;color:#dfe9ff!important;box-shadow:none!important;font-weight:600!important}' +
+    'html body button{border:0!important;border-radius:999px!important;background:#ffffff0d!important;color:#dfe9ff!important;box-shadow:none!important;font-weight:600!important}' +
     'html body button.primary,html body button.btn.primary{background:#1fbf7a!important;color:#ffffff!important}' +
     'html body .iconbtn{border:0!important;border-radius:12px!important;background:#ffffff0d!important;width:40px;height:40px}' +
     'html body nav button,html body .tabbar button{background:none!important;border:0!important;border-radius:14px!important}' +
     'html body .chip{border:0!important;border-radius:999px!important;background:#ffffff0d!important;color:#c9d8f0!important}' +
     'html body .chip.active{background:#1fbf7a!important;color:#fff!important}' +
-    'html body .btn{border:0!important;border-radius:12px!important;background:#ffffff0d!important;color:#cfe0ff!important;box-shadow:none!important}' +
+    'html body .btn{border:0!important;border-radius:999px!important;background:#ffffff0d!important;color:#cfe0ff!important;box-shadow:none!important}' +
     'html body .btn.primary{background:#1fbf7a!important;color:#fff!important}';
     document.head.appendChild(st); })();
   /* Green accent instead of blue (buttons, active chip, next-flight banner, today) */
   (function () { const st = document.createElement('style'); st.textContent =
     'html body .btn.primary,html body button.primary{background:linear-gradient(135deg,#1fbf7a 0%,#0f8f5c 100%)!important;color:#fff!important;box-shadow:0 6px 16px #12a86a40!important}' +
     'html body .chip.active{background:linear-gradient(135deg,#1fbf7a 0%,#0f8f5c 100%)!important;color:#fff!important}' +
-    'html body .hero.nx2,html body button.hero.nx2{background:linear-gradient(155deg,#0f7a52 0%,#0b3d2c 60%,#0a1f18 100%)!important;border:1px solid #1fa86e!important;box-shadow:0 10px 30px rgba(31,168,110,.25),inset 0 1px 0 rgba(170,255,215,.12)!important}' +
-    '.hero.nx2 .nx2-end small,.hero.nx2 .nx2-arrow{color:#7ff0bd!important}' +
-    '.hero.nx2 .nx2-cells{border-top:1px solid rgba(127,240,189,.25)!important}' +
+    'html body .hero.nx2,html body button.hero.nx2{border-radius:26px!important;background:linear-gradient(155deg,#4cc2ff 0%,#2a8fd6 55%,#1b64a8 100%)!important;border:1px solid #9ddcff!important;box-shadow:0 10px 30px rgba(76,194,255,.35),inset 0 1px 0 rgba(255,255,255,.25)!important}' +
+    '.hero.nx2 .nx2-end small,.hero.nx2 .nx2-arrow{color:#eaf8ff!important}' +
+    '.hero.nx2 .nx2-day,.hero.nx2 .nx2-cd small,.hero.nx2 .nx2-cells small,.hero.nx2 .nx2-no,.hero.nx2 .nx2-k{color:#ffffffe6!important}' +
+    '.hero.nx2 .nx2-arrow{color:#ffffff!important;opacity:1!important}' +
+    '.hero.nx2 .nd-boxes small{color:#ffffffb3!important}' +
+    '.hero.nx2 .nx2-cells{border-top:1px solid rgba(255,255,255,.35)!important}' +
     '.cal2 .cd.cd.td b{color:#3ddc97!important;text-decoration-color:#3ddc97}';
     document.head.appendChild(st); })();
   /* CrewPays-style: eyebrow section labels, cabin load bars, NEW badges */
@@ -100,6 +107,9 @@
     '.nx-row{grid-template-columns:auto 1fr auto auto!important;row-gap:6px}.nx-cab{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:2px}' +
     '.nx-cb{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center;font-size:11px;color:#c9d8f0}.nx-cb small{letter-spacing:.8px;font-weight:700}.nx-cb i{height:4px;border-radius:4px;background:#ffffff1a;overflow:hidden;display:block}.nx-cb u{display:block;height:100%;background:#3ddc97;border-radius:4px}' +
     '.nb{display:inline-block;margin-inline-start:6px;font-size:9.5px;font-weight:800;letter-spacing:.12em;color:#06241a;background:#3ddc97;border-radius:999px;padding:2px 7px;font-style:normal;vertical-align:middle}';
+    document.head.appendChild(st); })();
+  /* High-speed Wi-Fi chip on flights whose tail is in the fleet list */
+  (function () { const st = document.createElement('style'); st.textContent = '.fd-chip.wifi{background:#3ddc9726;color:#3ddc97;box-shadow:inset 0 0 0 1px #3ddc9766}';
     document.head.appendChild(st); })();
   /* ================= Sync button: visible progress, then a quiet confirmation ================= */
   (function () { const st = document.createElement('style'); st.textContent =
@@ -274,7 +284,7 @@
     const d = S.duties.find(x => x.id === id); if (!d) return;
     if (!isFlight(d)) return origDetail(id);
     const oz = tz(d.origin), az = tz(d.dest), P = pairingOf(id), up = repT(d) > Date.now();
-    const chip = (isDH(d) ? '<span class="fd-chip dh">DEADHEAD</span> ' : '') + (acLine(d) ? '<span class="fd-chip">' + ic('plane', 13) + ' ' + esc(acLine(d)) + '</span>' : '');
+    const chip = (isDH(d) ? '<span class="fd-chip dh">DEADHEAD</span> ' : '') + (hsWifi(d) ? '<span class="fd-chip wifi">HIGH-SPEED WI-FI</span> ' : '') + (acLine(d) ? '<span class="fd-chip">' + ic('plane', 13) + ' ' + esc(acLine(d)) + '</span>' : '');
     const h = '<div class="card fd-head"><div class="row"><span class="muted">' + f(departure(d), oz, { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' }) + '</span>' + chip + '</div>' +
       (d.delay ? '<div style="margin-bottom:6px">' + delayTag(d) + (d.tstat === 'ACT' ? ' <span class="small muted">' + T('Actual times', 'أوقات فعلية') + '</span>' : '') + '</div>' : '') +
       '<div class="fd-times"><div><small>' + esc(d.origin) + '</small><b' + (d.etd ? ' class="t-late"' : '') + '>' + (d.etd || hhmm(departure(d), oz)) + '</b>' + (d.etd ? '<s class="t-old">' + hhmm(departure(d), oz) + '</s>' : '') + '</div><div class="fd-mid"><small>' + dur(d.minutes * M) + '</small><span>' + ic('plane', 16) + '</span></div><div class="fd-r"><small>' + esc(d.dest) + '</small><b' + (d.eta ? ' class="t-late"' : '') + '>' + (d.eta || hhmm(end(d), az)) + '</b>' + (d.eta ? '<s class="t-old">' + hhmm(end(d), az) + '</s>' : '') + '</div></div>' +
@@ -852,9 +862,9 @@
   /* Home polish: colored next-flight banner, and the Today + load lists as one plain rectangle (no dots, no dividers) */
   (function () { const st = document.createElement('style'); st.textContent =
     '.hero.nx2{background:linear-gradient(155deg,#16356e 0%,#0d1f42 55%,#0a1528 100%)!important;border:1px solid #1f8f5c!important;box-shadow:0 10px 30px rgba(31,80,180,.28),inset 0 1px 0 rgba(160,200,255,.12)!important;border-radius:18px!important}' +
-    '.hero.nx2 .nx2-k{color:#ffd27a!important}' +
+    '.hero.nx2 .nx2-k{color:#ffffff!important}' +
     '.hero.nx2 .nx2-end b{color:#f2f7ff}' +
-    '.hero.nx2 .nx2-end small{color:#5ff0b0!important}' +
+    '.hero.nx2 .nx2-end small{color:#eaf8ff!important}' +
     '.hero.nx2 .nx2-arrow{color:#7fe0b4!important;opacity:.9!important}' +
     '.hero.nx2 .nx2-cells{border-top:1px solid rgba(127,224,180,.25)!important}' +
     '.hero.nx2 .nx2-cells b{color:#eaf2ff}' +
