@@ -10,6 +10,7 @@
   const dkey = (ts, z) => { try { return new Intl.DateTimeFormat('en-CA', { timeZone: z, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(ts)); } catch (e) { return new Date(ts).toISOString().slice(0, 10); } };
   const dmy = (ts, z) => f(ts, z, { day: '2-digit', month: 'short', year: 'numeric' });
   const dm = (ts, z) => f(ts, z, { day: 'numeric', month: 'short' });
+  const dmt = (ts, z) => f(ts, z, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false });
   const dur = ms => { let m = Math.max(0, Math.round(ms / M)), d = Math.floor(m / 1440), h = Math.floor(m % 1440 / 60), mm = m % 60; return (d ? d + T('d ', 'ي ') : '') + (d || h ? h + 'h ' : '') + String(mm).padStart(d || h ? 2 : 1, '0') + 'm'; };
   const longDur = ms => { let m = Math.max(0, Math.round(ms / M)), d = Math.floor(m / 1440), h = Math.floor(m % 1440 / 60), mm = m % 60; return [d ? d + T(d > 1 ? ' days' : ' day', ' يوم') : '', h ? h + 'h' : '', mm ? mm + 'min' : ''].filter(Boolean).join(' ') || '0min'; };
   const repT = d => { let r = report(d), dp = departure(d); return r > dp ? r - 864e5 : r; };
@@ -746,11 +747,7 @@
       '<div class="card stack"><h3>' + T('Weather', 'الطقس') + '</h3><div id="wx" class="wx muted small">' + T('Loading…', 'جاري التحميل…') + '</div></div>' +
       (window.hotelHTML ? window.hotelHTML({ dest: code }) : '') +
       (window.placesBox ? window.placesBox(code) : '') +
-      '<div class="card stack"><div class="row"><h3>' + T('Packing', 'الشنطة') + '</h3><button class="ghost-btn" onclick="resetPack(\'' + code + '\')">' + T('Reset', 'تصفير') + '</button></div><div id="packtips" class="stack"></div>' +
-        BASE_PACK.map((x, k) => '<label class="pack-row"><input type="checkbox"' + ((st.pack || {})[k] ? ' checked' : '') + ' onchange="togglePack(\'' + code + '\',' + k + ',this.checked)"> ' + T(x, x) + '</label>').join('') + '</div>' +
-      '<div class="card stack"><h3>' + T('Expenses here', 'مصاريفي هنا') + '</h3>' + expenseForm(code) + '<div id="explist" class="stack"></div></div>' +
-      (v.length ? '<div class="card stack"><h3>' + T('Your layovers here', 'مبيتاتك هنا') + '</h3>' + v.slice(0, 8).map(d => { const s0 = departure(d), e0 = s0 + (Number(d.nights) || 0) * 86400000; return '<button class="fw-row" onclick="openTrip(\'' + d.id + '\')"><b class="ltr">' + esc(d.no) + '</b><span class="ltr">' + dm(s0, tz(code)) + ' → ' + dm(e0, tz(code)) + '</span></button>'; }).join('') + '</div>' : ''));
-    const ex = document.getElementById('explist'); if (ex) expenseList(code, ex);
+      (v.length ? '<div class="card stack"><h3>' + T('Your layovers here', 'مبيتاتك هنا') + '</h3>' + v.slice(0, 8).map(d => { const s0 = departure(d) + (Number(d.minutes) || 0) * 60000; const nx = S.duties.filter(x => isFlight(x) && x.origin === code && departure(x) > s0).sort((a, b) => departure(a) - departure(b))[0]; const e0 = nx ? departure(nx) : s0 + (Number(d.nights) || 0) * 86400000; return '<button class="fw-row" onclick="openTrip(\'' + d.id + '\')"><b class="ltr">' + esc(d.no) + '</b><span class="ltr">' + dmt(s0, tz(code)) + ' → ' + dmt(e0, tz(code)) + '</span></button>'; }).join('') + '</div>' : ''));
     const plb = document.querySelector('.pl-box'); if (plb && window.placesLoad) window.placesLoad(plb);
     const nextLay = v.filter(d => end(d) > Date.now()).pop();
     weather(code).then(w => {
