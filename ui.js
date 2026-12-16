@@ -94,6 +94,13 @@
     '.hero.nx2 .nx2-cells{border-top:1px solid rgba(127,240,189,.25)!important}' +
     '.cal2 .cd.cd.td b{color:#3ddc97!important;text-decoration-color:#3ddc97}';
     document.head.appendChild(st); })();
+  /* CrewPays-style: eyebrow section labels, cabin load bars, NEW badges */
+  (function () { const st = document.createElement('style'); st.textContent =
+    '.section h2{font-size:11px!important;letter-spacing:.16em!important;text-transform:uppercase;color:#9fd9bd!important;font-weight:700!important}' +
+    '.nx-row{grid-template-columns:auto 1fr auto auto!important;row-gap:6px}.nx-cab{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:2px}' +
+    '.nx-cb{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center;font-size:11px;color:#c9d8f0}.nx-cb small{letter-spacing:.8px;font-weight:700}.nx-cb i{height:4px;border-radius:4px;background:#ffffff1a;overflow:hidden;display:block}.nx-cb u{display:block;height:100%;background:#3ddc97;border-radius:4px}' +
+    '.nb{display:inline-block;margin-inline-start:6px;font-size:9.5px;font-weight:800;letter-spacing:.12em;color:#06241a;background:#3ddc97;border-radius:999px;padding:2px 7px;font-style:normal;vertical-align:middle}';
+    document.head.appendChild(st); })();
   /* ================= Sync button: visible progress, then a quiet confirmation ================= */
   (function () { const st = document.createElement('style'); st.textContent =
     '.sy-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#3ddc97;margin-inline-end:8px;vertical-align:middle;animation:syPulse 1s ease-in-out infinite}' +
@@ -917,11 +924,12 @@
     return base;
   };
   // placed right under the countdown card (or at the top if there is none)
+  function cabinBars(d) { const j = cachedLoad(d); if (!j || !j.cabins || !j.cabins.length) return ''; return '<div class="nx-cab">' + j.cabins.map(c => { const cap = c.cap || 0, bk = c.booked || 0, pct = cap ? Math.min(100, Math.round(100 * bk / cap)) : 0; return '<span class="nx-cb"><small>' + esc(c.cls || '') + '</small><i><u style="width:' + pct + '%"></u></i><b class="ltr">' + bk + '/' + cap + '</b></span>'; }).join('') + '</div>'; }
   function placeNextStrip() {
     document.querySelectorAll('.nx-wrap').forEach(n => n.remove());
     if (tab !== 'home') return;
     const flights = nextFlights(); if (!flights.length) return;
-    const rows = flights.map(d => '<div class="nx-row" role="button" onclick="detail(\'' + d.id + '\')"><b>' + esc(d.no || '') + '</b><span class="nx-rt">' + esc(d.origin || '—') + ' → ' + esc(d.dest || '—') + '</span><span class="ltr">' + esc(d.std || '--:--') + '</span><span>' + esc(d.equipment || d.aircraft || '—') + '</span><span class="ltr nx-ld">' + esc(loadText(d)) + '</span></div>').join('');
+    const rows = flights.map(d => '<div class="nx-row" role="button" onclick="detail(\'' + d.id + '\')"><b>' + esc(d.no || '') + '</b>' + cabinBars(d) + '<span class="nx-rt">' + esc(d.origin || '—') + ' → ' + esc(d.dest || '—') + '</span><span class="ltr">' + esc(d.std || '--:--') + '</span><span>' + esc(d.equipment || d.aircraft || '—') + '</span><span class="ltr nx-ld">' + esc(loadText(d)) + '</span></div>').join('');
     const html = '<div class="nx-wrap"><div class="nx-head">Next flights · load</div>' + rows + '</div>';
     const main = document.getElementById('main'); if (!main) return;
     const anchor = main.querySelector('.nd, .hero.next');
@@ -1076,3 +1084,5 @@
 
   try { if (typeof render === 'function') render(); } catch (e) {}
 })();
+
+  (function () { const _rnd = window.render; window.render = function () { _rnd.apply(this, arguments); try { if (tab !== 'more') return; document.querySelectorAll('#main .tile').forEach(t => { const oc = t.getAttribute('onclick') || ''; if (/openAnnounce|openDirectory/.test(oc) && !t.querySelector('.nb')) { const b = t.querySelector('b'); if (b) b.insertAdjacentHTML('beforeend', '<em class="nb">NEW</em>'); } }); } catch (e) {} }; })();
