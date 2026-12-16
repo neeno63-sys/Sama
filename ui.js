@@ -774,6 +774,24 @@
   const todayCss = document.createElement('style');
   todayCss.textContent = '.card.today{padding:10px 12px!important;margin-bottom:10px}.card.today .row{margin-bottom:4px}.card.today .td-row{padding:3px 0!important;font-size:12.5px;gap:8px}.card.today .td-row b{font-size:12.5px;font-weight:600}.card.today .td-row span{font-size:12px}';
   document.head.appendChild(todayCss);
+  /* Home polish: colored next-flight banner, and the Today + load lists as one plain rectangle (no dots, no dividers) */
+  (function () { const st = document.createElement('style'); st.textContent =
+    '.hero.nx2{background:linear-gradient(155deg,#16356e 0%,#0d1f42 55%,#0a1528 100%)!important;border:1px solid #2f5fb3!important;box-shadow:0 10px 30px rgba(31,80,180,.28),inset 0 1px 0 rgba(160,200,255,.12)!important;border-radius:18px!important}' +
+    '.hero.nx2 .nx2-k{color:#ffd27a!important}' +
+    '.hero.nx2 .nx2-end b{color:#f2f7ff}' +
+    '.hero.nx2 .nx2-end small{color:#5ff0b0!important}' +
+    '.hero.nx2 .nx2-arrow{color:#8fb8ff!important;opacity:.9!important}' +
+    '.hero.nx2 .nx2-cells{border-top:1px solid rgba(143,184,255,.25)!important}' +
+    '.hero.nx2 .nx2-cells b{color:#eaf2ff}' +
+    '.hero.nx2 .nd-boxes b{color:#ffffff;}' +
+    '.card.today{background:var(--panel);border:1px solid var(--line);border-radius:14px}' +
+    '.card.today .td-row i{display:none!important}' +
+    '.card.today .td-row{grid-template-columns:52px 1fr!important;border:0!important;background:none!important}' +
+    '.card.today .td-row.now b{color:#4cc2ff}' +
+    '.nx-wrap{border-radius:14px!important;border:1px solid var(--line)!important;padding:10px 12px!important;gap:0!important}' +
+    '.nx-wrap .nx-head{padding-bottom:6px}' +
+    '.nx-wrap .nx-row{border:0!important;background:none!important;border-radius:0!important;padding:8px 0!important}';
+    document.head.appendChild(st); })();
 
   /* ================= Layover status on Home ================= */
   function layoverNow() {
