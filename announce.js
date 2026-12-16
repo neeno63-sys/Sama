@@ -340,13 +340,18 @@
       typeCard(x) + fleetDiagHTML(x.code) + '<div class="muted ltr" style="margin-top:6px;font-size:12px">' + esc2(x.tails.join(' · ')) + '</div></details>').join('')).join(''));
   };
   window.hotelHTML = function (d) {
-    const code = String(d.dest || '').toUpperCase(); const h = (window.HOTELS || {})[code];
-    let inner = '<small class="muted">No hotel info added for ' + esc2(code) + ' yet.</small>';
-    if (h) inner = '<b>' + esc2(h.name || '') + '</b><div class="muted">' + esc2(h.address || '') + '</div>' +
-      ((h.services || []).length ? '<div>' + h.services.map(esc2).join(' · ') + '</div>' : '') +
-      (h.phone ? row2('Phone', esc2(h.phone)) : '');
-    const map = h && h.lat ? '<button class="btn" style="margin-top:8px;width:100%" onclick="window.open(\'https://www.google.com/maps/search/?api=1&query=' + h.lat + ',' + h.lng + '\',\'_blank\')">Open in Google Maps</button>' : '';
-    return '<div class="fd-band fd-info"><div class="fb-kit-h">Travel &amp; Hotels info · ' + esc2(code) + '</div>' + inner + map + '</div>';
+    const code = String(d.dest || '').toUpperCase(); const st = (window.HOTELS || {})[code];
+    if (!st || !(st.hotels || []).length) return '';
+    const html = st.hotels.map(h => {
+      const q = encodeURIComponent(h.name + ' ' + h.address);
+      return '<div class="fd-hotel"><b>' + esc2(h.name) + '</b>' +
+        '<div class="muted" style="font-size:13px">' + esc2(h.address) + '</div>' +
+        (h.phone ? row2('Phone', '<span class="ltr">' + esc2(h.phone) + '</span>') : '') +
+        ((h.benefits || []).length ? '<div style="margin-top:6px;font-size:13px">' + h.benefits.map(esc2).join(' · ') + '</div>' : '') +
+        ((h.details || []).length ? '<ul class="fd-hd">' + h.details.map(x => '<li>' + esc2(x) + '</li>').join('') + '</ul>' : '') +
+        '<button class="btn" style="margin-top:8px;width:100%" onclick="window.open(\'https://www.google.com/maps/search/?api=1&query=' + q + '\',\'_blank\')">Open in Google Maps</button></div>';
+    }).join('');
+    return '<div class="fd-band fd-info"><div class="fb-kit-h">Travel &amp; Hotels info · ' + esc2(code) + ' · ' + esc2(st.airport || '') + '</div>' + html + '</div>';
   };
   window.logHTML = function (d) {
     const t = tailOf(d); if (!t) return '';
@@ -401,7 +406,7 @@
       if (r.ok) loadLogbook(box); else toast('Not saved');
     } catch (e) { toast('Not saved'); }
   };
-  (function () { const st = document.createElement('style'); st.textContent = '.lb-row{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px solid rgba(120,230,180,.12);font-size:13px}.lb-closed{opacity:.5}.lb-form{display:flex;gap:8px;margin-top:10px}.lb-form input{flex:1;min-width:0}.lb-tail{margin-top:8px;border:0;padding:0}.lb-tail summary{cursor:pointer;font-weight:700;padding:6px 0}.lb-eq{margin-top:8px}.lb-img{display:block;max-width:100%;max-height:220px;border-radius:10px;margin-top:6px}.lb-cam{display:grid;place-items:center;width:44px;border-radius:12px;background:rgba(120,230,180,.12);cursor:pointer;font-size:18px;flex:none}.lb-pick{display:block;margin-top:6px;font-size:12px}.lb-done{min-height:0;padding:4px 10px;font-size:12px;white-space:nowrap}'; document.head.appendChild(st); })();
+  (function () { const st = document.createElement('style'); st.textContent = '.lb-row{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px solid rgba(120,230,180,.12);font-size:13px}.lb-closed{opacity:.5}.lb-form{display:flex;gap:8px;margin-top:10px}.lb-form input{flex:1;min-width:0}.lb-tail{margin-top:8px;border:0;padding:0}.lb-tail summary{cursor:pointer;font-weight:700;padding:6px 0}.lb-eq{margin-top:8px}.fd-hd{margin:6px 0 0;padding-inline-start:18px;font-size:13px;line-height:1.6}.fd-hotel{padding:8px 0;border-bottom:1px solid rgba(120,230,180,.12)}.lb-img{display:block;max-width:100%;max-height:220px;border-radius:10px;margin-top:6px}.lb-cam{display:grid;place-items:center;width:44px;border-radius:12px;background:rgba(120,230,180,.12);cursor:pointer;font-size:18px;flex:none}.lb-pick{display:block;margin-top:6px;font-size:12px}.lb-done{min-height:0;padding:4px 10px;font-size:12px;white-space:nowrap}'; document.head.appendChild(st); })();
   // Aircraft logbook, organised as fleet -> equipment -> tail. Tails come from the flights in the roster.
   window.openLogbook = function () {
     const tails = {};
