@@ -318,17 +318,17 @@
     row2('Jump seats · Lavs · Galleys', x.jump + ' · ' + x.lav + ' · ' + x.galley) +
     row2('Crew, un-augmented (Dom / Intl / Min)', x.crew.dom + ' / ' + x.crew.intl + ' / ' + x.crew.min) +
     (x.aug ? row2('Crew, augmented (Full / Min)', x.aug.full + ' / ' + x.aug.min) : '');
-  // Augmented crew suggestion by block time. The threshold is an estimate: confirm against the company crew complement before use.
-  const AUG_FROM_MIN = 480;
-  window.augMode = function (d) { const x = fleetOf(d.aircraft); if (!x) return ''; return x.aug && (Number(d.minutes) || 0) >= AUG_FROM_MIN ? 'Augmented' : 'Un-augmented'; };
+  // Crew mode comes only from the flight record (d.crewMode), set from the scheduled complement.
+  // Block time does not decide augmentation (CCOM 1.7.3.1 and 1.8.1), so nothing is guessed here.
+  window.augMode = function (d) { return d && (d.crewMode === 'Augmented' || d.crewMode === 'Un-augmented') ? d.crewMode : ''; };
   window.fleetHTML = function (d) {
     const x = fleetOf(d.aircraft); const t = tailOf(d); const m = Number(d.minutes) || 0;
-    const aug = !!(x && x.aug && m >= AUG_FROM_MIN);
+    const aug = d.crewMode === 'Augmented';
     const hm2 = v => Math.floor(v / 60) + 'h ' + String(v % 60).padStart(2, '0') + 'm';
     if (!x) return '<div class="fd-band fd-info"><div class="fb-kit-h">Fleet info · ' + esc2(t || '—') + '</div><small class="muted">No fleet data for this tail yet.</small></div>';
     const crew = aug ? row2('Crew (augmented, Full / Min)', x.aug.full + ' / ' + x.aug.min) : row2('Crew (Dom / Intl / Min)', x.crew.dom + ' / ' + x.crew.intl + ' / ' + x.crew.min);
     return '<div class="fd-band fd-info"><div class="fb-kit-h">Fleet info · ' + esc2(t || '—') + ' · ' + esc2(x.code) + '</div>' +
-      row2('Block', hm2(m)) + row2('Crew mode', aug ? 'Augmented' : 'Un-augmented') + crew +
+      row2('Block', hm2(m)) + row2('Crew mode', d.crewMode ? d.crewMode : 'Not set · check eCrew') + row2('Max duty (CCOM Table A)', aug ? '20 h (only with takeoff/landing outside KSA), else 18 h' : '14 h') + crew +
       row2('Aircraft', esc2(x.model)) + row2('Business / Economy', (x.B || '—') + ' / ' + (x.Y || '—')) +
       row2('Connectivity · Streaming', yn(x.conn) + ' · ' + yn(x.stream)) + row2('Entertainment', esc2(x.ife)) +
       row2('Jump seats · Lavs · Galleys', x.jump + ' · ' + x.lav + ' · ' + x.galley) + '</div>';
