@@ -230,11 +230,12 @@
         const rp = radarParts(d);
         const panel = document.createElement('div');
         panel.className = 'card stack fd-panel';
-        panel.innerHTML = '<button class="fd-crewrow" onclick="crewView(\'' + esc2(d.id) + '\')"><span>Crew on flight</span><span class="fd-chev">›</span></button>' + bandHTML(d) +
+        panel.innerHTML = '<button class="fd-crewrow" onclick="crewView(\'' + esc2(d.id) + '\')"><span>Crew on flight</span><span class="fd-chev">›</span></button>' + bandHTML(d) + logHTML(d) +
           '<button class="fd-crewrow" onclick="stationContacts(\'' + esc2(d.dest || '') + '\')"><span>Station contacts · ' + esc2(d.dest || '') + '</span><span class="fd-chev">›</span></button>' +
           '<button class="btn fd-ann" onclick="openAnnounceFor(\'' + esc2(d.id) + '\')">Announcements</button>' +
           '<div class="fd-radar"><span class="tr-tag">' + rp.label + '</span><button class="tr-btn" aria-label="Track ' + esc2(rp.no) + '" onclick="radarOpen(\'' + esc2(d.id) + '\')">' + rp.icon + '</button></div>';
         card.replaceWith(panel);
+        const lbx = panel.querySelector('.fd-logbook'); if (lbx) loadLogbook(lbx);
       }
       body.querySelectorAll('.fd-crew').forEach(el => { if (!el.closest('.fd-panel')) el.remove(); });
     } catch (e) {}
@@ -307,6 +308,77 @@
     return '<details class="fd-band"><summary><span>Service band · Band ' + B.id + ' · Economy</span><small>' + esc2(B.name) + ' · ' + esc2(B.range) + '</small></summary>' + ground + dests + '<div class="fb-sec"><b>After take-off</b></div>' + ph + '</details>';
   };
   (function () { const st = document.createElement('style'); st.textContent = '.fd-band{background:#ffffff08;border:1px solid rgba(120,230,180,.14);border-radius:14px;padding:10px 12px;margin-top:8px}.fd-band summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-weight:700;font-size:15px}.fd-band summary::-webkit-details-marker{display:none}.fd-band summary small{color:#9fb6d8;font-weight:600;font-size:12px}.fb-sec{margin-top:10px;font-size:13px}.fb-sec b{color:#8fe6c0}.fb-dest{color:#9fb6d8;line-height:1.7;font-size:12px}.fb-dest b{color:#fde68a}.fb-ph{margin-top:8px;font-size:13px}.fb-ph > b{color:#6fc8ff}.fb-ph > span{color:#c4b5fd;font-weight:700}.fb-items{color:#dbe7f7;line-height:1.6;font-size:12px;margin-top:2px}.fb-now{border:1px solid #3ddc97;border-radius:12px;padding:8px 10px;background:#3ddc9714}.fb-now em{color:#3ddc97;font-style:normal;font-size:12px;font-weight:700}.fb-setup{margin-top:6px;font-size:12px;color:#8fe6c0}.fb-setup b{color:#8fe6c0}.fb-kit{margin-top:8px;display:grid;gap:6px}.fb-kit-h{font-size:12px;font-weight:800;color:#8fe6c0;letter-spacing:.04em}.fb-tile{display:flex;gap:10px;align-items:center;padding:8px 10px;border-radius:12px;background:#0b1a1c;border:1px solid #3ddc9733;color:#3ddc97}.fb-kit-img{width:72px;height:54px;object-fit:cover;border-radius:10px;flex:0 0 auto}.fb-tile b{display:block;color:#eafff5;font-size:13px}.fb-tile small{display:block;color:#9fd8bd;font-size:11px;line-height:1.4}'; document.head.appendChild(st); })();
+  // Shared aircraft logbook: every signed-in crew member sees and can add open defects for the tail
+  const tailOf = d => String(d.aircraft || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  window.logHTML = function (d) {
+    const t = tailOf(d); if (!t) return '';
+    return '<div class="fd-logbook fd-band" data-tail="' + esc2(t) + '"><div class="fb-kit-h">Aircraft logbook · ' + esc2(t) + '</div><div class="lb-list"><small class="muted">Loading…</small></div>' +
+      '<form class="lb-form" onsubmit="event.preventDefault();lbAdd(this)"><input name="text" maxlength="300" autocomplete="off" placeholder="Write a defect or note"><label class="lb-cam" title="Add photo">📷<input type="file" accept="image/*" capture="environment" hidden onchange="lbPick(this)"></label><button class="btn primary" type="submit">Add</button></form><small class="lb-pick muted"></small></div>';
+  };
+  window.loadLogbook = async function (box) {
+    if (!box) return;
+    const list = box.querySelector('.lb-list');
+    if (!(window.P && P.token)) { list.innerHTML = '<small class="muted">Connect the CAE portal to use the logbook.</small>'; return; }
+    try {
+      const r = await fetch('/api/logbook?tail=' + encodeURIComponent(box.dataset.tail), { headers: { Authorization: 'Bearer ' + P.token } });
+      const j = await r.json();
+      list.innerHTML = (j.entries || []).length ? j.entries.map(e => '<div class="lb-row' + (e.open ? '' : ' lb-closed') + '"><div><small class="muted ltr">' + esc2(new Date(e.t).toLocaleString('en-GB', { timeZone: 'Asia/Riyadh', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })) + '</small><div>' + esc2(e.text || '') + '</div>' + (e.img ? '<img class="lb-img" alt="" data-id="' + esc2(e.id) + '" data-tail="' + esc2(box.dataset.tail) + '">' : '') + '</div>' + (e.open ? '<button class="btn lb-done" data-id="' + esc2(e.id) + '" onclick="lbClose(this)">Resolved</button>' : '<small class="muted">Resolved</small>') + '</div>').join('') : '<small class="muted">No entries yet.</small>';
+      list.querySelectorAll('img.lb-img').forEach(async im => {
+        try {
+          const ir = await fetch('/api/logbook/img?tail=' + encodeURIComponent(im.dataset.tail) + '&id=' + encodeURIComponent(im.dataset.id), { headers: { Authorization: 'Bearer ' + P.token } });
+          if (ir.ok) im.src = URL.createObjectURL(await ir.blob()); else im.remove();
+        } catch (e) { im.remove(); }
+      });
+    } catch (e) { list.innerHTML = '<small class="muted">Could not load the logbook.</small>'; }
+  };
+  window.lbPick = function (input) {
+    const form = input.closest('form'), box = input.closest('.fd-logbook'), hint = box.querySelector('.lb-pick');
+    const file = input.files && input.files[0]; if (!file) return;
+    const url = URL.createObjectURL(file), im = new Image();
+    im.onload = () => {
+      let w = im.width, h = im.height, q = 0.8, out = '';
+      const sc = Math.min(1, 1280 / Math.max(w, h));
+      const cv = document.createElement('canvas'); cv.width = Math.round(w * sc); cv.height = Math.round(h * sc);
+      cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height);
+      for (let i = 0; i < 6; i++) { out = cv.toDataURL('image/jpeg', q); if (out.length <= 300000) break; q -= 0.12; }
+      URL.revokeObjectURL(url);
+      if (out.length > 300000) { input.value = ''; hint.textContent = 'Photo too large, choose a smaller one'; return; }
+      form.dataset.img = out; hint.textContent = 'Photo attached ✓';
+    };
+    im.onerror = () => { URL.revokeObjectURL(url); hint.textContent = 'Could not read photo'; };
+    im.src = url;
+  };
+  window.lbAdd = async function (form) {
+    const text = form.text.value.trim(), img = form.dataset.img || ''; if (!text && !img) return;
+    const box = form.closest('.fd-logbook');
+    try {
+      const r = await fetch('/api/logbook', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + P.token }, body: JSON.stringify({ tail: box.dataset.tail, text, img }) });
+      if (r.ok) { form.reset(); delete form.dataset.img; box.querySelector('.lb-pick').textContent = ''; loadLogbook(box); } else toast('Not saved');
+    } catch (e) { toast('Not saved'); }
+  };
+  window.lbClose = async function (btn) {
+    const box = btn.closest('.fd-logbook');
+    try {
+      const r = await fetch('/api/logbook/close', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + P.token }, body: JSON.stringify({ tail: box.dataset.tail, id: btn.dataset.id }) });
+      if (r.ok) loadLogbook(box); else toast('Not saved');
+    } catch (e) { toast('Not saved'); }
+  };
+  (function () { const st = document.createElement('style'); st.textContent = '.lb-row{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px solid rgba(120,230,180,.12);font-size:13px}.lb-closed{opacity:.5}.lb-form{display:flex;gap:8px;margin-top:10px}.lb-form input{flex:1;min-width:0}.lb-tail{margin-top:8px;border:0;padding:0}.lb-tail summary{cursor:pointer;font-weight:700;padding:6px 0}.lb-eq{margin-top:8px}.lb-img{display:block;max-width:100%;max-height:220px;border-radius:10px;margin-top:6px}.lb-cam{display:grid;place-items:center;width:44px;border-radius:12px;background:rgba(120,230,180,.12);cursor:pointer;font-size:18px;flex:none}.lb-pick{display:block;margin-top:6px;font-size:12px}.lb-done{min-height:0;padding:4px 10px;font-size:12px;white-space:nowrap}'; document.head.appendChild(st); })();
+  // Aircraft logbook, organised as fleet -> equipment -> tail. Tails come from the flights in the roster.
+  window.openLogbook = function () {
+    const tails = {};
+    S.duties.filter(isFlight).forEach(d => { const t = tailOf(d); if (!t) return; const eq = String(d.equipment || '').toUpperCase() || '—'; if (!tails[t] || tails[t] === '—') tails[t] = eq; });
+    const fam = eq => /^77/.test(eq) ? 'Boeing 777' : /^78/.test(eq) ? 'Boeing 787' : /^33/.test(eq) ? 'Airbus A330' : /^32/.test(eq) ? 'Airbus A320 family' : 'Other';
+    const tree = {};
+    Object.keys(tails).forEach(t => { const eq = tails[t], F = fam(eq); (tree[F] = tree[F] || {}); (tree[F][eq] = tree[F][eq] || []).push(t); });
+    const fams = Object.keys(tree).sort();
+    const body = fams.length ? fams.map(F => '<details class="fd-band"><summary><span>' + esc2(F) + '</span></summary>' +
+      Object.keys(tree[F]).sort().map(eq => '<details class="fd-band lb-eq"><summary><span>' + esc2(eq) + '</span><small>' + tree[F][eq].length + '</small></summary>' +
+        tree[F][eq].sort().map(t => '<details class="lb-tail" ontoggle="if(this.open)loadLogbook(this.querySelector(\'.fd-logbook\'))"><summary><span class="ltr">' + esc2(t) + '</span></summary>' + logHTML({ aircraft: t }) + '</details>').join('') +
+        '</details>').join('') + '</details>').join('')
+      : '<div class="notice">No aircraft yet. Tails appear here after your flights are loaded from the roster.</div>';
+    modal('Aircraft logbook', '<div class="notice">Shared with crew who use this app. Entries show no names. Official defects still go through the official tech log.</div>' + body);
+  };
   window.openTracker = function () { modal('Flight tracker', window.trackCard ? trackCard() : ''); };
 
   // More: Announcements and Flight tracker tiles, first in the grid.
@@ -314,7 +386,7 @@
   window.more = function () {
     const base = _more ? _more.apply(this, arguments) : '';
     try {
-      return base.replace('class="grid2">', 'class="grid2">' + tile('plane', 'Announcements', 'Per flight, auto-filled', 'openAnnounce()') + tile('map', 'Flight tracker', 'Map & live tracking', 'openTracker()'));
+      return base.replace('class="grid2">', 'class="grid2">' + tile('plane', 'Announcements', 'Per flight, auto-filled', 'openAnnounce()') + tile('book', 'Aircraft logbook', 'Shared defects per tail', 'openLogbook()') + tile('map', 'Flight tracker', 'Map & live tracking', 'openTracker()'));
     } catch (e) { return base; }
   };
 })();

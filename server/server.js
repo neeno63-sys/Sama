@@ -69,6 +69,11 @@ const sha = s => crypto.createHash('sha256').update(s).digest('hex');
 /* ---------- storage ---------- */
 const DBF = path.join(DATA, 'users.json');
 let DB = { users: {} };
+const LBF = path.join(DATA, 'logbook.json');
+let LB = {}; try { LB = JSON.parse(fs.readFileSync(LBF, 'utf8')); } catch (e) {}
+const LBIMG = path.join(DATA, 'logbook-img'); try { fs.mkdirSync(LBIMG, { recursive: true }); } catch (e) {}
+const bodyBig = req => new Promise((ok, no) => { let b = ''; req.on('data', c => { b += c; if (b.length > 420000) { no(Error('too large')); req.destroy(); } }); req.on('end', () => { try { ok(b ? JSON.parse(b) : {}); } catch (e) { no(e); } }); });
+const lbSave = () => { const t = LBF + '.tmp'; fs.writeFileSync(t, JSON.stringify(LB), { mode: 0o600 }); fs.renameSync(t, LBF); };
 try { DB = JSON.parse(fs.readFileSync(DBF, 'utf8')); } catch (e) {}
 let saveT = null;
 const save = () => { clearTimeout(saveT); saveT = setTimeout(() => { const t = DBF + '.tmp'; fs.writeFileSync(t, JSON.stringify(DB), { mode: 0o600 }); fs.renameSync(t, DBF); }, 200); };
@@ -487,6 +492,41 @@ async function api(req, res, url) {
   if (url.pathname === '/api/calendar') {
     if (url.searchParams.get('reset') === '1' || !a.u.cal) { a.u.cal = crypto.randomBytes(18).toString('hex'); save(); }
     return send(res, 200, { path: '/cal/' + a.u.cal + '.ics' });
+  }
+  // Shared aircraft logbook: signed-in crew only. Entries carry no names or IDs.
+  if (url.pathname === '/api/logbook' && req.method === 'GET') {
+    const a = authed(req); if (!a) return send(res, 401, { error: 'auth' });
+    const tail = String(url.searchParams.get('tail') || '').toUpperCase();
+    if (!/^[A-Z0-9]{3,8}$/.test(tail)) return send(res, 400, { error: 'tail' });
+    return send(res, 200, { tail, entries: (LB[tail] || []).slice(-150).reverse() });
+  }
+  if (url.pathname === '/api/logbook' && req.method === 'POST') {
+    const a = authed(req); if (!a) return send(res, 401, { error: 'auth' });
+    let b; try { b = await bodyBig(req); } catch (e) { return send(res, 400, { error: 'bad request' }); }
+    const tail = String(b.tail || '').toUpperCase(), text = String(b.text || '').trim().slice(0, 300);
+    const hasImg = typeof b.img === 'string' && b.img.startsWith('data:image/jpeg;base64,') && b.img.length <= 320000;
+    if (!/^[A-Z0-9]{3,8}$/.test(tail) || (!text && !hasImg)) return send(res, 400, { error: 'Enter the defect or a photo' });
+    const id = crypto.randomBytes(6).toString('hex');
+    if (hasImg) fs.writeFileSync(path.join(LBIMG, id + '.jpg'), Buffer.from(b.img.split(',')[1], 'base64'), { mode: 0o600 });
+    LB[tail] = LB[tail] || []; LB[tail].push({ id, t: Date.now(), text, open: true, img: hasImg });
+    LB[tail] = LB[tail].slice(-300); lbSave();
+    return send(res, 200, { ok: true });
+  }
+  if (url.pathname === '/api/logbook/img' && req.method === 'GET') {
+    const a = authed(req); if (!a) return send(res, 401, { error: 'auth' });
+    const tail = String(url.searchParams.get('tail') || '').toUpperCase(), id = String(url.searchParams.get('id') || '');
+    const e = (LB[tail] || []).find(x => x.id === id);
+    if (!e || !e.img || !/^[a-f0-9]{12}$/.test(id)) { res.writeHead(404); return res.end('Not found'); }
+    res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=600' });
+    return fs.createReadStream(path.join(LBIMG, id + '.jpg')).pipe(res);
+  }
+  if (url.pathname === '/api/logbook/close' && req.method === 'POST') {
+    const a = authed(req); if (!a) return send(res, 401, { error: 'auth' });
+    let b; try { b = await body(req); } catch (e) { return send(res, 400, { error: 'bad request' }); }
+    const tail = String(b.tail || '').toUpperCase(), e = (LB[tail] || []).find(x => x.id === String(b.id || ''));
+    if (!e) return send(res, 404, { error: 'not found' });
+    e.open = false; e.closedAt = Date.now(); lbSave();
+    return send(res, 200, { ok: true });
   }
   if (url.pathname === '/api/logout' && req.method === 'POST') { delete DB.users[a.id]; save(); return send(res, 200, { ok: true }); }
   return send(res, 404, { error: 'not found' });

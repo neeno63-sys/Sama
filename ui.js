@@ -1002,7 +1002,7 @@
   const rankCss = document.createElement('style');
   rankCss.textContent = [
     '.cw-av.rg-gd{background:#3ddc9718!important;box-shadow:inset 0 0 0 1.5px #3ddc97}.rgb-gd{background:#3ddc97!important;color:#03140c!important}',
-    '.cw-av.rg-snf{background:#3ddc9718!important;box-shadow:inset 0 0 0 1.5px #3ddc97}.rgb-snf{background:#3ddc97!important;color:#031523!important}',
+    '.cw-av.rg-snf{background:#4cc2ff18!important;box-shadow:inset 0 0 0 1.5px #4cc2ff}.rgb-snf{background:#4cc2ff!important;color:#031523!important}',
     '.cw-av.rg-pc{background:#12603d33!important;box-shadow:inset 0 0 0 1.5px #1f8f5c}.rgb-pc{background:#12603d!important;color:#e6edff!important}',
     '.cw-av.rg-yc{background:#3d6bff18!important;box-shadow:inset 0 0 0 1.5px #3d6bff}.rgb-yc{background:#3d6bff!important;color:#fff!important}',
     '.cw-av i{font-style:normal;font-weight:800;letter-spacing:.02em}'
