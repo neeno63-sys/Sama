@@ -81,13 +81,16 @@
 
   function ingest(r) {
     P.lastSync = r.lastSync; P.err = r.lastError || ''; P.authFailed = !!r.authFailed; P.changes = r.changes || []; P.mode = r.mode || P.mode; P.user = r.user || P.user; if (r.name && typeof S !== 'undefined' && !S.prefs.name) { S.prefs.name = r.name; save(); }
+    const rosterBefore = JSON.stringify(S.duties);
     if (r.roster) applyRoster(r.roster);
+    const rosterChanged = rosterBefore !== JSON.stringify(S.duties);
     P.seq = r.seq;
     const fresh = P.changes.filter(c => c.ts > P.notified);
     if (fresh.length) { P.notified = Math.max(...fresh.map(c => c.ts)); alertChanges(fresh); }
     P.unseen = P.changes.filter(c => c.ts > P.viewed).length;
     pSave();
-    if (!$('dialog').open) render(); else if (portalOpen() && P.token) openPortal(true);
+    // Re-render the roster only when its data changed, so a background sync does not redraw (and jolt) the open calendar
+    if (!$('dialog').open) { if (rosterChanged || tab !== 'calendar') render(); } else if (portalOpen() && P.token) openPortal(true);
   }
 
   async function pSync(manual) {
