@@ -230,7 +230,7 @@
         const rp = radarParts(d);
         const panel = document.createElement('div');
         panel.className = 'card stack fd-panel';
-        panel.innerHTML = '<button class="fd-crewrow" onclick="crewView(\'' + esc2(d.id) + '\')"><span>Crew on flight</span><span class="fd-chev">›</span></button>' + bandHTML(d) + logHTML(d) +
+        panel.innerHTML = '<button class="fd-crewrow" onclick="crewView(\'' + esc2(d.id) + '\')"><span>Crew on flight</span><span class="fd-chev">›</span></button>' + fleetHTML(d) + hotelHTML(d) + bandHTML(d) + logHTML(d) +
           '<button class="fd-crewrow" onclick="stationContacts(\'' + esc2(d.dest || '') + '\')"><span>Station contacts · ' + esc2(d.dest || '') + '</span><span class="fd-chev">›</span></button>' +
           '<button class="btn fd-ann" onclick="openAnnounceFor(\'' + esc2(d.id) + '\')">Announcements</button>' +
           '<div class="fd-radar"><span class="tr-tag">' + rp.label + '</span><button class="tr-btn" aria-label="Track ' + esc2(rp.no) + '" onclick="radarOpen(\'' + esc2(d.id) + '\')">' + rp.icon + '</button></div>';
@@ -310,6 +310,36 @@
   (function () { const st = document.createElement('style'); st.textContent = '.fd-band{background:#ffffff08;border:1px solid rgba(120,230,180,.14);border-radius:14px;padding:10px 12px;margin-top:8px}.fd-band summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-weight:700;font-size:15px}.fd-band summary::-webkit-details-marker{display:none}.fd-band summary small{color:#9fb6d8;font-weight:600;font-size:12px}.fb-sec{margin-top:10px;font-size:13px}.fb-sec b{color:#8fe6c0}.fb-dest{color:#9fb6d8;line-height:1.7;font-size:12px}.fb-dest b{color:#fde68a}.fb-ph{margin-top:8px;font-size:13px}.fb-ph > b{color:#6fc8ff}.fb-ph > span{color:#c4b5fd;font-weight:700}.fb-items{color:#dbe7f7;line-height:1.6;font-size:12px;margin-top:2px}.fb-now{border:1px solid #3ddc97;border-radius:12px;padding:8px 10px;background:#3ddc9714}.fb-now em{color:#3ddc97;font-style:normal;font-size:12px;font-weight:700}.fb-setup{margin-top:6px;font-size:12px;color:#8fe6c0}.fb-setup b{color:#8fe6c0}.fb-kit{margin-top:8px;display:grid;gap:6px}.fb-kit-h{font-size:12px;font-weight:800;color:#8fe6c0;letter-spacing:.04em}.fb-tile{display:flex;gap:10px;align-items:center;padding:8px 10px;border-radius:12px;background:#0b1a1c;border:1px solid #3ddc9733;color:#3ddc97}.fb-kit-img{width:72px;height:54px;object-fit:cover;border-radius:10px;flex:0 0 auto}.fb-tile b{display:block;color:#eafff5;font-size:13px}.fb-tile small{display:block;color:#9fd8bd;font-size:11px;line-height:1.4}'; document.head.appendChild(st); })();
   // Shared aircraft logbook: every signed-in crew member sees and can add open defects for the tail
   const tailOf = d => String(d.aircraft || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const row2 = (k, v) => '<div class="row"><span class="muted">' + k + '</span><b>' + v + '</b></div>';
+  const yn = v => v ? '✔' : '❌';
+  const typeCard = x => '<div class="fb-kit-h">' + esc2(x.model) + ' · ' + esc2(x.code) + '</div>' +
+    row2('Business / Economy', (x.B || '—') + ' / ' + (x.Y || '—')) + (x.F ? row2('First', x.F) : '') +
+    row2('Connectivity', yn(x.conn)) + row2('Streaming', yn(x.stream)) + row2('Entertainment', esc2(x.ife)) +
+    row2('Jump seats · Lavs · Galleys', x.jump + ' · ' + x.lav + ' · ' + x.galley) +
+    row2('Crew, un-augmented (Dom / Intl / Min)', x.crew.dom + ' / ' + x.crew.intl + ' / ' + x.crew.min) +
+    (x.aug ? row2('Crew, augmented (Full / Min)', x.aug.full + ' / ' + x.aug.min) : '');
+  window.fleetHTML = function (d) {
+    const x = fleetOf(d.aircraft); const t = tailOf(d);
+    return '<div class="fd-band fd-info"><div class="fb-kit-h">Fleet info · ' + esc2(t || '—') + '</div>' +
+      (x ? typeCard(x) : '<small class="muted">No fleet data for this tail yet.</small>') +
+      '<button class="btn" style="margin-top:8px;width:100%" onclick="openFleet()">View all fleet</button></div>';
+  };
+  window.openFleet = function () {
+    const fam = {};
+    (window.FLEET_TYPES || []).forEach(x => { (fam[x.fam] = fam[x.fam] || []).push(x); });
+    modal('Saudia fleet', Object.keys(fam).map(k => '<h3>' + esc2(k) + '</h3>' + fam[k].map(x =>
+      '<details class="fd-band lb-eq"><summary><span>' + esc2(x.code) + ' · ' + esc2(x.model) + '</span><small>' + x.tails.length + '</small></summary>' +
+      typeCard(x) + '<div class="muted ltr" style="margin-top:6px;font-size:12px">' + esc2(x.tails.join(' · ')) + '</div></details>').join('')).join(''));
+  };
+  window.hotelHTML = function (d) {
+    const code = String(d.dest || '').toUpperCase(); const h = (window.HOTELS || {})[code];
+    let inner = '<small class="muted">No hotel info added for ' + esc2(code) + ' yet.</small>';
+    if (h) inner = '<b>' + esc2(h.name || '') + '</b><div class="muted">' + esc2(h.address || '') + '</div>' +
+      ((h.services || []).length ? '<div>' + h.services.map(esc2).join(' · ') + '</div>' : '') +
+      (h.phone ? row2('Phone', esc2(h.phone)) : '');
+    const map = h && h.lat ? '<button class="btn" style="margin-top:8px;width:100%" onclick="window.open(\'https://www.google.com/maps/search/?api=1&query=' + h.lat + ',' + h.lng + '\',\'_blank\')">Open in Google Maps</button>' : '';
+    return '<div class="fd-band fd-info"><div class="fb-kit-h">Travel &amp; Hotels info · ' + esc2(code) + '</div>' + inner + map + '</div>';
+  };
   window.logHTML = function (d) {
     const t = tailOf(d); if (!t) return '';
     return '<div class="fd-logbook fd-band" data-tail="' + esc2(t) + '"><div class="fb-kit-h">Aircraft logbook · ' + esc2(t) + '</div><div class="lb-list"><small class="muted">Loading…</small></div>' +
