@@ -486,7 +486,8 @@
   const rankGroup = r => ({ CA: 'gl', CP: 'gl', FO: 'gl', SO: 'gl', FE: 'gl', GD: 'gd', SNF: 'snf', PC: 'pc', BT: 'pc', YC: 'yc' }[String(r || '').toUpperCase()] || 'x');
     function crewCard(p) {
     const n = p.id ? noteOf(p.id) : {}, tvl = isPos(p), me = p.id && p.id === myId();
-    const together = p.id && !me ? flownWith(p.id).filter(x => x.id !== lastCrewFlight).length : 0;
+    const nowMs = Date.now(), others = p.id && !me ? flownWith(p.id).filter(x => x.id !== lastCrewFlight) : [];
+    const togetherPast = others.filter(x => departure(x) < nowMs).length, togetherNext = others.length - togetherPast;
     const open = 'crewPerson(\'' + esc(p.id) + '\',\'' + encodeURIComponent(p.name) + '\',\'' + esc(p.rank) + '\')';
     const info = (p.id && window.CREWINFO) ? CREWINFO[p.id] : null;        // base + hire date (Crew Access, else eCrew)
     const base = p.base || (info && info.base) || '';
@@ -501,7 +502,7 @@
         (hire ? '<span class="cw2-sen">' + hire + '</span>' : '') +
         (p.rank === 'COB' ? '<span>' + T('Observer', 'أوبزيرفر') + '</span>' : '') + '</div></div>' +
       '<div class="cw-side">' + (n.note ? '<button class="cw-btn note" onclick="' + open + '" title="Your note">✎</button>' : '') +
-        (p.id && !me ? '<button class="cw-btn hist" onclick="' + open + '" title="Flown together">↺' + (together ? '<i>' + together + '</i>' : '') + '</button>' : '') + '</div></div>';
+        (p.id && !me ? '<button class="cw-btn hist" onclick="' + open + '" title="Flown together">↺' + (togetherPast ? '<i>' + togetherPast + '</i>' : '') + (togetherNext ? '<i class="up" style="right:auto;left:-5px;top:auto;bottom:-5px;background:#ffb547;color:#1a1000">' + togetherNext + '</i>' : '') + '</button>' : '') + '</div></div>';
   }
   window.crewRow = line => crewCard(crewParse(line));
 
