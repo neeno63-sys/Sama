@@ -441,6 +441,8 @@
   window.openLogbook = function () {
     const tails = {};
     S.duties.filter(isFlight).forEach(d => { const t = tailOf(d); if (!t) return; const eq = String(d.equipment || '').toUpperCase() || '—'; if (!tails[t] || tails[t] === '—') tails[t] = eq; });
+    // every tail in the fleet list shows, even if none of your flights were on it (crew can write on any tail)
+    (window.FLEET_TYPES || []).forEach(x => (x.tails || []).forEach(t => { if (!tails[t]) tails[t] = x.code; }));
     const fam = eq => /^77/.test(eq) ? 'Boeing 777' : /^78/.test(eq) ? 'Boeing 787' : /^33/.test(eq) ? 'Airbus A330' : /^32/.test(eq) ? 'Airbus A320 family' : 'Other';
     const tree = {};
     Object.keys(tails).forEach(t => { const eq = tails[t], F = fam(eq); (tree[F] = tree[F] || {}); (tree[F][eq] = tree[F][eq] || []).push(t); });
