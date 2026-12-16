@@ -743,16 +743,11 @@
     modal(code + ' · ' + i[0],
       '<div class="card stack"><div class="small muted">' + esc(i[1]) + '</div><div class="stn-tags" style="justify-content:flex-start">' + (i[2] ? '<span>💱 ' + esc(i[2]) + '</span>' : '') + (z !== 'UTC' ? '<span>🕐 ' + hhmm(Date.now(), z) + '</span>' : '') + (diff !== null ? '<span>' + (diff === 0 ? T('Same time as KSA', 'نفس توقيت السعودية') : (diff > 0 ? '+' : '') + diff + 'h ' + T('vs KSA', 'عن السعودية')) + '</span>' : '') + (v.length ? '<span>🛏 ' + v.length + T(v.length === 1 ? ' layover' : ' layovers', ' مبيت') + '</span>' : '') + '</div></div>' +
       '<div class="card stack"><h3>' + T('Weather', 'الطقس') + '</h3><div id="wx" class="wx muted small">' + T('Loading…', 'جاري التحميل…') + '</div></div>' +
-      '<form class="card stack" onsubmit="saveStation(event,\'' + code + '\')"><h3>' + T('My hotel & notes', 'فندقي وملاحظاتي') + '</h3>' +
-      '<input name="hotel" placeholder="' + T('Hotel name', 'اسم الفندق') + '" value="' + esc(lastHotel) + '">' +
-      '<div class="tagrow">' + tag('fav', '♥ ' + T('Favorite', 'مفضل'), 'fav') + tag('ok', T('OK', 'عادي'), 'ok') + tag('avoid', '✕ ' + T('Avoid', 'تجنب'), 'avoid') + '</div>' +
-      '<textarea name="notes" maxlength="600" placeholder="' + T('Room tips, transport, gym, SIM card, money exchange…', 'نصايح الغرفة، المواصلات، النادي، الشريحة، الصرافة…') + '">' + esc(st.notes || '') + '</textarea>' +
-      '<textarea name="spots" maxlength="600" placeholder="' + T('My spots: food, coffee, shopping, walks…', 'أماكني: أكل، قهوة، تسوق، مشي…') + '">' + esc(st.spots || '') + '</textarea>' +
-      '<button class="btn primary">' + T('Save', 'حفظ') + '</button></form>' +
+      (window.hotelHTML ? window.hotelHTML({ dest: code }) : '') +
       '<div class="card stack"><div class="row"><h3>' + T('Packing', 'الشنطة') + '</h3><button class="ghost-btn" onclick="resetPack(\'' + code + '\')">' + T('Reset', 'تصفير') + '</button></div><div id="packtips" class="stack"></div>' +
         BASE_PACK.map((x, k) => '<label class="pack-row"><input type="checkbox"' + ((st.pack || {})[k] ? ' checked' : '') + ' onchange="togglePack(\'' + code + '\',' + k + ',this.checked)"> ' + T(x, x) + '</label>').join('') + '</div>' +
       '<div class="card stack"><h3>' + T('Expenses here', 'مصاريفي هنا') + '</h3>' + expenseForm(code) + '<div id="explist" class="stack"></div></div>' +
-      (v.length ? '<div class="card stack"><h3>' + T('Your layovers here', 'مبيتاتك هنا') + '</h3>' + v.slice(0, 8).map(d => '<button class="fw-row" onclick="openTrip(\'' + d.id + '\')"><span class="ltr">' + dm(departure(d), tz(d.origin)) + '</span><b class="ltr">' + esc(d.no) + '</b><span class="muted">' + d.nights + T(' night', ' ليلة') + (d.nights > 1 ? T('s', '') : '') + '</span></button>').join('') + '</div>' : ''));
+      (v.length ? '<div class="card stack"><h3>' + T('Your layovers here', 'مبيتاتك هنا') + '</h3>' + v.slice(0, 8).map(d => { const s0 = departure(d), e0 = s0 + (Number(d.nights) || 0) * 86400000; return '<button class="fw-row" onclick="openTrip(\'' + d.id + '\')"><b class="ltr">' + esc(d.no) + '</b><span class="ltr">' + dm(s0, tz(code)) + ' → ' + dm(e0, tz(code)) + '</span></button>'; }).join('') + '</div>' : ''));
     const ex = document.getElementById('explist'); if (ex) expenseList(code, ex);
     const nextLay = v.filter(d => end(d) > Date.now()).pop();
     weather(code).then(w => {
