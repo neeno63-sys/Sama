@@ -218,7 +218,17 @@
     return { label, icon, no };
   }
   const _fdOuter = window.flightDetail;
+  // If something redraws the old flight card after this panel is built (slow live-status load on a phone),
+  // put the new panel back. Limited to 3 tries per flight so it can never loop.
+  let fdLast = null, fdTries = 0;
+  const mbox = document.getElementById('modalBody');
+  if (mbox) new MutationObserver(() => {
+    if (!fdLast || fdTries >= 3) return;
+    const h = [...mbox.querySelectorAll('h3')].some(x => /Live Flight Status|حالة الرحلة/.test(x.textContent));
+    if (h && !mbox.querySelector('.fd-panel')) { fdTries++; window.flightDetail(fdLast); }
+  }).observe(mbox, { childList: true, subtree: true });
   window.flightDetail = function (id) {
+    if (id !== fdLast) { fdLast = id; fdTries = 0; }
     const r = _fdOuter.apply(this, arguments);
     try {
       const d = S.duties.find(x => x.id === id);
