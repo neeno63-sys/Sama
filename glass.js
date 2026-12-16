@@ -18,7 +18,7 @@
   document.head.appendChild(s);
   // build stamp: shows in the corner when this file is loaded, so we can tell which version the phone is running
   const tag = document.createElement('div');
-  tag.textContent = 'build 42ed3da · v58';
+  tag.textContent = 'build 11f36d2 · v59';
   tag.style.cssText = 'position:fixed;top:4px;left:6px;z-index:9999;font:10px monospace;color:#6fc8ff;opacity:.8;pointer-events:none';
   // Buttons should not start text selection on a long press (iPhone showed Copy/Look Up on "Crew on flight")
   const noSel = document.createElement('style');
