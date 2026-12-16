@@ -64,7 +64,10 @@
     const out = []; 
     for (const r of list) { try { const d = normalize(r); d.id = r.id; for (const k of ['etd', 'eta', 'tstat', 'delay', 'departed', 'cont']) if (r[k] !== undefined) d[k] = r[k]; d.src = 'portal'; d.demo = false; out.push(d); } catch (e) {} }
     const k = d => [d.date, d.type, d.no, d.origin, d.dest].join('|'), pk = new Set(out.map(k));
-    S.duties = [...S.duties.filter(d => d.src !== 'portal' && !d.demo && !pk.has(k(d))), ...out];
+    const minD = out.length ? out.reduce((m, d) => (d.date < m ? d.date : m), out[0].date) : '';
+    // keep synced history that has rolled out of the portal window (only when the window returned something)
+    const keepOld = d => d.src === 'portal' && minD && d.date < minD && !pk.has(k(d));
+    S.duties = [...S.duties.filter(d => (d.src !== 'portal' && !d.demo && !pk.has(k(d))) || keepOld(d)), ...out];
     save();
     if (out.length && !out.some(d => d.date.slice(0, 7) === month)) { const today = new Date().toISOString().slice(0, 10); const up = out.map(d => d.date).sort(); month = ((up.find(x => x >= today)) || up[0]).slice(0, 7); }
   }
