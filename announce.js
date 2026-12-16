@@ -167,7 +167,7 @@
     const r = _openTrip.apply(this, arguments);
     try {
       const d = S.duties.find(x => x.id === id);
-      if (d) { placeRadar(d); const rb = document.getElementById('trip-radar'); if (rb) rb.setAttribute('data-id', d.id); }
+      /* floating radar removed: the track button lives only in the flight panel */
       const body = document.getElementById('modalBody');
       if (d && body && !body.querySelector('.an-bar')) {
         const no = String(d.no || '').replace(/\s+/g, '');
@@ -251,7 +251,7 @@
   fdStyle.textContent = '.fd-panel{gap:10px;padding:0!important;background:none!important;border:0!important}' +
     '.fd-crewrow{display:flex;justify-content:space-between;align-items:center;width:100%;background:none;border:0;border-top:1px solid rgba(120,230,180,.14);border-bottom:1px solid rgba(120,230,180,.14);padding:12px 2px;color:#e8eef9;font-size:15px;font-weight:700;text-align:start;cursor:pointer}' +
     '.fd-chev{color:#7f93b5;font-size:20px}' +
-    '.fd-radar{display:flex;flex-direction:column;align-items:flex-end;gap:8px}.fd-radar .tr-btn{position:static;width:44px;height:44px;font-size:20px}.fd-panel .fd-ann{width:100%}';
+    '.fd-radar{display:flex;flex-direction:column;align-items:flex-end;gap:8px}.fd-radar .tr-btn{position:static;width:44px;height:44px;font-size:20px}.fd-panel .fd-ann{width:100%}.fd-crewrow{justify-content:center!important;text-align:center!important;position:relative}.fd-crewrow .fd-chev{position:absolute;inset-inline-end:6px}';
   document.head.appendChild(fdStyle);
 
   // Flight tracker and map get their own screen from More.
