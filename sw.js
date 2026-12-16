@@ -1,4 +1,4 @@
-const CACHE = 'crewpulse-v61.0';
+const CACHE = 'crewpulse-v62.0';
 const ASSETS = ['./', './index.html', './portal.js', './track.js', './ui.js', './announce-data.js', './announce.js', './fleet.js', './hotels.js', './directory.js', './plane.js', './glass.js', './lock.js', './icon.svg', './apple-touch-icon.png', './i18n.js', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('crewpulse-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
@@ -15,7 +15,7 @@ self.addEventListener('fetch', e => {
   e.respondWith(caches.match(key).then(cached => {
     if (!cached) return net.catch(() => fetch(e.request));
     // prefer fresh copy if it arrives quickly, otherwise show the cached app right away
-    return Promise.race([net, new Promise(res => setTimeout(() => res(cached), 1500))]).catch(() => cached);
+    return Promise.race([net, new Promise(res => setTimeout(() => res(cached), 4000))]).catch(() => cached);
   }));
 });
 self.addEventListener('push', e => {

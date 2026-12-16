@@ -335,7 +335,7 @@
   // Complement check on the crew screen: compares the cabin crew listed with the fleet complement.
   // Duty is an estimate: block + 1h30 report + 30m release (the same defaults the flight panel shows). Limit: CCOM Table A (14 h un-augmented).
   window.compNote = function (d, cabN) {
-    const x = fleetOf(d.aircraft); if (!x) return '';
+    const x = fleetOf(tailOf(d)) || fleetOf(d.aircraft); if (!x) return '';
     const dom = KSA.has(d.origin) && KSA.has(d.dest);
     const duty = (Number(d.minutes) || 0) + 120;
     const needAug = duty > 14 * 60;
@@ -351,7 +351,7 @@
   };
   window.augMode = function (d) { return d && (d.crewMode === 'Augmented' || d.crewMode === 'Un-augmented') ? d.crewMode : ''; };
   window.fleetHTML = function (d) {
-    const x = fleetOf(d.aircraft); const t = tailOf(d); const m = Number(d.minutes) || 0;
+    const x = fleetOf(tailOf(d)) || fleetOf(d.aircraft); const t = tailOf(d); const m = Number(d.minutes) || 0;
     const aug = d.crewMode === 'Augmented';
     const hm2 = v => Math.floor(v / 60) + 'h ' + String(v % 60).padStart(2, '0') + 'm';
     if (!x) return '<div class="fd-band fd-info"><div class="fb-kit-h">Fleet info · ' + esc2(t || '—') + '</div><small class="muted">No fleet data for this tail yet.</small></div>';
