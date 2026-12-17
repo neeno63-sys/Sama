@@ -76,7 +76,9 @@
     '.an-bar{display:flex;justify-content:flex-end;margin:0 0 10px}.an-mini{padding:4px 10px!important;font-size:12px!important;opacity:.9}' +
     '.an-note{color:#8fa3c2;font-size:13px}.an-ar-body p,.an-txt p{margin:0 0 8px}.an-ar-body{direction:rtl;text-align:right;font-size:15px;line-height:1.9;margin-top:10px;padding-top:10px;border-top:1px solid rgba(255,255,255,.08);color:#dfe7f3}' +
     '.an-dest summary{display:block;line-height:1.4}.an-dest summary>b{display:block;font-size:16px;font-weight:700;color:#f2f6fc}.an-dest summary .an-ar{display:block;direction:rtl;text-align:right;font-size:15px;margin-top:4px;color:#b9c8dd}.an-dest summary .an-tag{display:block;margin-top:6px;font-size:12px;color:#8fa3c2}.an-dest .an-txt{font-size:14px;line-height:1.5;margin-top:8px}' +
-    '.an-chips2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}.an-chip2{text-align:start;padding:10px;border-radius:12px;border:1px solid rgba(120,230,180,.25);background:rgba(255,255,255,.04);color:#f2f6fc;font-size:13px;font-weight:600;line-height:1.3;font-family:inherit}.an-chip2 small{display:block;color:#8fa3c2;font-weight:400;margin-top:3px;font-size:11px}';
+    '.an-chips2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}.an-chip2{text-align:start;padding:10px;border-radius:12px;border:1px solid rgba(120,230,180,.25);background:rgba(255,255,255,.04);color:#f2f6fc;font-size:13px;font-weight:600;line-height:1.3;font-family:inherit}.an-chip2 small{display:block;color:#8fa3c2;font-weight:400;margin-top:3px;font-size:11px}' +
+    'html body .an-chips2{grid-template-columns:1fr!important;gap:6px!important}html body .an-chip2{display:block!important;width:100%!important;height:auto!important;min-height:0!important;aspect-ratio:auto!important;border-radius:14px!important;padding:12px 34px 12px 14px!important;position:relative!important;text-align:start!important;background:rgba(255,255,255,.05)!important;box-shadow:none!important;font-size:15px!important;line-height:1.35!important}html body .an-chip2::after{content:"›";position:absolute;inset-inline-end:14px;top:50%;transform:translateY(-50%);font-size:22px;color:#8fa3c2}html body .an-chip2 small{font-size:12px!important}' +
+    'html body .hot-chip{display:flex!important;align-items:center;gap:12px;width:100%!important;margin-top:8px;padding:12px 14px!important;border-radius:14px!important;border:1px solid rgba(120,230,180,.2)!important;background:rgba(255,255,255,.05)!important;color:#f2f6fc!important;text-align:start!important;font-family:inherit;box-shadow:none!important;height:auto!important}.hot-ic{font-size:22px}.hot-t{flex:1;display:flex;flex-direction:column;min-width:0}.hot-t b{font-size:15px}.hot-t small{color:#8fa3c2;font-size:12px;margin-top:2px}.hot-go{color:#8fa3c2;font-size:22px}.hot-addr{color:#b9c8dd;font-size:14px;line-height:1.5;margin-bottom:10px}.hot-tags{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.hot-tags span{font-size:12px;padding:4px 10px;border-radius:999px;background:rgba(61,220,151,.14);color:#8fe6c0}';
   document.head.appendChild(st);
 
   // Arabic welcome script (FAIC version, company file), filled from the roster.
@@ -512,16 +514,19 @@
     const code = String(d.dest || '').toUpperCase(); const st = (window.HOTELS || {})[code];
     // Flights back to base: crew go home, so no hotel card.
     if (!st || !(st.hotels || []).length || code === String((window.S && S.prefs && S.prefs.base) || 'JED').toUpperCase()) return '';
-    const html = st.hotels.map(h => {
-      const q = encodeURIComponent(h.name + ' ' + h.address);
-      return '<div class="fd-hotel"><b>' + esc2(h.name) + '</b>' +
-        '<div class="muted" style="font-size:13px">' + esc2(h.address) + '</div>' +
-        (h.phone ? row2('Phone', '<span class="ltr">' + esc2(h.phone) + '</span>') : '') +
-        ((h.benefits || []).length ? '<div style="margin-top:6px;font-size:13px">' + h.benefits.map(esc2).join(' · ') + '</div>' : '') +
-        ((h.details || []).length ? '<ul class="fd-hd">' + h.details.map(x => '<li>' + esc2(x) + '</li>').join('') + '</ul>' : '') +
-        '<button class="btn" style="margin-top:8px;width:100%" onclick="window.open(\'https://www.google.com/maps/search/?api=1&query=' + q + '\',\'_blank\')">Open in Google Maps</button></div>';
-    }).join('');
-    return '<div class="fd-band fd-info"><div class="fb-kit-h">Travel &amp; Hotels info · ' + esc2(code) + ' · ' + esc2(st.airport || '') + '</div>' + html + '</div>';
+    window.HOTEL_LIST = st.hotels;
+    const rows = st.hotels.map((h, i) => '<button class="hot-chip" onclick="hotelOpen(' + i + ')"><span class="hot-ic">🏨</span><span class="hot-t"><b>' + esc2(h.name) + '</b><small>' + esc2(String(h.address || '').split(',')[0]) + '</small></span><span class="hot-go">›</span></button>').join('');
+    return '<div class="fd-band fd-info"><div class="fb-kit-h">Hotel · ' + esc2(code) + ' · ' + esc2(st.airport || '') + '</div>' + rows + '</div>';
+  };
+  window.hotelOpen = function (i) {
+    const h = (window.HOTEL_LIST || [])[i]; if (!h) return;
+    const q = encodeURIComponent(h.name + ' ' + h.address);
+    const body = '<div class="hot-addr">' + esc2(h.address) + '</div>' +
+      (h.phone ? row2('Phone', '<span class="ltr">' + esc2(h.phone) + '</span>') : '') +
+      ((h.benefits || []).length ? '<div class="hot-tags">' + h.benefits.map(b => '<span>' + esc2(b) + '</span>').join('') + '</div>' : '') +
+      ((h.details || []).length ? '<ul class="fd-hd">' + h.details.map(x => '<li>' + esc2(x) + '</li>').join('') + '</ul>' : '') +
+      '<button class="btn primary" style="margin-top:10px;width:100%" onclick="window.open(\'https://www.google.com/maps/search/?api=1&query=' + q + '\',\'_blank\')">Open in Google Maps</button>';
+    modal(h.name, body);
   };
   window.logHTML = function (d) {
     const t = tailOf(d); if (!t) return '';
