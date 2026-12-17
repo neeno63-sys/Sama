@@ -131,6 +131,26 @@
       '<p>كما يسرنا لفت انتباهكم لوجود ملاحين يتحدثون اللغة ' + slot('', 'language') + ' واللغة ' + slot('', 'language') + ' واللغة ' + slot('', 'language') + '. شكراً لاختياركم السعودية. نأمل أن تستمتعوا برحلتكم معنا.</p>';
   }
   // Landing script (EN and AR), with the destination airport name, local time and temperature.
+  // Landing continuation (company landing announcement, after the first part) and delay notices.
+  const LAND_CONT_EN = ['As we taxi to the gate, we ask that you remain seated with your seatbelt fastened until the captain has turned the seatbelt sign off.', 'On behalf of SAUDIA and the SkyTeam alliance, we extend our heartfelt appreciation for choosing to fly with us. It has been our pleasure to have you on board, and we look forward to welcoming you again soon.', 'Before you leave us, please take a moment to ensure you have all your belongings with you. Should you need any assistance, our crew is here to help.', 'As a courtesy to your fellow guests, we kindly ask that you allow those seated in the rows ahead of you to disembark first.'];
+  const LAND_CONT_AR = ['ضيوفنا الأعزاء، المرجو إبقاء أحزمة مقاعدكم مربوطة، حتى تُطفأ إشارة ربط الأحزمة.', 'نيابة عن السعودية وتحالف سكاي تيم وحلفائنا حول العالم، نشكركم لمشاركتكم الرحلة معنا. فلقد سعدنا بوجودكم ونأمل أن نراكم قريباً على متن إحدى رحلاتنا.', 'نرجو التأكد من اصطحاب جميع أمتعتكم الشخصية قبل مغادرة الطائرة. وإذا احتجتم أي مساعدة، طاقم المقصورة هنا لخدمتكم.', 'مجاملة منكم للضيوف الآخرين، يرجى التكرم بإعطاء الأولوية للضيوف في الصفوف التي أمامكم لمغادرة الطائرة أولاً.'];
+  const DELAY_NOTICES = {
+    dep: { h: 'Departure delayed', en: 'Dear guests, on behalf of SAUDIA, we sincerely apologize for the delay in our departure today. Thank you for your patience and understanding.', ar: 'ضيوفنا الأعزاء، نيابة عن السعودية، نود أن نتقدم بإعتذارنا لكم عن التأخير الذي طرأ على موعد اقلاع رحلتنا والخارج عن ارادتنا، شاكرين ومقدرين لكم حُسن تفهمكم.' },
+    depOnTime: { h: 'Departure delayed, arrival on time', en: 'Dear guests, we are pleased to inform you that we have arrived on time at our destination, despite the earlier delay.', ar: 'ضيوفنا الأعزاء، يسرنا ابلاغكم بوصولنا في الوقت المحدد لهذه الرحلة برغم التأخير الذي حصل على موعد الإقلاع.' },
+    arr: { h: 'Arrival delayed', en: 'Dear guests, on behalf of SAUDIA, we sincerely apologize for the delay in our arrival today. Thank you for your patience and understanding.', ar: 'ضيوفنا الأعزاء، نيابة عن السعودية، نود أن نتقدم بإعتذارنا لكم عن التأخير الذي طرأ على موعد وصول الرحلة والخارج عن ارادتنا، شاكرين ومقدرين لكم حُسن تفهمكم.' },
+    early: { h: 'Arrived ahead of schedule', en: 'Dear guests, we are pleased to announce that we have arrived ahead of schedule. Thank you again for flying with SAUDIA.', ar: 'ضيوفنا الأعزاء، يسرنا أن نخبركم بوصولنا قبل الوقت المحدد لهذه الرحلة، ونشكركم مرة أخرى لاختياركم السعودية.' }
+  };
+  // Delay state: d.delay is minutes (positive late, negative early); d.etd is set when the departure time changed.
+  function delayNoticeHTML(d) {
+    if (!d || !isFlight(d)) return '';
+    const dl = +d.delay || 0, late = dl >= 5, early = dl < 0, depChanged = !!d.etd;
+    const keys = [];
+    if (depChanged && late) keys.push('dep');
+    if (depChanged && !late) keys.push('depOnTime');
+    if (late) keys.push('arr');
+    if (early) keys.push('early');
+    return keys.map(k => { const x = DELAY_NOTICES[k]; return '<div class="notice an-delay"><b>' + esc2(x.h) + '</b><div class="an-txt">' + esc2(x.en) + '</div><div class="an-ar-body" dir="rtl">' + esc2(x.ar) + '</div></div>'; }).join('');
+  }
   function landingHTML(d) {
     const lt = nowLocal(d);
     if (d.dest) setTimeout(async () => { const t = window.wxTemp ? await window.wxTemp(d.dest) : null; if (t == null) return; document.querySelectorAll('.an-wx[data-wx="' + d.dest + '"]').forEach(el => { el.textContent = t; el.classList.remove('an-blank'); }); }, 0);
@@ -138,7 +158,9 @@
       ', and the outside temperature is <span class="an-blank an-wx" data-wx="' + d.dest + '">[temperature]</span> degrees centigrade.';
     const ar = 'ضيوفنا الأعزاء، مرحباً بكم في ' + slot(arApName(d.dest), 'airport name') + ' في ' + slot(arCity(d.dest), 'city/country') + '، حيث التوقيت المحلي هو الساعة ' + slot(lt, 'time') +
       ' ودرجة الحرارة الخارجية ' + '<span class="an-blank an-wx" data-wx="' + d.dest + '">[temperature]</span>' + ' درجة مئوية.';
-    return { en, ar };
+    const contEn = LAND_CONT_EN.concat(['Thank you, and enjoy your time in ' + cityOf(d.dest) + '.']);
+    const contAr = LAND_CONT_AR.concat(['نتمنى لكم وقتاً ممتعاً في ' + arCity(d.dest) + '. وشكراً.']);
+    return { en: en + '<br><br>' + contEn.join('<br><br>'), ar: ar + '<br><br>' + contAr.join('<br><br>') };
   }
   const arBox = html => '<div class="an-ar-body" dir="rtl">' + html + '</div>';
 
@@ -286,7 +308,7 @@
         const rp = radarParts(d);
         const panel = document.createElement('div');
         panel.className = 'card stack fd-panel';
-        panel.innerHTML = '<button class="fd-crewrow fd-crew-green" onclick="crewView(\'' + esc2(d.id) + '\')"><span>Crew on flight</span><span class="fd-chev">›</span></button>' + fleetHTML(d) + hotelHTML(d) + bandHTML(d) + checklistHTML(d) + gdChecklistHTML(d) + destAnnHTML(d) + (isMeGD(d) ? logHTML(d) : '') +
+        panel.innerHTML = '<button class="fd-crewrow fd-crew-green" onclick="crewView(\'' + esc2(d.id) + '\')"><span>Crew on flight</span><span class="fd-chev">›</span></button>' + delayNoticeHTML(d) + fleetHTML(d) + hotelHTML(d) + bandHTML(d) + checklistHTML(d) + gdChecklistHTML(d) + destAnnHTML(d) + (isMeGD(d) ? logHTML(d) : '') +
           '<button class="fd-crewrow" onclick="stationContacts(\'' + esc2([d.origin, d.dest].filter(Boolean).join(' ')) + '\')"><span>Station contacts · ' + esc2([d.origin, d.dest].filter(Boolean).join(' / ')) + '</span><span class="fd-chev">›</span></button>' +
           '<button class="btn fd-ann" onclick="openAnnounceFor(\'' + esc2(d.id) + '\')">Announcements</button>' +
 
