@@ -669,7 +669,7 @@
     const t = e.target;
     if (!(t instanceof HTMLDetailsElement) || !t.open || !t.classList.contains("fd-band")) return;
     const scope = t.closest(".fd-panel"); if (!scope) return;
-    scope.querySelectorAll("details.fd-band[open]").forEach(x => { if (x !== t) x.open = false; });
+    scope.querySelectorAll("details.fd-band[open]").forEach(x => { if (x !== t && !x.contains(t) && !t.contains(x)) x.open = false; }); // keep the parent Service block open when YC or PC opens
     scope.querySelectorAll(".hot-more:not([hidden])").forEach(x => { if (!t.contains(x)) x.hidden = true; });
   }, true);
   // Opening one inline detail closes the others in the same flight panel, so the page stays tidy.
