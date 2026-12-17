@@ -357,7 +357,9 @@
   const GROUND_STEPS = ['Distribute hot towels', 'Clearance by box', 'Distribute headsets', 'Distribute child bags'];
   window.bandHTML = function (d) {
     const m = Number(d.minutes) || 0;
-    const B = BANDS.find(b => m >= b.min && m <= b.max);
+    // Private flights to Cairo and Dubai always use Band 3 (short haul), whatever the block time.
+    const FIXED_BAND3 = ([d.origin, d.dest].map(x => String(x || '').toUpperCase())).some(x => x === 'CAI' || x === 'DXB');
+    const B = FIXED_BAND3 ? BANDS.find(b => b.id === '3') : BANDS.find(b => m >= b.min && m <= b.max);
     if (!B) return '';
     const dest = String(d.dest || '').toUpperCase();
     const list = B.dests.slice().sort((a, b) => (a === dest ? -1 : b === dest ? 1 : a.localeCompare(b)));
