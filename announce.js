@@ -379,32 +379,22 @@
     }).join('');
     return '<details class="fd-band">' + head + '<div class="fb-sec"><small class="muted">Layout ' + esc2(BIZ_LAYOUT[lay]) + ' from third-party seat maps, pending company confirmation.</small></div>' + flow + '</details>';
   };
-  (function () { const eco = window.bandHTML; window.bandHTML = function (d) { return (eco ? eco(d) : '') + window.bizBandHTML(d); }; })();
+  // Business service band removed from the flight page (not ready).
   // Preflight checklists for each flight, written as short steps in our own words (not the manual text).
   // Tick state is kept on this device only, per flight. The company checklists and CCOM remain the reference.
   const CHK_GROUPS = [
-    { id: 'cabin', name: 'Preflight Cabin Checks', items: [
-      'Doors: preflight checks done (mode selectors, gauges, indicators, safety pins and window alignment)',
-      'Jump seat: belt and harness work, seat retracts, reel locks fine',
-      'PA: interphone working at every crew station',
-      'Emergency equipment: all items present and in their correct place, including first aid kits, oxygen, AED, flashlight, ELT, life vests and demo kit',
-      'Seat belt extensions available and in good condition',
-      'Lights: all cabin lighting on full at boarding, kept on for at least 30 minutes (A330, A320, B777)',
-      'Passenger seats: safety cards in every seat, exit seat cards at exit rows, life vests in place',
-      'Stowage compartments, including jump seat areas, working; IFE cables covered',
-      'Floor: carpets in good condition, floor hatches closed and locked where fitted',
-      'Lavatories: smoke detector clear, fire extinguisher flap closed, outside lock working, water shut-off working',
-      'Galley: equipment working, carts and trolleys locked with brakes working, waste carts empty and latched'
+    { id: 'cabin', name: 'Cabin', items: [
+      'Doors and slides: preflight checks done, mode selectors and indicators set',
+      'Emergency equipment: all items present (first aid kit, oxygen, AED, flashlight, ELT, life vests)',
+      'Cabin lights on at boarding, kept on at least 30 minutes (A330, A320, B777)',
+      'Seats: safety card in every seat, exit cards at exit rows, life vests in place',
+      'Lavatories and galley secured: carts locked, waste empty'
     ] },
-    { id: 'security', name: 'Preflight Security Checks', items: [
-      'Overhead bins, ceiling, coat and emergency equipment areas, magazine racks: checked for hidden items',
-      'Crew seats, crew rest and crew storage areas: checked',
-      'Safety and emergency equipment: nothing swapped for a fake or prohibited item',
-      'Passenger seats, seat pockets, under seats and between seats and walls: checked',
-      'Life vests: 5 to 10 percent of pouches checked at random (vest removed and looked inside)',
-      'Lavatories: racks, drawers, bins, storage and behind mirrors checked',
-      'Galleys: compartments, chillers, carts, ovens and waste bins checked; if a seal is broken or missing, tell the PIC right away',
-      'Search from top to bottom and right to left, then confirm completion to the FAIC'
+    { id: 'security', name: 'Security', items: [
+      'Overhead bins, seat pockets, under seats and between seats checked for hidden items',
+      'Lavatories and galleys checked (drawers, bins, behind mirrors); report any broken seal to the PIC',
+      'Life vests: 5 to 10 percent checked at random',
+      'Search top to bottom, right to left; confirm completion to the FAIC'
     ] }
   ];
   const chkKey = (d, g, i) => 'sama-chk-' + d.id + '-' + g + '-' + i;
@@ -419,10 +409,9 @@
       }).join('');
       return '<div class="fb-sec"><b>' + esc2(g.name) + '</b>' + rows + '</div>';
     }).join('');
-    return '<details class="fd-band"><summary><span>Preflight checklists</span><small>Cabin · Security</small></summary>' +
-      '<div class="fb-sec"><small class="muted">Short steps for this flight. The company checklist and CCOM remain the reference.</small></div>' + groups + '</details>';
+    return '<details class="fd-band" open><summary><span>Preflight checklist</span><small>Cabin · Security</small></summary>' + groups + '</details>';
   };
-  (function () { const st = document.createElement('style'); st.textContent = '.fb-chk{display:flex;gap:8px;align-items:flex-start;margin-top:6px;font-size:12px;line-height:1.5;color:#dbe7f7}.fb-chk input{margin-top:3px;flex:0 0 auto;accent-color:#3ddc97}'; document.head.appendChild(st); })();
+  (function () { const st = document.createElement('style'); st.textContent = '.fb-chk{display:flex;gap:8px;align-items:flex-start;margin-top:6px;font-size:12px;line-height:1.5;color:#dbe7f7}.fb-chk input{width:16px;height:16px;min-width:16px;margin:2px 0 0;padding:0;flex:0 0 16px;accent-color:#3ddc97;background:transparent}.fb-chk span{flex:1 1 auto;min-width:0;white-space:normal;word-break:normal}'; document.head.appendChild(st); })();
   // Guest Director checklists. Shown only when the signed-in user is listed as GD on this flight's crew.
   // Service checklist: every GD flight. USA briefing: only when the destination is a US station (USD in STN).
   const GD_SERVICE = [

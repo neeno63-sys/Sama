@@ -74,6 +74,7 @@ window.applyLang = function () {
   for (const n of nodes) {
     const p = n.parentNode;
     if (!p || /^(SCRIPT|STYLE|TEXTAREA)$/.test(p.nodeName)) continue;
+    if (p.closest && p.closest('.an-ar-body,.an-ar')) continue; // Arabic announcement scripts stay as written
     if (n._ar === undefined) n._ar = n.nodeValue;
     const nv = en ? window.translateText(n._ar) : n._ar;
     if (n.nodeValue !== nv) n.nodeValue = nv;
