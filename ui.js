@@ -115,6 +115,10 @@
     '.nx-cb{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center;font-size:11px;color:#c9d8f0}.nx-cb small{letter-spacing:.8px;font-weight:700}.nx-cb i{height:4px;border-radius:4px;background:#ffffff1a;overflow:hidden;display:block}.nx-cb u{display:block;height:100%;background:#3ddc97;border-radius:4px}' +
     '.nb{display:inline-block;margin-inline-start:6px;font-size:9.5px;font-weight:800;letter-spacing:.12em;color:#06241a;background:#3ddc97;border-radius:999px;padding:2px 7px;font-style:normal;vertical-align:middle}';
     document.head.appendChild(st); })();
+  /* Compact flight header chips: smaller type, smaller boxes */
+  (function () { const st = document.createElement('style'); st.textContent = '.fd-head .fd-chip.wifi{font-size:9px;padding:2px 6px;border-radius:6px;line-height:1.2;white-space:nowrap}'; document.head.appendChild(st); })();
+  /* Whole app slightly smaller (about 92%) */
+  (function () { const st = document.createElement('style'); st.textContent = 'html body{zoom:.92}'; document.head.appendChild(st); })();
   /* High-speed Wi-Fi chip on flights whose tail is in the fleet list */
   (function () { const st = document.createElement('style'); st.textContent = '.fd-chip.wifi{background:#3ddc9726;color:#3ddc97;box-shadow:inset 0 0 0 1px #3ddc9766}';
     document.head.appendChild(st); })();
@@ -349,7 +353,7 @@
     const d = S.duties.find(x => x.id === id); if (!d) return;
     if (!isFlight(d)) return origDetail(id);
     const oz = tz(d.origin), az = tz(d.dest), P = pairingOf(id), up = repT(d) > Date.now();
-    const chip = (isDH(d) ? '<span class="fd-chip dh">DEADHEAD</span> ' : '') + (hsWifi(d) ? '<span class="fd-chip wifi">HIGH-SPEED WI-FI</span> ' : '') + (acLine(d) ? '<span class="fd-chip">' + ic('plane', 13) + ' ' + esc(acLine(d)) + (window.augMode ? ' <small class="aug-tag">' + (window.augMode(d) === 'Augmented' ? 'AUG' : window.augMode(d) === 'Un-augmented' ? 'UN-AUG' : 'CHECK eCREW') + '</small>' : '') + '</span>' : '') + '';
+    const chip = (isDH(d) ? '<span class="fd-chip dh">DEADHEAD</span> ' : '') + (hsWifi(d) ? '<span class="fd-chip wifi">HIGH-SPEED WI-FI</span> ' : '') + (acLine(d) ? '<span class="fd-chip">' + ic('plane', 13) + ' ' + esc(acLine(d)) + '</span>' : '') + '';
     const h = '<div class="card fd-head"><div class="row"><span class="muted">' + f(departure(d), oz, { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' }) + '</span>' + chip + '</div>' +
       (d.delay ? '<div style="margin-bottom:6px">' + delayTag(d) + (d.tstat === 'ACT' ? ' <span class="small muted">' + T('Actual times', 'أوقات فعلية') + '</span>' : '') + '</div>' : '') +
       '<div class="fd-times"><div><small>' + esc(d.origin) + '</small><b' + (d.etd ? ' class="t-late"' : '') + '>' + (d.etd || hhmm(departure(d), oz)) + '</b>' + (d.etd ? '<s class="t-old">' + hhmm(departure(d), oz) + '</s>' : '') + '</div><div class="fd-mid"><small>' + dur(d.minutes * M) + '</small><span>' + ic('plane', 16) + '</span></div><div class="fd-r"><small>' + esc(d.dest) + '</small><b' + (d.eta ? ' class="t-late"' : '') + '>' + (d.eta || hhmm(end(d), az)) + '</b>' + (d.eta ? '<s class="t-old">' + hhmm(end(d), az) + '</s>' : '') + '</div></div>' +
