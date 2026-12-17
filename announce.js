@@ -526,13 +526,15 @@
     if (!(t instanceof HTMLDetailsElement) || !t.open || !t.classList.contains("fd-band")) return;
     const scope = t.closest(".fd-panel"); if (!scope) return;
     scope.querySelectorAll("details.fd-band[open]").forEach(x => { if (x !== t) x.open = false; });
+    scope.querySelectorAll(".hot-more:not([hidden])").forEach(x => { if (!t.contains(x)) x.hidden = true; });
   }, true);
   // Opening one inline detail closes the others in the same flight panel, so the page stays tidy.
   window.inlineToggle = function (id) {
     const el = document.getElementById(id); if (!el) return;
     if (!el.hidden) { el.hidden = true; return; }
     const scope = el.closest('.fd-panel') || document;
-    scope.querySelectorAll('.hot-more:not([hidden])').forEach(x => { x.hidden = true; });
+    scope.querySelectorAll('.hot-more:not([hidden])').forEach(x => { if (x !== el && !x.contains(el)) x.hidden = true; });
+    scope.querySelectorAll('details.fd-band[open]').forEach(x => { if (!x.contains(el)) x.open = false; });
     el.hidden = false;
   };
   window.hotelHTML = function (d) {
