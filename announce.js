@@ -242,7 +242,7 @@
         const rp = radarParts(d);
         const panel = document.createElement('div');
         panel.className = 'card stack fd-panel';
-        panel.innerHTML = '<button class="fd-crewrow" onclick="crewView(\'' + esc2(d.id) + '\')"><span>Crew on flight</span><span class="fd-chev">›</span></button>' + fleetHTML(d) + hotelHTML(d) + bandHTML(d) + logHTML(d) +
+        panel.innerHTML = '<button class="fd-crewrow" onclick="crewView(\'' + esc2(d.id) + '\')"><span>Crew on flight</span><span class="fd-chev">›</span></button>' + fleetHTML(d) + hotelHTML(d) + bandHTML(d) + checklistHTML(d) + gdChecklistHTML(d) + destAnnHTML(d) + (isMeGD(d) ? logHTML(d) : '') +
           '<button class="fd-crewrow" onclick="stationContacts(\'' + esc2([d.origin, d.dest].filter(Boolean).join(' ')) + '\')"><span>Station contacts · ' + esc2([d.origin, d.dest].filter(Boolean).join(' / ')) + '</span><span class="fd-chev">›</span></button>' +
           '<button class="btn fd-ann" onclick="openAnnounceFor(\'' + esc2(d.id) + '\')">Announcements</button>' +
           '<div class="fd-radar"><span class="tr-tag">' + rp.label + '</span><button class="tr-btn" aria-label="Track ' + esc2(rp.no) + '" onclick="radarOpen(\'' + esc2(d.id) + '\')">' + rp.icon + '</button></div>';
@@ -350,6 +350,148 @@
       '<br>Listed cabin ' + n + ' · planned ' + reg + ' · minimum ' + min + ' · est. duty ' + Math.floor(duty / 60) + 'h ' + String(duty % 60).padStart(2, '0') + 'm</div>';
   };
   window.augMode = function (d) { return d && (d.crewMode === 'Augmented' || d.crewMode === 'Un-augmented') ? d.crewMode : ''; };
+  // Business class service, Top5 manual (Band 4 to 7). Source: Business Class Service Process 1-2-1 (30 JUL) and 2-2-2 (02 MAR 2023).
+  // Newer source wins on conflict. BEYOND is a separate programme and is not mixed in here.
+  // Layout (1-2-1 or 2-2-2) comes from fleet.js, which is still to be confirmed against company documents.
+  const BIZ_LAYOUT = { '121': '1-2-1', '222': '2-2-2' };
+  const BIZ_FLOW = [
+    { ph: 'On ground · T5.1 Get Ready', items: ['Cabin preset: water on side panel with label visible', 'Galley: welcome glasses, hot towels with holders, linen coasters, amenity kits, Saudi coffee and dates', 'Toilets: amenities, paper hand towels, cleanliness', 'Guest Director at the door for boarding'], layout: { '222': ['Seat setup: headsets and water'] } },
+    { ph: 'On ground · T5.2 Great to See You', items: ['Greet by name, escort to seat, offer to hang jacket', 'Welcome drink and hot towel (max 2 guests at a time)', 'Self and seat introduction, amenity kit on tray (max 4)', 'Saudi coffee and dates, minimum two rounds'] },
+    { ph: 'On ground · Secure for take-off', items: ['Secure cabin and galley per SAUDIA safety standard', 'Dialogue: "Allow me... for take-off"'] },
+    { ph: 'In flight · T5.3 Drinks & Delicacies', items: ['Present menu and introduce Dine on Demand', 'Take drink order and discuss menu (chef takes orders, min 2 guests per zone)', 'Warmed mixed nuts with first drink', 'Refresh drinks and nuts without waiting to be asked'] },
+    { ph: 'In flight · T5.4 Nourish (per dining service)', items: ['Breakfast, Lunch/Dinner or All Day Dine per the dining service sequence', 'Table set-up: linen, drink at top right, water poured', 'Cross out dish on order form when taken from galley; name dish with open palm', 'Clear dishes main first, near to far; hot towel and chocolate after the meal', 'Meet the GM moment: GD checks satisfaction'] },
+    { ph: 'In flight · T5.5 Unwind', items: ['Distribute immigration documents', 'Offer extra blanket/pillow, then sleep-time water or herbal tea', 'Cabin walk-around every 20 minutes', 'Offer SkySales; offer drink and snack to awake guests at least every 20 minutes', 'Ask if guest wants a meal before landing and the wake-up time'], dep: 'Departure 22:00–04:59: ask if guest will dine in the air or retire straight away; offer turndown to guests who wish to retire' },
+    { ph: 'In flight · T5.6 Revive', items: ['Wake guests by name at their requested time (max twice), then offer juice or tea/coffee', 'Wake-up drink and hot towel, served on the left-hand tray', 'Offer to remove blanket if guest wishes', 'Menu discussion and dining as per the dining service'] },
+    { ph: 'Descent · T5.7 It\'s been Good', items: ['Bid farewells with guest and thank them; check for feedback', 'Return personal belongings', 'Secure and prepare for landing, check personal grooming'] },
+    { ph: 'On ground · T5.8 Return Soon', items: ['Curtains drawn so First guests disembark first, then Business', 'Final goodbyes and hand over to ground staff', 'After all guests disembark: security checks per SAUDIA safety standard', 'GD gathers crew: flight experience, guest feedback, team performance, goals for next sector'] }
+  ];
+  window.bizBandHTML = function (d) {
+    const m = Number(d.minutes) || 0;
+    const x = fleetOf(tailOf(d)) || fleetOf(d.aircraft);
+    const lay = x && x.layout;
+    const head = '<summary><span>Service · Business class</span><small>' + (BIZ_LAYOUT[lay] ? esc2(BIZ_LAYOUT[lay]) + ' layout · ' : '') + 'Top5 Band 4–7</small></summary>';
+    if (m < 241) return '<details class="fd-band">' + head + '<div class="fb-sec"><small class="muted">Business service in the manual covers Band 4 to 7 only (block 04:01 and above).</small></div></details>';
+    if (!BIZ_LAYOUT[lay]) return '<details class="fd-band">' + head + '<div class="fb-sec"><small class="muted">Layout for this aircraft is not confirmed yet, so the business sequence is not shown.</small></div></details>';
+    const flow = BIZ_FLOW.map(p => {
+      const extra = (p.layout && p.layout[lay]) || [];
+      const items = p.items.concat(extra);
+      return '<div class="fb-ph"><b class="ltr">' + esc2(p.ph) + '</b><div class="fb-items">' + items.map(i => esc2(i)).join(' · ') + '</div>' + (p.dep ? '<div class="fb-items"><em>' + esc2(p.dep) + '</em></div>' : '') + '</div>';
+    }).join('');
+    return '<details class="fd-band">' + head + '<div class="fb-sec"><small class="muted">Layout ' + esc2(BIZ_LAYOUT[lay]) + ' from third-party seat maps, pending company confirmation.</small></div>' + flow + '</details>';
+  };
+  (function () { const eco = window.bandHTML; window.bandHTML = function (d) { return (eco ? eco(d) : '') + window.bizBandHTML(d); }; })();
+  // Preflight checklists for each flight, written as short steps in our own words (not the manual text).
+  // Tick state is kept on this device only, per flight. The company checklists and CCOM remain the reference.
+  const CHK_GROUPS = [
+    { id: 'cabin', name: 'Preflight Cabin Checks', items: [
+      'Doors: preflight checks done (mode selectors, gauges, indicators, safety pins and window alignment)',
+      'Jump seat: belt and harness work, seat retracts, reel locks fine',
+      'PA: interphone working at every crew station',
+      'Emergency equipment: all items present and in their correct place, including first aid kits, oxygen, AED, flashlight, ELT, life vests and demo kit',
+      'Seat belt extensions available and in good condition',
+      'Lights: all cabin lighting on full at boarding, kept on for at least 30 minutes (A330, A320, B777)',
+      'Passenger seats: safety cards in every seat, exit seat cards at exit rows, life vests in place',
+      'Stowage compartments, including jump seat areas, working; IFE cables covered',
+      'Floor: carpets in good condition, floor hatches closed and locked where fitted',
+      'Lavatories: smoke detector clear, fire extinguisher flap closed, outside lock working, water shut-off working',
+      'Galley: equipment working, carts and trolleys locked with brakes working, waste carts empty and latched'
+    ] },
+    { id: 'security', name: 'Preflight Security Checks', items: [
+      'Overhead bins, ceiling, coat and emergency equipment areas, magazine racks: checked for hidden items',
+      'Crew seats, crew rest and crew storage areas: checked',
+      'Safety and emergency equipment: nothing swapped for a fake or prohibited item',
+      'Passenger seats, seat pockets, under seats and between seats and walls: checked',
+      'Life vests: 5 to 10 percent of pouches checked at random (vest removed and looked inside)',
+      'Lavatories: racks, drawers, bins, storage and behind mirrors checked',
+      'Galleys: compartments, chillers, carts, ovens and waste bins checked; if a seal is broken or missing, tell the PIC right away',
+      'Search from top to bottom and right to left, then confirm completion to the FAIC'
+    ] }
+  ];
+  const chkKey = (d, g, i) => 'sama-chk-' + d.id + '-' + g + '-' + i;
+  window.chkTick = function (el) { try { localStorage.setItem(el.dataset.k, el.checked ? '1' : '0'); } catch (e) {} };
+  window.checklistHTML = function (d) {
+    if (!d || !isFlight(d)) return '';
+    const groups = CHK_GROUPS.map(g => {
+      const rows = g.items.map((t, i) => {
+        let on = false; try { on = localStorage.getItem(chkKey(d, g.id, i)) === '1'; } catch (e) {}
+        const k = chkKey(d, g.id, i);
+        return '<label class="fb-chk"><input type="checkbox" data-k="' + esc2(k) + '"' + (on ? ' checked' : '') + ' onchange="chkTick(this)"><span>' + esc2(t) + '</span></label>';
+      }).join('');
+      return '<div class="fb-sec"><b>' + esc2(g.name) + '</b>' + rows + '</div>';
+    }).join('');
+    return '<details class="fd-band"><summary><span>Preflight checklists</span><small>Cabin · Security</small></summary>' +
+      '<div class="fb-sec"><small class="muted">Short steps for this flight. The company checklist and CCOM remain the reference.</small></div>' + groups + '</details>';
+  };
+  (function () { const st = document.createElement('style'); st.textContent = '.fb-chk{display:flex;gap:8px;align-items:flex-start;margin-top:6px;font-size:12px;line-height:1.5;color:#dbe7f7}.fb-chk input{margin-top:3px;flex:0 0 auto;accent-color:#3ddc97}'; document.head.appendChild(st); })();
+  // Guest Director checklists. Shown only when the signed-in user is listed as GD on this flight's crew.
+  // Service checklist: every GD flight. USA briefing: only when the destination is a US station (USD in STN).
+  const GD_SERVICE = [
+    { h: 'Prior flight', items: ['Check flight details, aircraft configuration and service type', 'Review cabin crew positions and duties, destination requirements and bulletins', 'Review general declaration and crew names', 'Conduct briefing per CCOM'] },
+    { h: 'Boarding', items: ['Check logbook, water, waste, connectivity and IFE', 'Prepare Business cabin, seats and lavatory (narrow body)', 'Security check completed; cabin temperature 18–29 °C', 'Tell ground staff and PIC the cabin is ready; pass special meals to galley', 'Greet guests at the door; final check with FCM before door close'] },
+    { h: 'Cruise', items: ['Check service techniques before cabin crew start, and supervise all services', 'Introduce yourself to First Suite and Business guests', 'Collect guest feedback and check satisfaction', 'Inbound international to KSA: airspace announcement with FCM; currency declaration; entry cards'] },
+    { h: 'Descent and after landing', items: ['Landing safety video; cabin and galleys secured; tell PIC cabin ready', 'Farewell at the door; collect headsets and menu cards', 'Walk the cabin for belongings; collect crew feedback', 'Submit flight report with guest and crew feedback in CARE'] }
+  ];
+  const GD_USA = { h: 'Pre-flight briefing (USA sector, 12 min)', items: [
+    'Introduction (2 min): welcome crew, language, flight details, aircraft and sector, working positions and emergency duties, announcements, CARE operational info',
+    'Safety (5 min): crew duties and rest; normal door operation (only assigned crew operate doors); essential emergency procedure; emergency equipment ready; security (pre-flight check, hijack/bomb, unruly guest); cabin logbook; customs, immigration and security rules; bulletins acknowledged',
+    'Hospitality (3 min): warm greetings; VIP list and non-serviceable items; service bulletins; guest handling; journey plan (band, meals, dine any time); guest checks; wake-up protocol; farewell; professional appearance',
+    'Goals (2 min): ask crew about challenges; set goals for guest needs (elderly guests, lavatory checks on long flights, transit guests needing meal and IFE help)'
+  ] };
+  const gdKey = (d, g, i) => 'sama-gd-' + d.id + '-' + g + '-' + i;
+  // Is the signed-in user listed as GD on this flight? Matches the crew line "GD · NAME · ID" by name tokens.
+  function isMeGD(d) {
+    const me = String((S.prefs && S.prefs.name) || '').trim().toLowerCase().split(/\s+/).filter(Boolean).sort().join(' ');
+    if (!me) return false;
+    return String(d.crew || '').split('\n').some(l => {
+      const p = l.split('·').map(s => s.trim());
+      return p[0] === 'GD' && p[1] && p[1].toLowerCase().split(/\s+/).filter(Boolean).sort().join(' ') === me;
+    });
+  }
+  const isUSStation = code => !!(window.STN && window.STN[code] && window.STN[code][2] === 'USD');
+  window.gdChecklistHTML = function (d) {
+    if (!d || !isFlight(d) || !isMeGD(d)) return '';
+    const groups = GD_SERVICE.map((g, gi) => ({ id: 's' + gi, h: g.h, items: g.items }));
+    if (isUSStation(d.dest)) groups.push({ id: 'usa', h: GD_USA.h, items: GD_USA.items });
+    const body = groups.map(g => {
+      const rows = g.items.map((t, i) => {
+        const k = gdKey(d, g.id, i);
+        let on = false; try { on = localStorage.getItem(k) === '1'; } catch (e) {}
+        return '<label class="fb-chk"><input type="checkbox" data-k="' + esc2(k) + '"' + (on ? ' checked' : '') + ' onchange="chkTick(this)"><span>' + esc2(t) + '</span></label>';
+      }).join('');
+      return '<div class="fb-sec"><b>' + esc2(g.h) + '</b>' + rows + '</div>';
+    }).join('');
+    return '<details class="fd-band"><summary><span>Guest Director checklists</span><small>' + (isUSStation(d.dest) ? 'Service · USA briefing' : 'Service') + '</small></summary>' + body + '</details>';
+  };
+  // Destination-specific announcements (from the announcement library). Shown inside a flight only when it flies to that destination.
+  // Rules follow each script's own condition: Toronto landing (YYZ); currency to Qatar (QAR) / UAE (AED) / Singapore arrival (SIN);
+  // KSA-inbound international: currency declaration, entry cards, Entering KSA airspace; any flight landing in KSA: no-smoking at KSA airports.
+  window.destAnnHTML = function (d) {
+    if (!d || !isFlight(d)) return '';
+    const stn = window.STN || {};
+    const cur = c => (stn[c] && stn[c][2]) || '';
+    const ksaIn = cur(d.dest) === 'SAR' && cur(d.origin) !== 'SAR';
+    const want = it => {
+      const t = it.en || '';
+      if (it.dest) return cur(d.dest) === it.dest;
+      if (/^Landing announcement – Toronto/.test(t)) return d.dest === 'YYZ';
+      if (/^Currency declaration – flights to Qatar/.test(t)) return cur(d.dest) === 'QAR';
+      if (/^Currency declaration – flights to UAE/.test(t)) return cur(d.dest) === 'AED';
+      if (/^Currency declaration – flights to KSA/.test(t)) return ksaIn;
+      if (/^Entry cards \(international flights to KSA\)/.test(t)) return ksaIn;
+      if (/^Entering KSA airspace/.test(t)) return ksaIn;
+      if (/^No smoking policy – KSA airports/.test(t)) return cur(d.dest) === 'SAR';
+      if (/^Singapore – arrival card/.test(t)) return d.dest === 'SIN';
+      return false;
+    };
+    const items = [];
+    (window.ANN_SECTIONS || []).forEach(sec => sec[1].forEach(it => { if (want(it)) items.push({ sec: sec[0], it }); }));
+    if (!items.length) return '';
+    return '<details class="fd-band"><summary><span>Destination announcements</span><small>' + items.length + '</small></summary>' +
+      items.map(x => '<details class="an-dest"><summary><b>' + esc2(x.it.en) + '</b><span class="an-ar">' + esc2(x.it.ar || '') + '</span>' +
+        '<span class="an-tag">' + esc2(x.it.when || '') + '</span></summary>' +
+        '<div class="an-txt">' + (x.it.note ? esc2(x.it.note) : '<span class="muted">—</span>') + '</div>' +
+        (x.it.at ? '<div class="an-ar-body" dir="rtl">' + esc2(x.it.at) + '</div>' : '') + '</details>').join('') + '</details>';
+  };
   window.fleetHTML = function (d) {
     const x = fleetOf(tailOf(d)) || fleetOf(d.aircraft); const t = tailOf(d); const m = Number(d.minutes) || 0;
     const aug = d.crewMode === 'Augmented';
