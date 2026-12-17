@@ -78,7 +78,8 @@
     '.an-dest summary{display:block;line-height:1.4}.an-dest summary>b{display:block;font-size:16px;font-weight:700;color:#f2f6fc}.an-dest summary .an-ar{display:block;direction:rtl;text-align:right;font-size:15px;margin-top:4px;color:#b9c8dd}.an-dest summary .an-tag{display:block;margin-top:6px;font-size:12px;color:#8fa3c2}.an-dest .an-txt{font-size:14px;line-height:1.5;margin-top:8px}' +
     '.an-chips2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}.an-chip2{text-align:start;padding:10px;border-radius:12px;border:1px solid rgba(120,230,180,.25);background:rgba(255,255,255,.04);color:#f2f6fc;font-size:13px;font-weight:600;line-height:1.3;font-family:inherit}.an-chip2 small{display:block;color:#8fa3c2;font-weight:400;margin-top:3px;font-size:11px}' +
     'html body .an-chips2{grid-template-columns:1fr!important;gap:6px!important}html body .an-chip2{display:block!important;width:100%!important;height:auto!important;min-height:0!important;aspect-ratio:auto!important;border-radius:14px!important;padding:12px 34px 12px 14px!important;position:relative!important;text-align:start!important;background:rgba(255,255,255,.05)!important;box-shadow:none!important;font-size:15px!important;line-height:1.35!important}html body .an-chip2::after{content:"›";position:absolute;inset-inline-end:14px;top:50%;transform:translateY(-50%);font-size:22px;color:#8fa3c2}html body .an-chip2 small{font-size:12px!important}' +
-    'html body .hot-chip{display:flex!important;align-items:center;gap:12px;width:100%!important;margin-top:8px;padding:12px 14px!important;border-radius:14px!important;border:1px solid rgba(120,230,180,.2)!important;background:rgba(255,255,255,.05)!important;color:#f2f6fc!important;text-align:start!important;font-family:inherit;box-shadow:none!important;height:auto!important}.hot-ic{font-size:22px}.hot-t{flex:1;display:flex;flex-direction:column;min-width:0}.hot-t b{font-size:15px}.hot-t small{color:#8fa3c2;font-size:12px;margin-top:2px}.hot-go{color:#8fa3c2;font-size:22px}.hot-addr{color:#b9c8dd;font-size:14px;line-height:1.5;margin-bottom:10px}.hot-tags{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.hot-tags span{font-size:12px;padding:4px 10px;border-radius:999px;background:rgba(61,220,151,.14);color:#8fe6c0}';
+    'html body .hot-chip{display:flex!important;align-items:center;gap:12px;width:100%!important;margin-top:8px;padding:12px 14px!important;border-radius:14px!important;border:1px solid rgba(120,230,180,.2)!important;background:rgba(255,255,255,.05)!important;color:#f2f6fc!important;text-align:start!important;font-family:inherit;box-shadow:none!important;height:auto!important}.hot-ic{font-size:22px}.hot-t{flex:1;display:flex;flex-direction:column;min-width:0}.hot-t b{font-size:15px}.hot-t small{color:#8fa3c2;font-size:12px;margin-top:2px}.hot-go{color:#8fa3c2;font-size:22px}.hot-addr{color:#b9c8dd;font-size:14px;line-height:1.5;margin-bottom:10px}.hot-tags{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.hot-tags span{font-size:12px;padding:4px 10px;border-radius:999px;background:rgba(61,220,151,.14);color:#8fe6c0}' +
+    'html body .fd-panel .fd-crew-green{background:linear-gradient(135deg,#3ddc97 0%,#1fbf7a 100%)!important;color:#03121f!important;border:0!important;border-radius:14px!important;font-weight:800!important;margin:4px 0}html body .fd-crew-green span{color:#03121f!important}html body .fd-crew-green .fd-chev{color:#03121f!important}';
   document.head.appendChild(st);
 
   // Arabic welcome script (FAIC version, company file), filled from the roster.
@@ -246,7 +247,7 @@
         const rp = radarParts(d);
         const panel = document.createElement('div');
         panel.className = 'card stack fd-panel';
-        panel.innerHTML = '<button class="fd-crewrow" onclick="crewView(\'' + esc2(d.id) + '\')"><span>Crew on flight</span><span class="fd-chev">›</span></button>' + fleetHTML(d) + hotelHTML(d) + bandHTML(d) + checklistHTML(d) + gdChecklistHTML(d) + destAnnHTML(d) + (isMeGD(d) ? logHTML(d) : '') +
+        panel.innerHTML = '<button class="fd-crewrow fd-crew-green" onclick="crewView(\'' + esc2(d.id) + '\')"><span>Crew on flight</span><span class="fd-chev">›</span></button>' + fleetHTML(d) + hotelHTML(d) + bandHTML(d) + checklistHTML(d) + gdChecklistHTML(d) + destAnnHTML(d) + (isMeGD(d) ? logHTML(d) : '') +
           '<button class="fd-crewrow" onclick="stationContacts(\'' + esc2([d.origin, d.dest].filter(Boolean).join(' ')) + '\')"><span>Station contacts · ' + esc2([d.origin, d.dest].filter(Boolean).join(' / ')) + '</span><span class="fd-chev">›</span></button>' +
           '<button class="btn fd-ann" onclick="openAnnounceFor(\'' + esc2(d.id) + '\')">Announcements</button>' +
 
@@ -257,14 +258,8 @@
       // Leftovers from the old flight view: live-tracking card (removed on request) and stray text such as "undefined".
       body.querySelectorAll('#trres').forEach(el => { const c = el.closest('.card'); if (c && !c.closest('.fd-panel')) c.remove(); });
       Array.from(body.childNodes).forEach(n => { if (n.nodeType === 3 && n.textContent.trim() === 'undefined') n.remove(); });
-      // Old flight-info pieces (aircraft pill, hotel/notes card) move behind one Flight info button.
-      const infoEls = Array.from(body.querySelectorAll('.fd-float, .fd-oldinfo')).filter(el => !el.closest('.fd-panel'));
-      if (infoEls.length) {
-        window.FD_INFO = infoEls.map(el => el.outerHTML).join('');
-        infoEls.forEach(el => el.remove());
-        const pnl = body.querySelector('.fd-panel');
-        if (pnl && !pnl.querySelector('.fd-info-btn')) pnl.insertAdjacentHTML('beforeend', '<button class="fd-crewrow fd-info-btn" onclick="fdInfoOpen()"><span>Flight info</span><span class="fd-chev">›</span></button>');
-      }
+      // Old flight-info pieces (aircraft pill, hotel/notes card) removed on request.
+      body.querySelectorAll('.fd-float, .fd-oldinfo').forEach(el => { if (!el.closest('.fd-panel')) el.remove(); });
     } catch (e) {}
     return r;
   };
@@ -501,7 +496,6 @@
       (it.at ? '<div class="an-ar-body" dir="rtl">' + esc2(it.at) + '</div>' : ''));
   };
   // Count of destination announcements for a flight (shown as a badge on the flight card).
-  window.fdInfoOpen = function () { modal('Flight info', window.FD_INFO || ''); };
   window.destAnnCount = function (d) { const h = window.destAnnHTML ? window.destAnnHTML(d) : ''; return (h.match(/an-chip2"/g) || []).length; };
   window.fleetHTML = function (d) {
     const x = fleetOf(tailOf(d)) || fleetOf(d.aircraft); const t = tailOf(d); const m = Number(d.minutes) || 0;
@@ -509,12 +503,15 @@
     const hm2 = v => Math.floor(v / 60) + 'h ' + String(v % 60).padStart(2, '0') + 'm';
     if (!x) return '<div class="fd-band fd-info"><div class="fb-kit-h">Fleet info · ' + esc2(t || '—') + '</div><small class="muted">No fleet data for this tail yet.</small></div>';
     const crew = aug ? row2('Crew (augmented, Full / Min)', x.aug.full + ' / ' + x.aug.min) : row2('Crew (Dom / Intl / Min)', x.crew.dom + ' / ' + x.crew.intl + ' / ' + x.crew.min);
-    return '<div class="fd-band fd-info"><div class="fb-kit-h">Fleet info · ' + esc2(t || '—') + ' · ' + esc2(x.code) + '</div>' +
-      row2('Block', hm2(m)) + row2('Max duty (CCOM Table A)', aug ? '20 h (only with takeoff/landing outside KSA), else 18 h' : '14 h') + crew +
+    window.FLEET_DETAIL = row2('Block', hm2(m)) + row2('Max duty (CCOM Table A)', aug ? '20 h (only with takeoff/landing outside KSA), else 18 h' : '14 h') + crew +
       row2('Aircraft', esc2(x.model)) + row2('Business / Economy', (x.B || '—') + ' / ' + (x.Y || '—')) +
       row2('Connectivity · Streaming', yn(x.conn) + ' · ' + yn(x.stream)) + row2('Entertainment', esc2(x.ife)) +
-      row2('Jump seats · Lavs · Galleys', x.jump + ' · ' + x.lav + ' · ' + x.galley) + '</div>';
+      row2('Jump seats · Lavs · Galleys', x.jump + ' · ' + x.lav + ' · ' + x.galley);
+    window.FLEET_TITLE = 'Fleet info · ' + (t || '—') + ' · ' + x.code;
+    return '<div class="fd-band fd-info"><div class="fb-kit-h">Fleet info · ' + esc2(t || '—') + ' · ' + esc2(x.code) + '</div>' +
+      '<button class="hot-chip" onclick="fleetOpen()"><span class="hot-ic">✈️</span><span class="hot-t"><b>' + esc2(x.model) + '</b><small>' + esc2(t || '—') + ' · ' + esc2(x.code) + '</small></span><span class="hot-go">›</span></button></div>';
   };
+  window.fleetOpen = function () { modal(window.FLEET_TITLE || 'Fleet info', '<div class="fd-info">' + (window.FLEET_DETAIL || '') + '</div>'); };
   window.openFleet = function () {
     const fam = {};
     (window.FLEET_TYPES || []).forEach(x => { (fam[x.fam] = fam[x.fam] || []).push(x); });
