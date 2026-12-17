@@ -13,7 +13,7 @@
   const EN = { JED: 'Jeddah', RUH: 'Riyadh', MED: 'Madinah', DMM: 'Dammam', TIF: 'Taif', AHB: 'Abha', GIZ: 'Jazan', TUU: 'Tabuk', EAM: 'Najran', AJF: 'Al-Jouf', ELQ: 'Qassim', HAS: 'Hail', ABT: 'Al-Baha', YNB: 'Yanbu', LHR: 'London Heathrow', CAI: 'Cairo', CAN: 'Guangzhou', IST: 'Istanbul', JFK: 'New York JFK', CDG: 'Paris CDG', DXB: 'Dubai', ATH: 'Athens', BKK: 'Bangkok', CGK: 'Jakarta', FCO: 'Rome', MNL: 'Manila', KUL: 'Kuala Lumpur' };
   const CUR = { 'Asia/Riyadh': 'SAR', 'Europe/London': 'GBP', 'Africa/Cairo': 'EGP', 'Asia/Shanghai': 'CNY', 'Europe/Istanbul': 'TRY', 'America/New_York': 'USD', 'Europe/Paris': 'EUR', 'Asia/Dubai': 'AED', 'Europe/Athens': 'EUR', 'Asia/Bangkok': 'THB', 'Asia/Jakarta': 'IDR', 'Europe/Rome': 'EUR', 'Asia/Manila': 'PHP', 'Asia/Kuala_Lumpur': 'MYR' };
 
-  const tzOf = code => (typeof airport !== 'undefined' && airport[code]) ? airport[code][1] : '';
+  const tzOf = code => (window.tzOf && window.tzOf(code)) || ((typeof airport !== 'undefined' && airport[code]) ? airport[code][1] : '');
   const isDomestic = d => KSA.has(d.origin) && KSA.has(d.dest);
   const cityOf = code => EN[code] || code;
   // Arabic city names for the station list (English city -> Arabic). Used in Arabic announcement text.
@@ -368,7 +368,9 @@
     }).join('');
     const tourist = '<details class="fd-band"><summary><span>YC · Band ' + B.id + '</span><small>' + esc2(B.name) + ' · ' + esc2(B.range) + '</small></summary>' + ground + dests + '<div class="fb-sec"><b>After take-off</b></div>' + ph + '</details>';
     const premium = '<details class="fd-band"><summary><span>PC</span><small>' + esc2(TT('Business bands not added yet', 'بيانات البريميوم ما أضيفت بعد')) + '</small></summary><div class="fb-sec"><div>' + esc2(TT('Business service bands need the company Bandings table. Once added, the sequences for this block time and service type appear here.', 'جداول خدمة الأعمال تحتاج جدول Bandings من الشركة. بعد إضافته تظهر هنا السيكونس حسب وقت الإقلاع ونوع الخدمة.')) + '</div></div></details>';
-    return tourist + premium;
+    const svcItems = ((window.ANN_SECTIONS || []).find(x => x[0] === 'Service and internet') || [0, []])[1].filter(it => it.svc && (!it.snf || isSNFMe(d)) && /^7/.test(String(d.equipment || d.aircraft || '')) && Number(B.id) >= 2);
+    const pcBody = svcItems.length ? svcItems.map(it => '<div class="fb-sec"><b>' + esc2(it.en) + '</b><div class="small muted">' + esc2(it.note || '') + '</div><div class="an-ar-body" dir="rtl">' + esc2(it.at || '') + '</div></div>').join('') : '<div class="fb-sec"><div>' + esc2(TT('Business service bands need the company Bandings table.', 'جداول خدمة الأعمال تحتاج جدول Bandings من الشركة.')) + '</div></div>';
+    return '<details class="fd-band"><summary><span>🍽 Service</span><small>YC · PC</small></summary>' + tourist + '<details class="fd-band"><summary><span>PC · Business &amp; First</span><small>' + esc2('Band 2+') + '</small></summary>' + pcBody + '</details></details>';
   };
   (function () { const st = document.createElement('style'); st.textContent = '.fd-band{background:#ffffff08;border:1px solid rgba(120,230,180,.14);border-radius:14px;padding:10px 12px;margin-top:8px}.fd-band summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-weight:700;font-size:15px}.fd-band summary::-webkit-details-marker{display:none}.fd-band summary small{color:#9fb6d8;font-weight:600;font-size:12px}.fb-sec{margin-top:10px;font-size:13px}.fb-sec b{color:#8fe6c0}.fb-dest{color:#9fb6d8;line-height:1.7;font-size:12px}.fb-dest b{color:#fde68a}.fb-ph{margin-top:8px;font-size:13px}.fb-ph > b{color:#6fc8ff}.fb-ph > span{color:#c4b5fd;font-weight:700}.fb-items{color:#dbe7f7;line-height:1.6;font-size:12px;margin-top:2px}.fb-now{border:1px solid #3ddc97;border-radius:12px;padding:8px 10px;background:#3ddc9714}.fb-now em{color:#3ddc97;font-style:normal;font-size:12px;font-weight:700}.fb-setup{margin-top:6px;font-size:12px;color:#8fe6c0}.fb-setup b{color:#8fe6c0}.fb-kit{margin-top:8px;display:grid;gap:6px}.fb-kit-h{font-size:12px;font-weight:800;color:#8fe6c0;letter-spacing:.04em}.fb-tile{display:flex;gap:10px;align-items:center;padding:8px 10px;border-radius:12px;background:#0b1a1c;border:1px solid #3ddc9733;color:#3ddc97}.fb-kit-img{width:72px;height:54px;object-fit:cover;border-radius:10px;flex:0 0 auto}.fb-tile b{display:block;color:#eafff5;font-size:13px}.fb-tile small{display:block;color:#9fd8bd;font-size:11px;line-height:1.4}'; document.head.appendChild(st); })();
   // Shared aircraft logbook: every signed-in crew member sees and can add open defects for the tail
@@ -479,6 +481,18 @@
   ] };
   const gdKey = (d, g, i) => 'sama-gd-' + d.id + '-' + g + '-' + i;
   // Is the signed-in user listed as GD on this flight? Matches the crew line "GD · NAME · ID" by name tokens.
+  // Is the signed-in user listed as SNF on this flight? Same name match as the GD check.
+  function isSNFMe(d) {
+    const toks = x => String(x || '').toLowerCase().replace(/[^\p{L}\s]/gu, ' ').split(/\s+/).filter(t => t.length > 1);
+    const me = toks((S.prefs && S.prefs.name) || '');
+    if (!me.length) return false;
+    return String(d.crew || '').split('\n').some(l => {
+      const p = l.split('·').map(x => x.trim());
+      if (p[0] !== 'SNF' || !p[1]) return false;
+      const n = toks(p[1]), shared = n.filter(t => me.includes(t)).length;
+      return shared > 0 && shared >= Math.min(2, n.length, me.length);
+    });
+  }
   function isMeGD(d) {
     const toks = x => String(x || '').toLowerCase().replace(/[^\p{L}\s]/gu, ' ').split(/\s+/).filter(t => t.length > 1);
     const me = toks((S.prefs && S.prefs.name) || '');
@@ -537,9 +551,53 @@
     const gd = gdFirstName();
     if (gd) out = out.replace(/\(Guest Director name\)|\(Guest Director First Name\)|\[Guest Director First Name\]|\(اسم مدير\/مديرة المقصورة\)/g, gd);
     const ap = ar ? arApName(d.dest) : apName(d.dest), city = ar ? arCity(d.dest) : cityOf(d.dest);
+    if (ar) out = out.split('(اسم المطار)').join(arApName(d.dest)); else out = out.split('(airport name)').join(apName(d.dest));
     if (ap && city) out = ar ? out.replace("في مدينة (......)", "في مطار " + ap + " في مدينة " + city) : out.replace("land in (city name)", "land at " + ap + " in " + city);
     return out;
   };
+  // Announcements added from the company PA pages: before landing, after landing, code shares, service and internet.
+  // Filters: always (every flight), dests (arrival station), route (KSA to a station), flights (flight numbers), boeing (Boeing only).
+  const NEW_SECTIONS = [
+    ["Before landing", [
+      { t: 'FAIC', en: 'Pre-top of descent (10 minutes before top of descent)', ar: 'قبل بدء النزول (قبل 10 دقائق من نقطة بدء النزول)', when: 'Made 10 minutes before top of descent.',
+        note: 'Dear guests, we have started our descent into (airport name). In preparation for landing, please place your hand luggage in the overhead stowage compartment or under the seat in front of you. Ensure that your seatback is upright, your tray table and remote control are stowed, and your window blinds are open. Guests seated at emergency exit and front row seats are reminded to keep the area clear of all items. Electronic devices and mobile phones must now be in flight mode. If you wish to use the washroom, you may do so now. Once the seatbelt sign is switched on, please return to your seat and remain seated with your seat belt fastened. All washrooms will be locked, and our cabin crew will pass through shortly to ensure the cabin is secured for landing. Thank you for your cooperation.',
+        at: 'ضيوفنا الأعزاء، بدأنا الآن مرحلة النزول التدريجي باتجاه (اسم المطار). استعداداً للهبوط، نرجو التكرم بوضع الحقائب اليدوية في الخزائن العلوية أو أسفل المقعد أمامكم، والتأكد من إعادة ظهر المقعد إلى وضعه الصحيح، وإغلاق طاولة الطعام وحفظ جهاز التحكم في مكانه المخصص، مع إبقاء ستائر النوافذ مفتوحة. كما نود تذكير الضيوف الجالسين في صفوف مخارج الطوارئ والصفوف الأمامية بضرورة إبقاء المنطقة المحيطة بالمقاعد خالية من جميع الأغراض. ويجب الآن وضع جميع الأجهزة الإلكترونية والهواتف المحمولة في وضع الطيران. وفي حال رغبتكم باستخدام دورات المياه، نرجو القيام بذلك الآن. وعند تشغيل إشارة ربط الأحزمة، نأمل منكم العودة إلى مقاعدكم وربط أحزمتكم. وسيتم إغلاق جميع دورات المياه، كما سيقوم طاقم المقصورة بجولة قصيرة للتأكد من جاهزية المقصورة للهبوط. شكراً لتعاونكم.' },
+      { t: 'FAIC', en: 'Seatbelt sign ON (20,000 ft / 20 minutes before arrival)', ar: 'تشغيل إشارة ربط الأحزمة (20,000 قدم / قبل الوصول بـ 20 دقيقة)', when: 'At 20,000 ft, 20 minutes before arrival.',
+        note: 'Dear guests, the seatbelt sign is now on. Please return to your seat and fasten your seatbelt.', at: 'ضيوفنا الأعزاء، تم الآن تشغيل إشارة ربط الأحزمة، نرجو منكم العودة إلى مقاعدكم والتأكد من ربط أحزمة المقاعد.' }
+    ]],
+    ["After landing", [
+      { t: 'REF', en: 'Landing video (outbound flights to USA: LAX, IAD, JFK)', ar: 'فيديو الوصول (الرحلات المتجهة لأمريكا)', when: 'Played manually by FAIC from the IFE system before landing, after the seatbelt sign ON landing video. File by arrival station: LAX_ArrivalVideo, IAD_ArrivalVideo, JFK_ArrivalVideo. PA volume not to exceed 30%.', dests: ['LAX', 'IAD', 'JFK'],
+        note: 'Landing video, played manually from the IFE system by FAIC. Arrival file: LAX_ArrivalVideo / IAD_ArrivalVideo / JFK_ArrivalVideo. PA volume shall not exceed 30%.', at: 'فيديو الوصول يُشغَّل يدوياً من نظام الترفيه بواسطة المضيف الأول (FAIC) قبل الهبوط، بعد تشغيل إشارة ربط الأحزمة. ملف الوصول حسب المحطة: LAX / IAD / JFK. مستوى صوت الإعلانات لا يتجاوز 30%.' },
+      { t: 'FAIC', en: 'Transit arrival (added to the landing announcement)', ar: 'الرحلات المواصلة (يضاف للإعلان السابق)', when: 'Transit flights only. Added to the landing announcement.',
+        note: 'If you are continuing your journey to the next station, kindly note our ground time is approximately one hour.', at: 'ضيوفنا الأعزاء، المواصلين سفرهم معنا، سوف تكون مدة توقفنا في هذه المحطة حوالي الساعة. وشكراً.' }
+    ]],
+    ["Code share", [
+      { t: 'FAIC', en: 'Code share – China Southern (SV882, SV883, SV884, SV885, SV594, SV595, SV552, SV597)', ar: 'الرمز المشترك – China Southern', when: 'Made by cabin crew immediately after the welcome announcement, on these flight numbers only.', flights: '^SV\\s*(882|883|884|885|594|595|552|597)$',
+        note: 'SAUDIA is proud to announce that this flight is operated under a code sharing agreement with China Southern Airlines.', at: 'تفخر السعودية بإعلان اتفاقية الرمز المشترك مع (China Southern Airlines) لتشغيل هذه الرحلة.' },
+      { t: 'FAIC', en: 'Code share – Air France (JED/RUH – CDG)', ar: 'الرمز المشترك – Air France', when: 'Immediately after the welcome announcement, on flights between KSA (JED/RUH) and Paris (CDG).', route: ['CDG'],
+        note: 'SAUDIA is proud to announce that this flight is operated under a code sharing agreement with Air France.', at: 'تفخر السعودية بإعلان اتفاقية الرمز المشترك مع (Air France) لتشغيل هذه الرحلة.' },
+      { t: 'FAIC', en: 'Code share – Alitalia (JED/RUH – MXP/FCO)', ar: 'الرمز المشترك – Alitalia', when: 'Immediately after the welcome announcement, on flights between KSA (JED/RUH) and Milan (MXP) or Rome (FCO).', route: ['MXP', 'FCO'],
+        note: 'SAUDIA is proud to announce that this flight is operated under a code sharing agreement with Alitalia.', at: 'تفخر السعودية بإعلان اتفاقية الرمز المشترك مع (Alitalia) لتشغيل هذه الرحلة.' },
+      { t: 'FAIC', en: 'Code share – Air Europa (JED/RUH – MAD)', ar: 'الرمز المشترك – Air Europa', when: 'Immediately after the welcome announcement, on flights between KSA (JED/RUH) and Madrid (MAD).', route: ['MAD'],
+        note: 'SAUDIA is proud to announce that this flight is operated under a code sharing agreement with Air Europa.', at: 'تفخر السعودية بإعلان اتفاقية الرمز المشترك مع (Air Europa) لتشغيل هذه الرحلة.' },
+      { t: 'FAIC', en: 'Code share – Kenya Airways (JED/RUH – NBO)', ar: 'الرمز المشترك – Kenya Airways', when: 'Immediately after the welcome announcement, on flights between KSA (JED/RUH) and Nairobi (NBO).', route: ['NBO'],
+        note: 'SAUDIA is proud to announce that this flight is operated under a code sharing agreement with Kenya Airways.', at: 'تفخر السعودية بإعلان اتفاقية الرمز المشترك مع (Kenya Airways) لتشغيل هذه الرحلة.' }
+    ]],
+    ["Service and internet", [
+      { t: 'FAIC', en: 'High-speed internet activation', ar: 'تفعيل الإنترنت عالي السرعة', when: 'Made by FAIC after the connectivity validation procedure is completed. Aircraft on the high-speed Wi-Fi list only.', netTails: true,
+        note: 'Dear guests, we are proud to announce that Saudia\u2019s new high-speed Wi-Fi experience is now available on board this aircraft. This is the most advanced in-flight Wi-Fi in the Kingdom, bringing a new level of connectivity to your journey. Stay connected, stream, and browse seamlessly throughout your flight. As part of this experience, Saudia is offering this service complimentary for all guests. Welcome to a new standard of connectivity in the sky. We hope you enjoy, and thank you for flying with Saudia.',
+        at: 'نفخر بالإعلان عن إتاحة تجربة الإنترنت عالي السرعة الجديدة من السعودية على متن هذه الطائرة، وهي أحدث تقنيات الإنترنت على متن الطائرات في المملكة. يمكنكم الآن البقاء على اتصال، وبث المحتوى، وتصفح الإنترنت بكل سلاسة طوال رحلتكم. وكجزء من هذه التجربة، تتيح السعودية هذه الخدمة مجاناً لجميع الضيوف. مرحباً بكم في معيار جديد للاتصال في الأجواء. نتمنى لكم رحلة ممتعة، وشكراً لطيرانكم مع السعودية.' },
+      { t: 'FAIC', en: 'Premium cabin service after take-off (Boeing, category 2 and above)', ar: 'إعلان درجة الضيافة بعد الإقلاع (طائرات بوينغ، رحلات الفئة 2 وما فوق)', when: 'Made by senior GD or qualified cabin crew after the captain turns off the seatbelt sign. Boeing, band 2 and above. SNF only. English translated, verify.', boeing: true, svc: true, snf: true,
+        note: 'Dear guests, for your comfort, please ensure your mobile devices are set to silent mode or used with headphones at all times to maintain a peaceful cabin.', at: 'ضيوفنا الأعزاء، من أجل راحتكم، يرجى التأكد من ضبط أجهزتكم المحمولة على الوضع الصامت أو استخدامها مع سماعات في جميع الأوقات للحفاظ على هدوء المقصورة.' },
+      { t: 'FAIC', en: 'Meal service – one meal', ar: 'خدمة الطعام – وجبة واحدة', when: 'Choose by the number of meals served on board. Boeing flights only. English translated, verify.', boeing: true, svc: true,
+        note: 'We will soon begin meal service, which includes [breakfast / lunch / dinner / light meal service]. Our cabin crew are pleased to offer the available options during the service.', at: 'سنبدأ قريباً خدمة الطعام، والتي تشمل وجبة [الإفطار / الغداء / العشاء / خدمة الوجبات الخفيفة]. ويُسعد ملاحي المقصورة تقديم الخيارات المتاحة أثناء الخدمة.' },
+      { t: 'FAIC', en: 'Meal service – two meals', ar: 'خدمة الطعام – وجبتان', when: 'Choose by the number of meals served on board. Boeing flights only. English translated, verify.', boeing: true, svc: true,
+        note: 'We will soon begin meal service, which includes [breakfast / lunch / dinner / light meal service], followed by a [breakfast / lunch / dinner / light meal service] before landing. Our cabin crew are pleased to offer the available options during the service.', at: 'سنبدأ قريباً خدمة الطعام، والتي تشمل وجبة [الإفطار / الغداء / العشاء / خدمة الوجبات الخفيفة]، تليها وجبة [الإفطار / الغداء / العشاء / خدمة الوجبات الخفيفة] قبل الهبوط. ويُسعد ملاحي المقصورة تقديم الخيارات المتاحة أثناء الخدمة.' },
+      { t: 'FAIC', en: 'Meal service – three meals', ar: 'خدمة الطعام – ثلاث وجبات', when: 'Choose by the number of meals served on board. Boeing flights only. English translated, verify.', boeing: true, svc: true,
+        note: 'We will soon begin meal service, which includes [breakfast / lunch / dinner / light meal service], followed by a [breakfast / lunch / dinner / light meal service], and ending with a [breakfast / lunch / dinner / light meal service] before landing. Our cabin crew are pleased to offer the available options during the service.', at: 'سنبدأ قريباً خدمة الطعام، والتي تشمل وجبة [الإفطار / الغداء / العشاء / خدمة الوجبات الخفيفة]، تليها وجبة [الإفطار / الغداء / العشاء / خدمة الوجبات الخفيفة]، وتنتهي بوجبة [الإفطار / الغداء / العشاء / خدمة الوجبات الخفيفة] قبل الهبوط. ويُسعد ملاحي المقصورة تقديم الخيارات المتاحة أثناء الخدمة.' }
+    ]]
+  ];
+  if (window.ANN_SECTIONS && !window.ANN_SECTIONS.some(s => s[0] === 'Before landing')) window.ANN_SECTIONS = window.ANN_SECTIONS.concat(NEW_SECTIONS);
   window.destAnnHTML = function (d) {
     if (!d || !isFlight(d)) return '';
     const stn = window.STN || {};
@@ -547,6 +605,12 @@
     const ksaIn = cur(d.dest) === 'SAR' && cur(d.origin) !== 'SAR';
     const want = it => {
       const t = it.en || '';
+      if (it.netTails) return !!(window.hsWifi && window.hsWifi(d));
+      if (it.hidden || it.svc) return false;
+      if (it.dests) return it.dests.includes(d.dest);
+      if (it.flights) return new RegExp(it.flights).test(String(d.no || '').trim().toUpperCase());
+      if (it.route) { const KSA = ['JED', 'RUH'], r = it.route; return (r.includes(d.dest) && KSA.includes(d.origin)) || (r.includes(d.origin) && KSA.includes(d.dest)); }
+      if (it.boeing) return /^7/.test(String(d.equipment || d.aircraft || ''));
       if (it.dest) return cur(d.dest) === it.dest;
       if (/^Landing announcement – Toronto/.test(t)) return d.dest === 'YYZ';
       if (/^Currency declaration – flights to Qatar/.test(t)) return cur(d.dest) === 'QAR';
