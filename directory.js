@@ -88,7 +88,7 @@
   const mails = s => mailList(s).map(m => '<span class="dir-mail">' + esc3(m) + '</span>').join('<br>');
   // Call: first dialable office or mobile number. Email: Outlook web compose (opens Outlook, not Gmail).
   const callBtn = r => { const t = [r[6], r[7]].join('/').split('/').map(x => x.trim()).find(x => x.replace(/[^\d+]/g, '').length > 5 && !/AVAYA/i.test(x)); return t ? '<a class="dir-btn" href="tel:' + esc3(t.replace(/[^\d+]/g, '')) + '">📞 Call</a>' : ''; };
-  const mailBtn = r => { const l = mailList(r[8]); return l.length ? '<a class="dir-btn" target="_blank" rel="noopener" href="https://outlook.office.com/mail/deeplink/compose?to=' + encodeURIComponent(l.join(';')) + '">✉️ Email (Outlook)</a>' : ''; };
+  const mailBtn = r => { const l = mailList(r[8]); return l.length ? '<a class="dir-btn" href="ms-outlook://compose?to=' + encodeURIComponent(l.join(';')) + '">✉️ Email (Outlook)</a>' : ''; };
 
   let scope = 'intl';
   const DOM = []; // domestic contacts (Riyadh, Jeddah, etc.): add rows in the same shape as DIR
