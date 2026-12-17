@@ -115,6 +115,7 @@
     '.nx-cb{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center;font-size:11px;color:#c9d8f0}.nx-cb small{letter-spacing:.8px;font-weight:700}.nx-cb i{height:4px;border-radius:4px;background:#ffffff1a;overflow:hidden;display:block}.nx-cb u{display:block;height:100%;background:#3ddc97;border-radius:4px}' +
     '.nb{display:inline-block;margin-inline-start:6px;font-size:9.5px;font-weight:800;letter-spacing:.12em;color:#06241a;background:#3ddc97;border-radius:999px;padding:2px 7px;font-style:normal;vertical-align:middle}';
     document.head.appendChild(st); })();
+  (function () { const st = document.createElement('style'); st.textContent = '.ccom-line{margin-top:6px}.ccom-line.ok{color:#3ddc97}.ccom-line.bad{color:#ff6b6b}.ccom-ref{margin-left:6px;opacity:.55;font-size:9px;letter-spacing:.02em}'; document.head.appendChild(st); })();
   /* Compact flight header chips: smaller type, smaller boxes */
   (function () { const st = document.createElement('style'); st.textContent = '.fd-head .fd-chip.wifi{font-size:9px;padding:2px 6px;border-radius:6px;line-height:1.2;white-space:nowrap}'; document.head.appendChild(st); })();
   /* Whole app slightly smaller (about 92%) */
@@ -308,6 +309,7 @@
     // rest until the next duty after this trip
     const lastLeg = P[P.length - 1], nd = S.duties.filter(x => !['OFF', 'LEAVE'].includes(x.type) && repT(x) > end(lastLeg)).sort((a, b) => repT(a) - repT(b))[0];
     if (tripDay === 'ALL' || tripDay === ds[ds.length - 1]) body += '<div class="tp-rest">' + ic('moon', 18) + '<div><b>' + (nd ? T('Rest until next duty: ', 'الراحة حتى المناوبة التالية: ') + dur(repT(nd) - last.to) : T('No next duty in your roster yet', 'لا توجد مناوبة تالية في جدولك بعد')) + '</b>' + (nd ? '<small>' + esc(label(nd)) + ' · ' + T('Report ', 'التحضير ') + esc(nd.report) + ' · ' + f(repT(nd), tz(nd.origin) || 'Asia/Riyadh', { weekday: 'short', day: 'numeric', month: 'short' }) + '</small>' : '') + '<small>' + T('Check minimum rest against the official FTL rules.', 'تحقق من الحد الأدنى للراحة حسب أنظمة FTL الرسمية.') + '</small></div></div>';
+    if (window.ccomTripLine && (tripDay === 'ALL' || tripDay === ds[ds.length - 1])) body += window.ccomTripLine(P, nd, lastLeg, first);
     modal(T('Trip', 'الرحلة') + ' · ' + route,
       '<div class="tp-head"><div><b class="ltr">' + dm(first.from, first.z) + ' ' + hhmm(first.from, first.z) + ' - ' + dm(last.to, last.z) + ' ' + hhmm(last.to, last.z) + '</b><small class="muted">' + longDur(last.to - first.from) + ' · ' + P.length + ' ' + T(P.length === 1 ? 'flight' : 'flights', 'رحلات') + '</small></div></div>' + chips + '<div class="stack tp-list">' + body + '</div>');
   };
@@ -1160,6 +1162,29 @@
   window.showOnboard = showOnboard;
 
   try { if (typeof render === 'function') render(); } catch (e) {}
+  /* Trip rest and duty line with CCOM reference (rules live in ccom-rules.js, local only) */
+  window.ccomTripLine = function (P, nd, lastLeg, first) {
+    const C = window.CCOM; if (!C || !P || !P.length) return '';
+    const home = S.prefs.base || 'JED', station = lastLeg.dest, az = tz(station);
+    const aug = P.some(x => x.crewMode === 'Augmented');
+    // Shift a scheduled time to the estimated/actual one (portal gives HH:MM in local time)
+    const toMin = s => { const m = /^(\d{1,2}):(\d{2})$/.exec(s || ''); return m ? (+m[1]) * 60 + (+m[2]) : null; };
+    const shift = (ms, z, est) => { const sm = toMin(hhmm(ms, z)), em = toMin(est); if (sm == null || em == null) return ms; let df = em - sm; if (df > 720) df -= 1440; if (df < -720) df += 1440; return ms + df * 60000; };
+    const blockIn = shift(end(lastLeg), az, lastLeg.eta);
+    const minR = C.minRest(station, home);
+    const legalAt = blockIn + minR.h * 36e5;
+    const now = Date.now(), leftH = (legalAt - now) / 36e5;
+    const dpH = (blockIn - first.from) / 36e5, dl = C.dutyLimit(aug, P.length), over = dpH - dl.h;
+    let out = '<div class="ccom-line small">' + T('Legal rest from ', 'الراحة القانونية من ') + '<b>' + hhmm(legalAt, az) + '</b>' + (leftH > 0 ? ' · ' + T('in ', 'بعد ') + dur(leftH * 36e5) : ' · ' + T('done', 'اكتملت')) + ' <span class="ccom-ref">' + esc(minR.ref) + ' · ' + minR.h + 'h</span></div>';
+    if (nd) {
+      const outAt = shift(departure(nd), tz(nd.origin), nd.etd), restH = (outAt - blockIn) / 36e5;
+      const ok = restH >= minR.h;
+      out += '<div class="ccom-line small ' + (ok ? 'ok' : 'bad') + '">' + (ok ? T('Next duty: rest met', 'المناوبة الجاية: الراحة مكتملة') : T('Next duty: short by ', 'المناوبة الجاية: ناقص ') + dur((minR.h - restH) * 36e5)) + ' · ' + T('rest ', 'الراحة ') + dur(restH * 36e5) + '</div>';
+    }
+    out += '<div class="ccom-line small ' + (over <= 0 && dl.segOk !== false ? 'ok' : 'bad') + '">' + T('Duty ', 'الدوام ') + dpH.toFixed(1) + 'h · ' + T('limit ', 'الحد ') + dl.h + 'h' + (over > 0 ? ' · ' + T('over by ', 'تجاوز ') + over.toFixed(1) + 'h' : '') + ' <span class="ccom-ref">' + esc(dl.ref) + '</span></div>';
+    return out;
+  };
+
 })();
 
   (function () { const _rnd = window.render; window.render = function () { _rnd.apply(this, arguments); try { if (tab !== 'more') return; document.querySelectorAll('#main .tile').forEach(t => { const oc = t.getAttribute('onclick') || ''; if (/openAnnounce|openDirectory/.test(oc) && !t.querySelector('.nb')) { const b = t.querySelector('b'); if (b) b.insertAdjacentHTML('beforeend', '<em class="nb">NEW</em>'); } }); } catch (e) {} }; })();
