@@ -38,6 +38,7 @@
   const slot = (v, label) => v ? '<span class="an-fill">' + esc2(v) + '</span>' : '<span class="an-blank">[' + esc2(label) + ']</span>';
 
   // Arrival local time (HH:MM at the destination) and the destination's English airport name.
+  const nowLocal = d => (d.dest && tzOf(d.dest)) ? new Intl.DateTimeFormat('en-GB', { timeZone: tzOf(d.dest), hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date()) : '';
   const localTime = d => (typeof end === 'function' && d.origin && tzOf(d.dest)) ? new Intl.DateTimeFormat('en-GB', { timeZone: tzOf(d.dest), hour: '2-digit', minute: '2-digit', hour12: false }).format(end(d)) : '';
   // Timing phrases (after take-off, before landing, after welcome announcement...) shown in a highlight colour.
   const WHEN_RE = /\b(?:immediately\s+)?(?:after|before|during|prior to|upon)\s+(?:(?:the|a|all)\s+)?(?!(?:on|in|for|to|and|or|with|at|from|by|is|are|be|made|turned|if|when|that|which|of|the|a|all|inbound|domestic|international)\b)[\w\u2019'-]+(?:\s+(?!(?:on|in|for|to|and|or|with|at|from|by|is|are|be|made|turned|if|when|that|which|of|the|a|all|inbound|domestic|international)\b)[\w\u2019'-]+){0,2}/gi;
@@ -131,11 +132,12 @@
   }
   // Landing script (EN and AR), with the destination airport name, local time and temperature.
   function landingHTML(d) {
-    const lt = localTime(d);
+    const lt = nowLocal(d);
+    if (d.dest) setTimeout(async () => { const t = window.wxTemp ? await window.wxTemp(d.dest) : null; if (t == null) return; document.querySelectorAll('.an-wx[data-wx="' + d.dest + '"]').forEach(el => { el.textContent = t; el.classList.remove('an-blank'); }); }, 0);
     const en = 'Dear guests, welcome to ' + slot(apName(d.dest), 'airport name') + ' in ' + slot(cityOf(d.dest), 'city/country') + '. The local time is ' + slot(lt, 'time') +
-      ', and the outside temperature is <span class="an-blank">[temperature]</span> degrees centigrade.';
+      ', and the outside temperature is <span class="an-blank an-wx" data-wx="' + d.dest + '">[temperature]</span> degrees centigrade.';
     const ar = 'ضيوفنا الأعزاء، مرحباً بكم في ' + slot(arApName(d.dest), 'airport name') + ' في ' + slot(arCity(d.dest), 'city/country') + '، حيث التوقيت المحلي هو الساعة ' + slot(lt, 'time') +
-      ' ودرجة الحرارة الخارجية ' + '<span class="an-blank">[temperature]</span>' + ' درجة مئوية.';
+      ' ودرجة الحرارة الخارجية ' + '<span class="an-blank an-wx" data-wx="' + d.dest + '">[temperature]</span>' + ' درجة مئوية.';
     return { en, ar };
   }
   const arBox = html => '<div class="an-ar-body" dir="rtl">' + html + '</div>';
@@ -364,8 +366,8 @@
         '<div class="fb-items">' + p[2].map(x => esc2(x)).join(' · ') + '</div>' +
         (now && setup.length ? kitHTML(setup) : '') + '</div>';
     }).join('');
-    const tourist = '<details class="fd-band"><summary><span>YC · Tourist · Band ' + B.id + '</span><small>' + esc2(B.name) + ' · ' + esc2(B.range) + '</small></summary>' + ground + dests + '<div class="fb-sec"><b>After take-off</b></div>' + ph + '</details>';
-    const premium = '<details class="fd-band"><summary><span>PC · Business &amp; First</span><small>' + esc2(TT('Business bands not added yet', 'بيانات البريميوم ما أضيفت بعد')) + '</small></summary><div class="fb-sec"><div>' + esc2(TT('Business service bands need the company Bandings table. Once added, the sequences for this block time and service type appear here.', 'جداول خدمة الأعمال تحتاج جدول Bandings من الشركة. بعد إضافته تظهر هنا السيكونس حسب وقت الإقلاع ونوع الخدمة.')) + '</div></div></details>';
+    const tourist = '<details class="fd-band"><summary><span>YC · Band ' + B.id + '</span><small>' + esc2(B.name) + ' · ' + esc2(B.range) + '</small></summary>' + ground + dests + '<div class="fb-sec"><b>After take-off</b></div>' + ph + '</details>';
+    const premium = '<details class="fd-band"><summary><span>PC</span><small>' + esc2(TT('Business bands not added yet', 'بيانات البريميوم ما أضيفت بعد')) + '</small></summary><div class="fb-sec"><div>' + esc2(TT('Business service bands need the company Bandings table. Once added, the sequences for this block time and service type appear here.', 'جداول خدمة الأعمال تحتاج جدول Bandings من الشركة. بعد إضافته تظهر هنا السيكونس حسب وقت الإقلاع ونوع الخدمة.')) + '</div></div></details>';
     return tourist + premium;
   };
   (function () { const st = document.createElement('style'); st.textContent = '.fd-band{background:#ffffff08;border:1px solid rgba(120,230,180,.14);border-radius:14px;padding:10px 12px;margin-top:8px}.fd-band summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-weight:700;font-size:15px}.fd-band summary::-webkit-details-marker{display:none}.fd-band summary small{color:#9fb6d8;font-weight:600;font-size:12px}.fb-sec{margin-top:10px;font-size:13px}.fb-sec b{color:#8fe6c0}.fb-dest{color:#9fb6d8;line-height:1.7;font-size:12px}.fb-dest b{color:#fde68a}.fb-ph{margin-top:8px;font-size:13px}.fb-ph > b{color:#6fc8ff}.fb-ph > span{color:#c4b5fd;font-weight:700}.fb-items{color:#dbe7f7;line-height:1.6;font-size:12px;margin-top:2px}.fb-now{border:1px solid #3ddc97;border-radius:12px;padding:8px 10px;background:#3ddc9714}.fb-now em{color:#3ddc97;font-style:normal;font-size:12px;font-weight:700}.fb-setup{margin-top:6px;font-size:12px;color:#8fe6c0}.fb-setup b{color:#8fe6c0}.fb-kit{margin-top:8px;display:grid;gap:6px}.fb-kit-h{font-size:12px;font-weight:800;color:#8fe6c0;letter-spacing:.04em}.fb-tile{display:flex;gap:10px;align-items:center;padding:8px 10px;border-radius:12px;background:#0b1a1c;border:1px solid #3ddc9733;color:#3ddc97}.fb-kit-img{width:72px;height:54px;object-fit:cover;border-radius:10px;flex:0 0 auto}.fb-tile b{display:block;color:#eafff5;font-size:13px}.fb-tile small{display:block;color:#9fd8bd;font-size:11px;line-height:1.4}'; document.head.appendChild(st); })();
