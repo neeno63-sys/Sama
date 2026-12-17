@@ -39,6 +39,13 @@
 
   // Arrival local time (HH:MM at the destination) and the destination's English airport name.
   const localTime = d => (typeof end === 'function' && d.origin && tzOf(d.dest)) ? new Intl.DateTimeFormat('en-GB', { timeZone: tzOf(d.dest), hour: '2-digit', minute: '2-digit', hour12: false }).format(end(d)) : '';
+  // Timing phrases (after take-off, before landing, after welcome announcement...) shown in a highlight colour.
+  const WHEN_RE = /\b(?:immediately\s+)?(?:after|before|during|prior to|upon)\s+(?:(?:the|a|all)\s+)?(?!(?:on|in|for|to|and|or|with|at|from|by|is|are|be|made|turned|if|when|that|which|of|the|a|all|inbound|domestic|international)\b)[\w\u2019'-]+(?:\s+(?!(?:on|in|for|to|and|or|with|at|from|by|is|are|be|made|turned|if|when|that|which|of|the|a|all|inbound|domestic|international)\b)[\w\u2019'-]+){0,2}/gi;
+  const whenHL = txt => esc2(txt || '').replace(WHEN_RE, m => '<mark class="an-when">' + m.trim() + '</mark>');
+  const whenStyle = document.createElement('style');
+  whenStyle.textContent = 'mark.an-when{background:rgba(255,196,80,.16);color:#ffd27a;border-radius:6px;padding:0 4px;font-weight:700}';
+  document.head.appendChild(whenStyle);
+  const TT = (en, ar) => (typeof isEN === 'function' && isEN() ? en : ar);
   const apName = code => (window.STN && window.STN[code] && window.STN[code][1]) || '';
 
   // Facts shown at the top of each flight's announcements.
@@ -146,7 +153,7 @@
   function listFor(d) {
     return (window.ANN_SECTIONS || []).map(sec => sec[1].filter(KEEP).length ? '<div class="an-h">' + esc2(sec[0]).toUpperCase() + '</div><div class="an-list">' +
       sec[1].filter(KEEP).map(it => '<details><summary><b>' + esc2(it.en) + '</b><span class="an-ar">' + esc2(it.ar) + '</span>' +
-        '<span class="an-tag">' + esc2(it.t === 'FAIC' ? 'GD / FAIC' : it.t === 'DEL' ? 'Delegated crew' : it.t === 'REC' ? 'Pre-recorded' : 'Reference') + ' · ' + esc2(it.when || '') + '</span></summary>' +
+        '<span class="an-tag">' + esc2(it.t === 'FAIC' ? 'GD / FAIC' : it.t === 'DEL' ? 'Delegated crew' : it.t === 'REC' ? 'Pre-recorded' : 'Reference') + ' · ' + whenHL(it.when) + '</span></summary>' +
         '<div class="an-txt">' + bodyOf(it, d) + '</div></details>').join('') + '</div>' : '').join('');
   }
 
@@ -168,7 +175,7 @@
       shown += items.length;
       return '<div class="an-h">' + esc2(sec[0]).toUpperCase() + '</div><div class="an-list">' + items.map(it =>
         '<details><summary><b>' + esc2(it.en) + '</b><span class="an-ar" dir="rtl">' + esc2(it.ar) + '</span>' +
-        '<span class="an-tag">' + esc2(annTag(it)) + (it.when ? ' · ' + esc2(it.when) : '') + '</span></summary>' +
+        '<span class="an-tag">' + esc2(annTag(it)) + (it.when ? ' · ' + whenHL(it.when) : '') + '</span></summary>' +
         (annLang !== 'ar' ? '<div class="an-txt">' + (it.note ? esc2(it.note) : '<span class="muted">—</span>') + '</div>' : '') +
         (annLang !== 'en' ? '<div class="an-ar-body" dir="rtl">' + (it.at ? esc2(it.at) : '<span class="muted">لا يوجد نص عربي لهذا الإعلان في الملف</span>') + '</div>' : '') +
         '</details>').join('') + '</div>';
@@ -287,7 +294,7 @@
       body.querySelectorAll('.fd-crew').forEach(el => { if (!el.closest('.fd-panel')) el.remove(); });
       // Leftovers from the old flight view: live-tracking card (removed on request) and stray text such as "undefined".
       body.querySelectorAll('#trres').forEach(el => { const c = el.closest('.card'); if (c && !c.closest('.fd-panel')) c.remove(); });
-      Array.from(body.childNodes).forEach(n => { if (n.nodeType === 3 && n.textContent.trim() === 'undefined') n.remove(); });
+      const tw = document.createTreeWalker(body, NodeFilter.SHOW_TEXT); const stray = []; while (tw.nextNode()) { if (tw.currentNode.textContent.trim() === 'undefined') stray.push(tw.currentNode); } stray.forEach(n => n.remove());
       // Old flight-info pieces (aircraft pill, hotel/notes card) removed on request.
       body.querySelectorAll('.fd-float, .fd-oldinfo').forEach(el => { if (!el.closest('.fd-panel')) el.remove(); });
     } catch (e) {}
@@ -357,7 +364,9 @@
         '<div class="fb-items">' + p[2].map(x => esc2(x)).join(' · ') + '</div>' +
         (now && setup.length ? kitHTML(setup) : '') + '</div>';
     }).join('');
-    return '<details class="fd-band"><summary><span>Service band · Band ' + B.id + ' · Economy</span><small>' + esc2(B.name) + ' · ' + esc2(B.range) + '</small></summary>' + ground + dests + '<div class="fb-sec"><b>After take-off</b></div>' + ph + '</details>';
+    const tourist = '<details class="fd-band"><summary><span>YC · Tourist · Band ' + B.id + '</span><small>' + esc2(B.name) + ' · ' + esc2(B.range) + '</small></summary>' + ground + dests + '<div class="fb-sec"><b>After take-off</b></div>' + ph + '</details>';
+    const premium = '<details class="fd-band"><summary><span>PC · Business &amp; First</span><small>' + esc2(TT('Business bands not added yet', 'بيانات البريميوم ما أضيفت بعد')) + '</small></summary><div class="fb-sec"><div>' + esc2(TT('Business service bands need the company Bandings table. Once added, the sequences for this block time and service type appear here.', 'جداول خدمة الأعمال تحتاج جدول Bandings من الشركة. بعد إضافته تظهر هنا السيكونس حسب وقت الإقلاع ونوع الخدمة.')) + '</div></div></details>';
+    return tourist + premium;
   };
   (function () { const st = document.createElement('style'); st.textContent = '.fd-band{background:#ffffff08;border:1px solid rgba(120,230,180,.14);border-radius:14px;padding:10px 12px;margin-top:8px}.fd-band summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-weight:700;font-size:15px}.fd-band summary::-webkit-details-marker{display:none}.fd-band summary small{color:#9fb6d8;font-weight:600;font-size:12px}.fb-sec{margin-top:10px;font-size:13px}.fb-sec b{color:#8fe6c0}.fb-dest{color:#9fb6d8;line-height:1.7;font-size:12px}.fb-dest b{color:#fde68a}.fb-ph{margin-top:8px;font-size:13px}.fb-ph > b{color:#6fc8ff}.fb-ph > span{color:#c4b5fd;font-weight:700}.fb-items{color:#dbe7f7;line-height:1.6;font-size:12px;margin-top:2px}.fb-now{border:1px solid #3ddc97;border-radius:12px;padding:8px 10px;background:#3ddc9714}.fb-now em{color:#3ddc97;font-style:normal;font-size:12px;font-weight:700}.fb-setup{margin-top:6px;font-size:12px;color:#8fe6c0}.fb-setup b{color:#8fe6c0}.fb-kit{margin-top:8px;display:grid;gap:6px}.fb-kit-h{font-size:12px;font-weight:800;color:#8fe6c0;letter-spacing:.04em}.fb-tile{display:flex;gap:10px;align-items:center;padding:8px 10px;border-radius:12px;background:#0b1a1c;border:1px solid #3ddc9733;color:#3ddc97}.fb-kit-img{width:72px;height:54px;object-fit:cover;border-radius:10px;flex:0 0 auto}.fb-tile b{display:block;color:#eafff5;font-size:13px}.fb-tile small{display:block;color:#9fd8bd;font-size:11px;line-height:1.4}'; document.head.appendChild(st); })();
   // Shared aircraft logbook: every signed-in crew member sees and can add open defects for the tail
@@ -556,12 +565,12 @@
     (window.ANN_SECTIONS || []).forEach(sec => sec[1].forEach(it => { if (want(it)) items.push({ sec: sec[0], it }); }));
     if (!items.length) return '';
     return '<details class="fd-band"><summary><span>Destination announcements</span><small>' + items.length + '</small></summary>' +
-      '<div class="an-chips2">' + items.map((x, i) => '<button class="an-chip2" onclick="inlineToggle(\'ann-' + i + '\')">' + esc2(x.it.en) + (x.it.when ? '<small>' + esc2(x.it.when) + '</small>' : '') + '</button>' +
+      '<div class="an-chips2">' + items.map((x, i) => '<button class="an-chip2" onclick="inlineToggle(\'ann-' + i + '\')">' + esc2(x.it.en) + (x.it.when ? '<small>' + whenHL(x.it.when) + '</small>' : '') + '</button>' +
         '<div class="hot-more" id="ann-' + i + '" hidden><div class="an-txt">' + (x.it.note ? esc2(fillAnn(x.it.note, d, false)) : '<span class="muted">—</span>') + '</div>' + (x.it.ar ? '<div class="an-ar" dir="rtl" style="margin-top:8px;font-size:15px">' + esc2(x.it.ar) + '</div>' : '') + (x.it.at ? '<div class="an-ar-body" dir="rtl">' + esc2(fillAnn(x.it.at, d, true)) + '</div>' : '') + '</div>').join('') + '</div></details>';
   };
   window.destAnnOpen = function (i) {
     const it = (window.DEST_ANN || [])[i]; if (!it) return;
-    modalPush(it.en, '<div class="an-tag">' + esc2(it.when || '') + '</div>' + '<div class="an-txt">' + (it.note ? esc2(it.note) : '<span class="muted">—</span>') + '</div>' +
+    modalPush(it.en, '<div class="an-tag">' + whenHL(it.when) + '</div>' + '<div class="an-txt">' + (it.note ? esc2(it.note) : '<span class="muted">—</span>') + '</div>' +
       (it.ar ? '<div class="an-ar" dir="rtl" style="margin-top:8px;font-size:15px">' + esc2(it.ar) + '</div>' : '') +
       (it.at ? '<div class="an-ar-body" dir="rtl">' + esc2(it.at) + '</div>' : ''));
   };
