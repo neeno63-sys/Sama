@@ -520,7 +520,14 @@
       '<details class="fd-band lb-eq" ontoggle="if(this.open)loadFleetDiag(this.querySelector(\'.fd-diag\'))"><summary><span>' + esc2(x.code) + ' · ' + esc2(x.model) + '</span><small>' + x.tails.length + '</small></summary>' +
       typeCard(x) + fleetDiagHTML(x.code) + '<div class="muted ltr" style="margin-top:6px;font-size:12px">' + esc2(x.tails.join(' · ')) + '</div></details>').join('')).join(''));
   };
-  window.inlineToggle = function (id) { const el = document.getElementById(id); if (el) el.hidden = !el.hidden; };
+  // Opening one inline detail closes the others in the same flight panel, so the page stays tidy.
+  window.inlineToggle = function (id) {
+    const el = document.getElementById(id); if (!el) return;
+    if (!el.hidden) { el.hidden = true; return; }
+    const scope = el.closest('.fd-panel') || document;
+    scope.querySelectorAll('.hot-more:not([hidden])').forEach(x => { x.hidden = true; });
+    el.hidden = false;
+  };
   window.hotelHTML = function (d) {
     const code = String(d.dest || '').toUpperCase(); const st = (window.HOTELS || {})[code];
     // Flights back to base: crew go home, so no hotel card.
