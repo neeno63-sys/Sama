@@ -116,6 +116,7 @@
     '.nb{display:inline-block;margin-inline-start:6px;font-size:9.5px;font-weight:800;letter-spacing:.12em;color:#06241a;background:#3ddc97;border-radius:999px;padding:2px 7px;font-style:normal;vertical-align:middle}';
     document.head.appendChild(st); })();
   (function () { const st = document.createElement('style'); st.textContent = '.ccom-line{margin-top:6px}.ccom-line.ok{color:#3ddc97}.ccom-line.bad{color:#ff6b6b}.ccom-ref{margin-left:6px;opacity:.55;font-size:9px;letter-spacing:.02em}'; document.head.appendChild(st); })();
+  (function () { const st = document.createElement('style'); st.textContent = '.nx2-ccom{margin-top:8px;text-align:start}.nx2-ccom .ccom-line{margin-top:2px}'; document.head.appendChild(st); })();
   /* Compact flight header chips: smaller type, smaller boxes */
   (function () { const st = document.createElement('style'); st.textContent = '.fd-head .fd-chip.wifi{font-size:9px;padding:2px 6px;border-radius:6px;line-height:1.2;white-space:nowrap}'; document.head.appendChild(st); })();
   /* Whole app slightly smaller (about 92%) */
@@ -186,6 +187,14 @@
     const banner = needAlerts ? '<button class="card nd-alert" onclick="portalPush()">' + ic('clock', 18) + '<div><b>' + T('Turn on duty alerts', 'فعّل تنبيهات الرحلات') + '</b><small>' + T('12h · 3h · 1h · 10 min · report time — even when the app is closed', '12 ساعة · 3 ساعات · ساعة · 10 دقائق · وقت الريبورت — حتى والتطبيق مقفل') + '</small></div></button>' : '';
     return banner + nextCardInner(d);
   };
+  /* Rest and duty line on the next-trip card (uses ccomTripLine from the local rules file) */
+  function tripCardLine(d) {
+    if (!d || !window.ccomTripLine || !window.CCOM) return '';
+    const P = pairings().find(p => p.some(x => x.id === d.id)); if (!P || !P.length) return '';
+    const first = items(P)[0], lastLeg = P[P.length - 1], endT = end(lastLeg);
+    const nd = S.duties.filter(x => !["OFF", "LEAVE"].includes(x.type) && repT(x) > endT).sort((a, b) => repT(a) - repT(b))[0];
+    return "<div class=\"nx2-ccom\">" + window.ccomTripLine(P, nd, lastLeg, first) + "</div>";
+  }
   function nextCardInner(d) {
     if (!d) return '<div class="hero card stack next"><div class="row"><span class="kicker">NEXT DUTY</span><span class="pill">NO DUTY</span></div><div class="empty">' + T('Add your roster to see the countdown and alarm.', 'أضيفي جدول الرحلات لعرض العد التنازلي والمنبه.') + '</div><button class="btn primary" onclick="editDuty()">+ ' + T('Add duty', 'إضافة مناوبة') + '</button><button class="btn" onclick="loadDemo()">' + T('Trial with sample roster', 'تجربة بجدول افتراضي') + '</button></div>';
     const fl = isFlight(d), oz = tz(d.origin) || 'UTC', az = tz(d.dest);
@@ -196,7 +205,7 @@
     const cd = '<div class="nx2-cd"><small>' + (d.cont ? T('Departure in', 'الإقلاع بعد') : T('Report in', 'التحضير بعد')) + '</small><div class="nd-boxes" id="ndcd">' + boxes(cdT(d)) + '</div></div>';
     const cells = fl ? [[T('Report', 'التحضير'), d.report || '—'], [T('Service', 'السيرفس'), svc(d)], [T('Block', 'الوقت'), dur(d.minutes * M)]] : [[T('Duration', 'المدة'), dur(d.minutes * M)]];
     const row = '<div class="nx2-cells" style="grid-template-columns:repeat(' + cells.length + ',1fr)">' + cells.map(c => '<div><b>' + esc(c[1]) + '</b><small>' + c[0] + '</small></div>').join('') + '</div>';
-    return '<button class="hero card nd nx2" onclick="detail(\'' + d.id + '\')">' + top + route + meta + cd + row + '</button>';
+    return '<button class="hero card nd nx2" onclick="detail(\'' + d.id + '\')">' + top + route + meta + cd + row + tripCardLine(d) + '</button>';
   };
   function boxes(t) {
     const q = Math.max(0, Math.floor((t - Date.now()) / 1000)), d = Math.floor(q / 86400), h = Math.floor(q % 86400 / 3600), m = Math.floor(q % 3600 / 60), s = q % 60;
