@@ -78,7 +78,7 @@
     '.cal2 .cd.cd{background:none!important;border:0!important;box-shadow:none!important;border-radius:0!important;padding:6px 0!important}' +
     '.cal2 .cd.cd:has(i:not(:empty)){background:none!important;box-shadow:none!important;border:0!important}' +
     '.cal2 .cd.cd.td b{background:none!important;color:#3ddc97!important;border-radius:0!important;padding:0!important;text-decoration:underline;text-underline-offset:4px}' +
-    '.cal2 .cd.cd.td{outline:none!important;box-shadow:none!important}.cd.td{background:rgba(255,255,255,.16)!important;box-shadow:inset 0 0 0 1.5px #ffffff!important;border-radius:12px!important}' +
+    '.cal2 .cd.cd.td{outline:none!important;box-shadow:none!important}.cd.cd.td{background:rgba(255,255,255,.16)!important;box-shadow:inset 0 0 0 1.5px #ffffff!important;border-radius:12px!important}' +
     '.cal2 .cd.cd.sel{background:none!important}' +
     '.cal2 .cd.cd b{background:none!important;color:#e9f0fb!important;font-weight:600!important}' +
     '.cal2 .cd.cd i{font-size:18px!important;height:auto!important}' +
