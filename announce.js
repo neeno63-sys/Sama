@@ -494,6 +494,26 @@
   // Destination-specific announcements (from the announcement library). Shown inside a flight only when it flies to that destination.
   // Rules follow each script's own condition: Toronto landing (YYZ); currency to Qatar (QAR) / UAE (AED) / Singapore arrival (SIN);
   // KSA-inbound international: currency declaration, entry cards, Entering KSA airspace; any flight landing in KSA: no-smoking at KSA airports.
+  // Night at arrival: from sunset to sunrise at the destination (approximate solar formula, about a minute of error).
+  // Station coordinates are approximate and only used for the Saudi entry announcements.
+  const SUN_LL = { JED:[21.68,39.16], RUH:[24.96,46.70], DMM:[26.47,49.79], MED:[24.55,39.71], ELQ:[26.30,43.77], TIF:[21.48,40.54], GIZ:[16.90,42.58], AHB:[18.24,42.66], TUU:[28.37,36.62], YNB:[24.14,38.06], ABT:[20.30,41.63], HAS:[27.44,41.48], EAM:[17.61,44.42], AJF:[29.79,40.10], BHH:[19.98,42.61], DWD:[24.49,44.42], RAE:[31.40,37.26], URY:[31.40,37.26], TUI:[31.67,38.73], ULH:[26.30,37.91], HOF:[25.29,49.49], NUM:[27.16,35.48] };
+  function sunTimesUTC(lat, lon, dayMs) {
+    const r = Math.PI / 180, dayStart = Math.floor(dayMs / 86400000) * 86400000;
+    const dd = (dayStart / 86400000 + 2440587.5 + 0.5) - 2451545.0;
+    const g = (357.529 + 0.98560028 * dd) * r, q = (280.459 + 0.98564736 * dd) % 360;
+    const L = (q + 1.915 * Math.sin(g) + 0.020 * Math.sin(2 * g)) * r, e = (23.439 - 0.00000036 * dd) * r;
+    const RA = Math.atan2(Math.cos(e) * Math.sin(L), Math.cos(L)), dec = Math.asin(Math.sin(e) * Math.sin(L));
+    let eot = ((q - RA / r) % 360 + 540) % 360 - 180; // equation of time, degrees
+    const noon = 720 - 4 * lon - 4 * eot; // minutes UTC
+    const x = (Math.sin(-0.833 * r) - Math.sin(lat * r) * Math.sin(dec)) / (Math.cos(lat * r) * Math.cos(dec));
+    const H = Math.acos(Math.max(-1, Math.min(1, x))) / r * 4; // minutes
+    return { rise: dayStart + (noon - H) * 60000, set: dayStart + (noon + H) * 60000 };
+  }
+  function isNightAt(d) {
+    const t = end(d); if (!t || isNaN(t)) return false;
+    const ll = SUN_LL[d.dest] || SUN_LL.RUH, s = sunTimesUTC(ll[0], ll[1], t.getTime());
+    return t.getTime() < s.rise || t.getTime() >= s.set;
+  }
   window.destAnnHTML = function (d) {
     if (!d || !isFlight(d)) return '';
     const stn = window.STN || {};
@@ -507,7 +527,12 @@
       if (/^Currency declaration – flights to UAE/.test(t)) return cur(d.dest) === 'AED';
       if (/^Currency declaration – flights to KSA/.test(t)) return ksaIn;
       if (/^Entry cards \(international flights to KSA\)/.test(t)) return ksaIn;
-      if (/^Entering KSA airspace/.test(t)) return ksaIn;
+      if (/^Entering KSA airspace/.test(t)) {
+        if (!ksaIn) return false;
+        if (/– night flights/.test(t) && !isNightAt(d)) return false;
+        if (/– day flights/.test(t) && isNightAt(d)) return false;
+        return /Guest Director/.test(t) ? isMeGD(d) : !isMeGD(d); // GD variants (Saudi and non-Saudi GD) for the GD only, the cabin crew variant for the rest
+      }
       if (/^No smoking policy – KSA airports/.test(t)) return cur(d.dest) === 'SAR';
       if (/^Singapore – arrival card/.test(t)) return d.dest === 'SIN';
       return false;
