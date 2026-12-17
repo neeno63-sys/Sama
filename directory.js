@@ -82,9 +82,13 @@
 
   // Each number in a cell becomes a tap-to-call link (digits and + only); AVAYA extensions stay plain text.
   const numbers = (s, label) => String(s || '').split('/').map(x => x.trim()).filter(x => x && !/^NA$/i.test(x)).map(x => {
-    const digits = x.replace(/[^\d+]/g, ''); return digits.length > 5 && /\d/.test(x) && !/AVAYA/i.test(x) ? '<a class="dir-tel" href="tel:' + esc3(digits) + '">' + esc3(x) + '</a>' : '<span>' + esc3(x) + '</span>';
+    const digits = x.replace(/[^\d+]/g, ''); return digits.length > 5 && /\d/.test(x) && !/AVAYA/i.test(x) ? '<a class="dir-tel" href="tel:' + esc3(digits) + '">' + esc3(x) + '</a>' : /AVAYA/i.test(x) ? '<span class="dir-int">Internal ' + esc3(x.replace(/AVAYA/i,'').trim()) + '</span>' : '<span>' + esc3(x) + '</span>';
   }).join(' · ');
-  const mails = s => String(s || '').split('/').map(x => x.trim()).filter(Boolean).map(m => '<a class="dir-mail" href="mailto:' + esc3(m) + '">' + esc3(m) + '</a>').join('<br>');
+  const mailList = s => String(s || '').split('/').map(x => x.trim()).filter(Boolean);
+  const mails = s => mailList(s).map(m => '<span class="dir-mail">' + esc3(m) + '</span>').join('<br>');
+  // Call: first dialable office or mobile number. Email: Outlook web compose (opens Outlook, not Gmail).
+  const callBtn = r => { const t = [r[6], r[7]].join('/').split('/').map(x => x.trim()).find(x => x.replace(/[^\d+]/g, '').length > 5 && !/AVAYA/i.test(x)); return t ? '<a class="dir-btn" href="tel:' + esc3(t.replace(/[^\d+]/g, '')) + '">📞 Call</a>' : ''; };
+  const mailBtn = r => { const l = mailList(r[8]); return l.length ? '<a class="dir-btn" target="_blank" rel="noopener" href="https://outlook.office.com/mail/deeplink/compose?to=' + encodeURIComponent(l.join(';')) + '">✉️ Email (Outlook)</a>' : ''; };
 
   let scope = 'intl';
   const DOM = []; // domestic contacts (Riyadh, Jeddah, etc.): add rows in the same shape as DIR
@@ -93,7 +97,8 @@
     return '<div class="dir-row"><div class="dir-name">' + esc3(r[4]) + ' <small class="muted">' + esc3(r[5]) + '</small></div>' +
       (r[6] ? '<div class="dir-nums"><small class="muted">Mobile</small> ' + numbers(r[6]) + '</div>' : '') +
       (r[7] ? '<div class="dir-nums"><small class="muted">Office</small> ' + numbers(r[7]) + '</div>' : '') +
-      (r[8] ? '<div class="dir-mails">' + mails(r[8]) + '</div>' : '') + '</div>';
+      (r[8] ? '<div class="dir-mails">' + mails(r[8]) + '</div>' : '') +
+      '<div class="dir-btns">' + callBtn(r) + mailBtn(r) + '</div></div>';
   }
   // Country -> stations (one per city) -> tap a station to open its contacts
   function rowsHTML(q) {
@@ -131,7 +136,7 @@
   st.textContent = '.dir-h{font-size:13px;font-weight:800;letter-spacing:.3px;color:#9fb6d8;margin:16px 0 4px}' +
     '.dir-row{padding:10px 0;border-bottom:1px solid rgba(120,230,180,.12)}.dir-top{display:flex;gap:8px;align-items:baseline}.dir-top b{color:#6fc8ff}' +
     '.dir-name{font-weight:600;margin-top:2px}.dir-nums{font-size:14px;margin-top:4px;line-height:1.6}.dir-mails{font-size:13px;margin-top:4px;word-break:break-all;color:#8fe6c0}' +
-    '.dir-flag{display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;border-radius:50%;overflow:hidden;background:none;border:0;margin-inline-end:10px;font-size:50px;line-height:1;vertical-align:middle;flex:0 0 auto;}.dir-st{padding:8px 0;border-bottom:1px solid rgba(120,230,180,.12)}.dir-st summary{cursor:pointer;list-style:none;font-size:16px;display:flex;gap:8px;align-items:baseline;padding:4px 0}.dir-st summary::-webkit-details-marker{display:none}.dir-st[open] summary{color:#8fe6c0}.dir-st .dir-row{border-bottom:0;padding:6px 0 4px 4px}.dir-tel{color:#6fc8ff;text-decoration:none;font-weight:600}.dir-mail{color:#8fe6c0;text-decoration:none}';
+    '.dir-flag{display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;border-radius:50%;overflow:hidden;background:none;border:0;margin-inline-end:10px;font-size:50px;line-height:1;vertical-align:middle;flex:0 0 auto;}.dir-st{padding:8px 0;border-bottom:1px solid rgba(120,230,180,.12)}.dir-st summary{cursor:pointer;list-style:none;font-size:16px;display:flex;gap:8px;align-items:baseline;padding:4px 0}.dir-st summary::-webkit-details-marker{display:none}.dir-st[open] summary{color:#8fe6c0}.dir-st .dir-row{border-bottom:0;padding:6px 0 4px 4px}.dir-tel{color:#6fc8ff;text-decoration:none;font-weight:600}.dir-int{color:#c9b8ff;font-weight:600}.dir-btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.dir-btn{display:inline-block;padding:8px 12px;border-radius:10px;border:1px solid rgba(120,230,180,.35);background:rgba(61,220,151,.12);color:#e8fff5;text-decoration:none;font-size:14px;font-weight:700}.dir-mail{color:#8fe6c0;text-decoration:none}';
   document.head.appendChild(st);
 
   // More: the directory tile first in the grid.
