@@ -510,7 +510,8 @@
     return { rise: dayStart + (noon - H) * 60000, set: dayStart + (noon + H) * 60000 };
   }
   function isNightAt(d) {
-    const t = end(d); if (!t || isNaN(t)) return false;
+    if (typeof end !== 'function') return false;
+    const t = new Date(end(d)); if (isNaN(t.getTime())) return false;
     const ll = SUN_LL[d.dest] || SUN_LL.RUH, s = sunTimesUTC(ll[0], ll[1], t.getTime());
     return t.getTime() < s.rise || t.getTime() >= s.set;
   }
