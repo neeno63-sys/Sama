@@ -94,6 +94,29 @@
       '<p>للضيوف في مقصوراتنا الفاخرة، تفخر السعودية بتعزيز تجربتكم بضيافة استثنائية، بما في ذلك الطاهي الجوي في درجتي الجناح والأعمال [والمضيف الشخصي في درجة الجناح].</p>' +
       '<p>كما يسرنا لفت انتباهكم لوجود ملاحين يتحدثون اللغة ' + slot('', 'language') + ' واللغة ' + slot('', 'language') + ' واللغة ' + slot('', 'language') + '. شكراً لاختياركم السعودية. نأمل أن تستمتعوا برحلتكم معنا.</p>';
   }
+  // Delegated welcome (said by a delegated cabin crew member on behalf of the Guest Director): own wording, no GD self-introduction.
+  function delWelcomeHTML(d) {
+    const t = hm(d.minutes);
+    return '<p>“Good morning/afternoon/evening, and welcome on board, ladies and gentlemen. On behalf of Captain ' + slot(captainOf(d), 'captain') + ', our Guest Director Mr./Ms. ' + slot(gdFirstName(), 'first name') + ', and our crew, we are delighted to have you with us on SAUDIA flight SV ' +
+      slot(String(d.no || '').replace(/^SV\s*/i, ''), 'flight') + ' to ' + slot(cityOf(d.dest), 'destination') + '. Our journey today will take us ' +
+      slot(t.h ? String(t.h) : '', 'hours') + ' hours and ' + slot(String(t.m), 'minutes') + ' minutes.</p>' +
+      '<p>As members of the SkyTeam alliance and in appreciation of your loyalty, SAUDIA extends a special welcome to our Al-Fursan, Elite, and Elite Plus members.</p>' +
+      '<p class="an-note">(The following announcement shall be made if an In-flight Chef [and Butler] is on board)</p>' +
+      '<p>For those travelling in our premium cabins, SAUDIA is proud to elevate your experience with exceptional hospitality, including an In-Flight Chef in Business Class [and First Suite, as well as a Butler serving our First Suite guests].</p>' +
+      '<p>Our Cabin Crew are pleased to assist you in multiple languages to make your flight as comfortable as possible, including ' + slot('', 'language') + ' and ' + slot('', 'language') + '. Please let us know if we can be of assistance.</p>' +
+      '<p>Thank you for choosing SAUDIA. We hope you enjoy your journey with us.”</p>';
+  }
+  function delArWelcomeHTML(d) {
+    const t = hm(d.minutes), fl = String(d.no || '').replace(/^SV\s*/i, '');
+    return '<p class="an-note">(يتم الإعلان التالي من قبل المضيف الجوي المفوض نيابةً عن مدير المقصورة)</p>' +
+      '<p>ضيوفنا الأعزاء، السلام عليكم ورحمة الله تعالى وبركاته، مرحباً بكم على متن الطائرة. نيابةً عن قائد الطائرة الكابتن ' + slot(captainOf(d), 'captain') + '، ومدير/مديرة المقصورة ' + slot(gdFirstName(), 'first name') +
+      ' وطاقم الرحلة، يسعدنا أن تكونوا معنا على متن رحلة السعودية ' + slot(fl, 'flight') + ' والمتجهة بإذن الله إلى ' + slot(arCity(d.dest), 'destination') +
+      '. ستستغرق رحلتنا اليوم ' + slot(t.h ? String(t.h) : '', 'hours') + ' ساعات و' + slot(String(t.m), 'minutes') + ' دقيقة/دقائق.</p>' +
+      '<p>نيابة عن السعودية وتحالف سكاي تيم وتقديراً لولائكم، تتوجه السعودية بترحيب خاص لأعضاء الفرسان، وبرنامج ايليت وإيليت بلس.</p>' +
+      '<p class="an-note">(يتم الإعلان التالي إذا كان هناك طاهٍ جوي [والمضيف الشخصي] على متن الطائرة)</p>' +
+      '<p>للضيوف في مقصوراتنا الفاخرة، تفخر السعودية بتعزيز تجربتكم بضيافة استثنائية، بما في ذلك الطاهي الجوي في درجتي الجناح والأعمال [والمضيف الشخصي في درجة الجناح].</p>' +
+      '<p>كما يسرنا لفت انتباهكم لوجود ملاحين يتحدثون اللغة ' + slot('', 'language') + ' واللغة ' + slot('', 'language') + ' واللغة ' + slot('', 'language') + '. شكراً لاختياركم السعودية. نأمل أن تستمتعوا برحلتكم معنا.</p>';
+  }
   // Landing script (EN and AR), with the destination airport name, local time and temperature.
   function landingHTML(d) {
     const lt = localTime(d);
@@ -107,6 +130,7 @@
 
   // Flight-specific body text: welcome and landing in English and Arabic, filled from the roster; the rest is the PDF note.
   function bodyOf(item, d) {
+    if (/^Welcome announcement \(delegated\)/.test(item.en)) return delWelcomeHTML(d) + arBox(delArWelcomeHTML(d));
     if (/^Welcome announcement/.test(item.en)) return welcomeHTML(d) + arBox(arWelcomeHTML(d));
     if (/^Landing announcement \((cabin crew|FAIC)\)/.test(item.en)) { const L = landingHTML(d); return '<p>' + L.en + '</p>' + arBox(L.ar); }
     return item.note ? esc2(item.note) : '<span class="muted">Read as written in the company script.</span>';
