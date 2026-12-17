@@ -359,7 +359,7 @@
       (d.demo ? '<div class="notice">' + T('Sample only, not an official roster.', 'مثال تجريبي وليس جدولًا رسميًا.') + '</div>' : '') +
       '<div class="card stack"><div class="row"><h3>' + T('Live Flight Status', 'حالة الرحلة المباشرة') + '</h3><button class="iconbtn" style="width:34px;height:34px" aria-label="Refresh" onclick="trackEmbed(S.duties.find(x=>x.id===\'' + id + '\'),true)">↻</button></div><div id="trres" class="stack"></div></div>' +
       '<div class="fd-float ltr">' + ic('plane', 14) + ' ' + esc(acLine(d) || '—') + (service(d) ? ' · ' + esc(service(d)) : '') + '</div>' +
-      ((d.type === 'LAY' || d.notes) ? '<div class="card stack">' + (d.type === 'LAY' ? '<div class="row"><span class="muted">' + T('Hotel', 'الفندق') + '</span><b>' + esc(d.hotel || '—') + '</b></div>' : '') + (d.notes ? '<div class="row"><span class="muted">' + T('Notes', 'ملاحظات') + '</span><b>' + esc(d.notes) + '</b></div>' : '') + '</div>' : '') +
+      ((d.type === 'LAY' || d.notes) ? '<div class="card stack fd-oldinfo">' + (d.type === 'LAY' ? '<div class="row"><span class="muted">' + T('Hotel', 'الفندق') + '</span><b>' + esc(d.hotel || '—') + '</b></div>' : '') + (d.notes ? '<div class="row"><span class="muted">' + T('Notes', 'ملاحظات') + '</span><b>' + esc(d.notes) + '</b></div>' : '') + '</div>' : '') +
       '<button class="btn primary fd-crew" onclick="crewView(\'' + id + '\')">' + T('Crew on flight', 'طاقم الرحلة') + '</button>';
     modal(T('Flight ', 'رحلة ') + d.no + ' | ' + d.origin + ' → ' + d.dest, h);
     if (window.trackEmbed) trackEmbed(d, true);

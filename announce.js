@@ -254,6 +254,17 @@
         const lbx = panel.querySelector('.fd-logbook'); if (lbx) loadLogbook(lbx);
       }
       body.querySelectorAll('.fd-crew').forEach(el => { if (!el.closest('.fd-panel')) el.remove(); });
+      // Leftovers from the old flight view: live-tracking card (removed on request) and stray text such as "undefined".
+      body.querySelectorAll('#trres').forEach(el => { const c = el.closest('.card'); if (c && !c.closest('.fd-panel')) c.remove(); });
+      Array.from(body.childNodes).forEach(n => { if (n.nodeType === 3 && n.textContent.trim() === 'undefined') n.remove(); });
+      // Old flight-info pieces (aircraft pill, hotel/notes card) move behind one Flight info button.
+      const infoEls = Array.from(body.querySelectorAll('.fd-float, .fd-oldinfo')).filter(el => !el.closest('.fd-panel'));
+      if (infoEls.length) {
+        window.FD_INFO = infoEls.map(el => el.outerHTML).join('');
+        infoEls.forEach(el => el.remove());
+        const pnl = body.querySelector('.fd-panel');
+        if (pnl && !pnl.querySelector('.fd-info-btn')) pnl.insertAdjacentHTML('beforeend', '<button class="fd-crewrow fd-info-btn" onclick="fdInfoOpen()"><span>Flight info</span><span class="fd-chev">›</span></button>');
+      }
     } catch (e) {}
     return r;
   };
@@ -490,6 +501,7 @@
       (it.at ? '<div class="an-ar-body" dir="rtl">' + esc2(it.at) + '</div>' : ''));
   };
   // Count of destination announcements for a flight (shown as a badge on the flight card).
+  window.fdInfoOpen = function () { modal('Flight info', window.FD_INFO || ''); };
   window.destAnnCount = function (d) { const h = window.destAnnHTML ? window.destAnnHTML(d) : ''; return (h.match(/an-chip2"/g) || []).length; };
   window.fleetHTML = function (d) {
     const x = fleetOf(tailOf(d)) || fleetOf(d.aircraft); const t = tailOf(d); const m = Number(d.minutes) || 0;
