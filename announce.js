@@ -469,11 +469,15 @@
   const gdKey = (d, g, i) => 'sama-gd-' + d.id + '-' + g + '-' + i;
   // Is the signed-in user listed as GD on this flight? Matches the crew line "GD · NAME · ID" by name tokens.
   function isMeGD(d) {
-    const me = String((S.prefs && S.prefs.name) || '').trim().toLowerCase().split(/\s+/).filter(Boolean).sort().join(' ');
-    if (!me) return false;
+    const toks = x => String(x || '').toLowerCase().replace(/[^\p{L}\s]/gu, ' ').split(/\s+/).filter(t => t.length > 1);
+    const me = toks((S.prefs && S.prefs.name) || '');
+    if (!me.length) return false;
     return String(d.crew || '').split('\n').some(l => {
       const p = l.split('·').map(s => s.trim());
-      return p[0] === 'GD' && p[1] && p[1].toLowerCase().split(/\s+/).filter(Boolean).sort().join(' ') === me;
+      if (p[0] !== 'GD' || !p[1]) return false;
+      const gd = toks(p[1]);
+      const shared = gd.filter(t => me.includes(t)).length;
+      return shared >= Math.min(2, gd.length, me.length) && shared > 0; // same person even if the roster name is shortened or spelled differently
     });
   }
   const isUSStation = code => !!(window.STN && window.STN[code] && window.STN[code][2] === 'USD');
@@ -515,6 +519,16 @@
     const ll = SUN_LL[d.dest] || SUN_LL.RUH, s = sunTimesUTC(ll[0], ll[1], t.getTime());
     return t.getTime() < s.rise || t.getTime() >= s.set;
   }
+  // Fill the name, airport and city placeholders in an announcement from the roster (plain text, escaped by the caller).
+  const fillAnn = (txt, d, ar) => {
+    if (!txt) return txt;
+    let out = txt;
+    const gd = gdFirstName();
+    if (gd) out = out.replace(/\(Guest Director name\)|\(Guest Director First Name\)|\[Guest Director First Name\]|\(اسم مدير\/مديرة المقصورة\)/g, gd);
+    const ap = ar ? arApName(d.dest) : apName(d.dest), city = ar ? arCity(d.dest) : cityOf(d.dest);
+    if (ap && city) out = ar ? out.replace("في مدينة (......)", "في مطار " + ap + " في مدينة " + city) : out.replace("land in (city name)", "land at " + ap + " in " + city);
+    return out;
+  };
   window.destAnnHTML = function (d) {
     if (!d || !isFlight(d)) return '';
     const stn = window.STN || {};
@@ -543,7 +557,7 @@
     if (!items.length) return '';
     return '<details class="fd-band"><summary><span>Destination announcements</span><small>' + items.length + '</small></summary>' +
       '<div class="an-chips2">' + items.map((x, i) => '<button class="an-chip2" onclick="inlineToggle(\'ann-' + i + '\')">' + esc2(x.it.en) + (x.it.when ? '<small>' + esc2(x.it.when) + '</small>' : '') + '</button>' +
-        '<div class="hot-more" id="ann-' + i + '" hidden><div class="an-txt">' + (x.it.note ? esc2(x.it.note) : '<span class="muted">—</span>') + '</div>' + (x.it.ar ? '<div class="an-ar" dir="rtl" style="margin-top:8px;font-size:15px">' + esc2(x.it.ar) + '</div>' : '') + (x.it.at ? '<div class="an-ar-body" dir="rtl">' + esc2(x.it.at) + '</div>' : '') + '</div>').join('') + '</div></details>';
+        '<div class="hot-more" id="ann-' + i + '" hidden><div class="an-txt">' + (x.it.note ? esc2(fillAnn(x.it.note, d, false)) : '<span class="muted">—</span>') + '</div>' + (x.it.ar ? '<div class="an-ar" dir="rtl" style="margin-top:8px;font-size:15px">' + esc2(x.it.ar) + '</div>' : '') + (x.it.at ? '<div class="an-ar-body" dir="rtl">' + esc2(fillAnn(x.it.at, d, true)) + '</div>' : '') + '</div>').join('') + '</div></details>';
   };
   window.destAnnOpen = function (i) {
     const it = (window.DEST_ANN || [])[i]; if (!it) return;
