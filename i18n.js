@@ -116,11 +116,14 @@ window.modalPush = function (t, b) {
   if (d && d.open) MSTACK.push({ t: document.getElementById("modalTitle").textContent, h: document.getElementById("modalBody").innerHTML });
   window.modal(t, b);
 };
-window.closeModal = function () {
-  const top = MSTACK.pop();
-  if (top) { modalCore(top.t, top.h); applyLang(); return; }
-  const d = document.getElementById("dialog"); if (d) d.close();
-};
+function installModalStack() {
+  window.closeModal = function () {
+    const top = MSTACK.pop();
+    if (top) { modalCore(top.t, top.h); applyLang(); return; }
+    const d = document.getElementById("dialog"); if (d) d.close();
+  };
+}
+if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", installModalStack); else installModalStack();
 (function () { const d = document.getElementById("dialog"); if (d) d.addEventListener("close", () => { MSTACK.length = 0; }); })();
 /* dialogs created by the app's confirm()/alert() calls follow the language too */
 (function () {

@@ -520,6 +520,13 @@
       '<details class="fd-band lb-eq" ontoggle="if(this.open)loadFleetDiag(this.querySelector(\'.fd-diag\'))"><summary><span>' + esc2(x.code) + ' · ' + esc2(x.model) + '</span><small>' + x.tails.length + '</small></summary>' +
       typeCard(x) + fleetDiagHTML(x.code) + '<div class="muted ltr" style="margin-top:6px;font-size:12px">' + esc2(x.tails.join(' · ')) + '</div></details>').join('')).join(''));
   };
+  // Accordion for the flight page sections: opening one closes the others in the same flight panel.
+  document.addEventListener("toggle", e => {
+    const t = e.target;
+    if (!(t instanceof HTMLDetailsElement) || !t.open || !t.classList.contains("fd-band")) return;
+    const scope = t.closest(".fd-panel"); if (!scope) return;
+    scope.querySelectorAll("details.fd-band[open]").forEach(x => { if (x !== t) x.open = false; });
+  }, true);
   // Opening one inline detail closes the others in the same flight panel, so the page stays tidy.
   window.inlineToggle = function (id) {
     const el = document.getElementById(id); if (!el) return;
