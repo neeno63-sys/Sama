@@ -125,7 +125,7 @@
     const list = String(codes || '').toUpperCase().match(/[A-Z]{3}/g) || [];
     const rows = DIR.concat(DOM).filter(r => list.includes(String(r[2]).toUpperCase()));
     const body = rows.length ? rows.map(contactHTML).join('') : '<div class="notice">No contacts for this station.</div>';
-    modal('Station numbers · ' + list.join(' / '), '<div id="dirlist">' + body + '</div>');
+    modalPush('Station numbers · ' + list.join(' / '), '<div id="dirlist">' + body + '</div>');
   };
   window.openDirectory = function () {
     modal('Important numbers', '<div class="grid2" style="margin-bottom:10px"><button class="btn' + (scope === 'intl' ? ' primary' : '') + '" onclick="dirScope(\'intl\')">International</button><button class="btn' + (scope === 'dom' ? ' primary' : '') + '" onclick="dirScope(\'dom\')">Domestic</button></div>' + '<input id="dirq" class="ltr" dir="ltr" autocomplete="off" placeholder="Search city, name, country…" oninput="dirFilter()" style="width:100%;margin-bottom:10px">' +

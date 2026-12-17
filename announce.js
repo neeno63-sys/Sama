@@ -491,7 +491,7 @@
   };
   window.destAnnOpen = function (i) {
     const it = (window.DEST_ANN || [])[i]; if (!it) return;
-    modal(it.en, '<div class="an-tag">' + esc2(it.when || '') + '</div>' + '<div class="an-txt">' + (it.note ? esc2(it.note) : '<span class="muted">—</span>') + '</div>' +
+    modalPush(it.en, '<div class="an-tag">' + esc2(it.when || '') + '</div>' + '<div class="an-txt">' + (it.note ? esc2(it.note) : '<span class="muted">—</span>') + '</div>' +
       (it.ar ? '<div class="an-ar" dir="rtl" style="margin-top:8px;font-size:15px">' + esc2(it.ar) + '</div>' : '') +
       (it.at ? '<div class="an-ar-body" dir="rtl">' + esc2(it.at) + '</div>' : ''));
   };
@@ -511,7 +511,7 @@
     return '<div class="fd-band fd-info"><div class="fb-kit-h">Fleet info · ' + esc2(t || '—') + ' · ' + esc2(x.code) + '</div>' +
       '<button class="hot-chip" onclick="fleetOpen()"><span class="hot-ic">✈️</span><span class="hot-t"><b>' + esc2(x.model) + '</b><small>' + esc2(t || '—') + ' · ' + esc2(x.code) + '</small></span><span class="hot-go">›</span></button></div>';
   };
-  window.fleetOpen = function () { modal(window.FLEET_TITLE || 'Fleet info', '<div class="fd-info">' + (window.FLEET_DETAIL || '') + '</div>'); };
+  window.fleetOpen = function () { modalPush(window.FLEET_TITLE || 'Fleet info', '<div class="fd-info">' + (window.FLEET_DETAIL || '') + '</div>'); };
   window.openFleet = function () {
     const fam = {};
     (window.FLEET_TYPES || []).forEach(x => { (fam[x.fam] = fam[x.fam] || []).push(x); });
@@ -535,7 +535,7 @@
       ((h.benefits || []).length ? '<div class="hot-tags">' + h.benefits.map(b => '<span>' + esc2(b) + '</span>').join('') + '</div>' : '') +
       ((h.details || []).length ? '<ul class="fd-hd">' + h.details.map(x => '<li>' + esc2(x) + '</li>').join('') + '</ul>' : '') +
       '<button class="btn primary" style="margin-top:10px;width:100%" onclick="window.open(\'https://www.google.com/maps/search/?api=1&query=' + q + '\',\'_blank\')">Open in Google Maps</button>';
-    modal(h.name, body);
+    modalPush(h.name, body);
   };
   window.logHTML = function (d) {
     const t = tailOf(d); if (!t) return '';
