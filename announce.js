@@ -63,7 +63,7 @@
     const t = hm(d.minutes);
     return '<p>“Good morning/afternoon/evening, and welcome on board, ladies and gentlemen. My name is ' + slot(gdFirstName(), 'first name') +
       ', your Guest Director. On behalf of Captain ' + slot(captainOf(d), 'captain') + ' and our crew, we are delighted to have you with us on SAUDIA flight SV ' +
-      slot(String(d.no || '').replace(/^SV\s*/i, ''), 'flight') + ' to ' + slot(cityOf(d.dest), 'destination') + '. Our journey today will take us ' +
+      slot(String(d.no || '').replace(/^SV\s*/i, ''), 'flight') + ' to airport ' + slot(apName(d.dest), 'airport name') + ' in ' + slot(cityOf(d.dest), 'city/country') + '. Our journey today will take us ' +
       slot(t.h ? String(t.h) : '', 'hours') + ' hours and ' + slot(String(t.m), 'minutes') + ' minutes.</p>' +
       '<p>As members of the SkyTeam alliance and in appreciation of your loyalty, SAUDIA extends a special welcome to our Al-Fursan, Elite, and Elite Plus members.</p>' +
       '<p class="an-note">(The following announcement shall be made if an In-flight Chef [and Butler] is on board)</p>' +
@@ -92,7 +92,7 @@
   function arWelcomeHTML(d) {
     const t = hm(d.minutes), fl = String(d.no || '').replace(/^SV\s*/i, '');
     return '<p>ضيوفنا الأعزاء، السلام عليكم ورحمة الله تعالى وبركاته، مرحباً بكم على متن الطائرة. انا ' + slot(gdFirstName(), 'first name') + '، مدير/مديرة المقصورة. نيابةً عن قائد الطائرة الكابتن ' + slot(captainOf(d), 'captain') +
-      ' وطاقم الرحلة، يسعدنا أن تكونوا معنا على متن رحلة السعودية ' + slot(fl, 'flight') + ' والمتجهة بإذن الله إلى ' + slot(arCity(d.dest), 'destination') +
+      ' وطاقم الرحلة، يسعدنا أن تكونوا معنا على متن رحلة السعودية ' + slot(fl, 'flight') + ' والمتجهة بإذن الله تعالى إلى مطار ' + slot(arApName(d.dest), 'airport name') + ' في مدينة ' + slot(arCity(d.dest), 'city/country') +
       '. ستستغرق رحلتنا اليوم ' + slot(t.h ? String(t.h) : '', 'hours') + ' ساعات و' + slot(String(t.m), 'minutes') + ' دقيقة/دقائق.</p>' +
       '<p>نيابة عن السعودية وتحالف سكاي تيم وتقديراً لولائكم، تتوجه السعودية بترحيب خاص لأعضاء الفرسان، وبرنامج ايليت وإيليت بلس.</p>' +
       '<p class="an-note">(يتم الإعلان التالي إذا كان هناك طاهٍ جوي [والمضيف الشخصي] على متن الطائرة)</p>' +
@@ -103,7 +103,7 @@
   function delWelcomeHTML(d) {
     const t = hm(d.minutes);
     return '<p>“Good morning/afternoon/evening, and welcome on board, ladies and gentlemen. On behalf of Captain ' + slot(captainOf(d), 'captain') + ', our Guest Director Mr./Ms. ' + slot(gdFirstName(), 'first name') + ', and our crew, we are delighted to have you with us on SAUDIA flight SV ' +
-      slot(String(d.no || '').replace(/^SV\s*/i, ''), 'flight') + ' to ' + slot(cityOf(d.dest), 'destination') + '. Our journey today will take us ' +
+      slot(String(d.no || '').replace(/^SV\s*/i, ''), 'flight') + ' to airport ' + slot(apName(d.dest), 'airport name') + ' in ' + slot(cityOf(d.dest), 'city/country') + '. Our journey today will take us ' +
       slot(t.h ? String(t.h) : '', 'hours') + ' hours and ' + slot(String(t.m), 'minutes') + ' minutes.</p>' +
       '<p>As members of the SkyTeam alliance and in appreciation of your loyalty, SAUDIA extends a special welcome to our Al-Fursan, Elite, and Elite Plus members.</p>' +
       '<p class="an-note">(The following announcement shall be made if an In-flight Chef [and Butler] is on board)</p>' +
@@ -115,7 +115,7 @@
     const t = hm(d.minutes), fl = String(d.no || '').replace(/^SV\s*/i, '');
     return '<p class="an-note">(يتم الإعلان التالي من قبل المضيف الجوي المفوض نيابةً عن مدير المقصورة)</p>' +
       '<p>ضيوفنا الأعزاء، السلام عليكم ورحمة الله تعالى وبركاته، مرحباً بكم على متن الطائرة. نيابةً عن قائد الطائرة الكابتن ' + slot(captainOf(d), 'captain') + '، ومدير/مديرة المقصورة ' + slot(gdFirstName(), 'first name') +
-      ' وطاقم الرحلة، يسعدنا أن تكونوا معنا على متن رحلة السعودية ' + slot(fl, 'flight') + ' والمتجهة بإذن الله إلى ' + slot(arCity(d.dest), 'destination') +
+      ' وطاقم الرحلة، يسعدنا أن تكونوا معنا على متن رحلة السعودية ' + slot(fl, 'flight') + ' والمتجهة بإذن الله تعالى إلى مطار ' + slot(arApName(d.dest), 'airport name') + ' في مدينة ' + slot(arCity(d.dest), 'city/country') +
       '. ستستغرق رحلتنا اليوم ' + slot(t.h ? String(t.h) : '', 'hours') + ' ساعات و' + slot(String(t.m), 'minutes') + ' دقيقة/دقائق.</p>' +
       '<p>نيابة عن السعودية وتحالف سكاي تيم وتقديراً لولائكم، تتوجه السعودية بترحيب خاص لأعضاء الفرسان، وبرنامج ايليت وإيليت بلس.</p>' +
       '<p class="an-note">(يتم الإعلان التالي إذا كان هناك طاهٍ جوي [والمضيف الشخصي] على متن الطائرة)</p>' +
