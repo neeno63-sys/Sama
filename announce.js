@@ -74,7 +74,9 @@
     '.an-list summary::-webkit-details-marker{display:none}.an-ar{direction:rtl;text-align:right;color:var(--muted);font-size:13px}' +
     '.an-tag{font-size:11px;color:#8e8e98}.an-txt{font-size:14px;line-height:1.5;margin-top:6px}.an-h{font-size:12px;letter-spacing:1.5px;color:#8e8e98;margin:14px 0 2px}' +
     '.an-bar{display:flex;justify-content:flex-end;margin:0 0 10px}.an-mini{padding:4px 10px!important;font-size:12px!important;opacity:.9}' +
-    '.an-note{color:#8fa3c2;font-size:13px}.an-ar-body p,.an-txt p{margin:0 0 8px}.an-ar-body{direction:rtl;text-align:right;font-size:15px;line-height:1.9;margin-top:10px;padding-top:10px;border-top:1px solid rgba(255,255,255,.08);color:#dfe7f3}';
+    '.an-note{color:#8fa3c2;font-size:13px}.an-ar-body p,.an-txt p{margin:0 0 8px}.an-ar-body{direction:rtl;text-align:right;font-size:15px;line-height:1.9;margin-top:10px;padding-top:10px;border-top:1px solid rgba(255,255,255,.08);color:#dfe7f3}' +
+    '.an-dest summary{display:block;line-height:1.4}.an-dest summary>b{display:block;font-size:16px;font-weight:700;color:#f2f6fc}.an-dest summary .an-ar{display:block;direction:rtl;text-align:right;font-size:15px;margin-top:4px;color:#b9c8dd}.an-dest summary .an-tag{display:block;margin-top:6px;font-size:12px;color:#8fa3c2}.an-dest .an-txt{font-size:14px;line-height:1.5;margin-top:8px}' +
+    '.an-chips2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}.an-chip2{text-align:start;padding:10px;border-radius:12px;border:1px solid rgba(120,230,180,.25);background:rgba(255,255,255,.04);color:#f2f6fc;font-size:13px;font-weight:600;line-height:1.3;font-family:inherit}.an-chip2 small{display:block;color:#8fa3c2;font-weight:400;margin-top:3px;font-size:11px}';
   document.head.appendChild(st);
 
   // Arabic welcome script (FAIC version, company file), filled from the roster.
@@ -475,11 +477,15 @@
     const items = [];
     (window.ANN_SECTIONS || []).forEach(sec => sec[1].forEach(it => { if (want(it)) items.push({ sec: sec[0], it }); }));
     if (!items.length) return '';
-    return '<details class="fd-band"><summary><span>Destination announcements</span><small>' + items.length + '</small></summary>' +
-      items.map(x => '<details class="an-dest"><summary><b>' + esc2(x.it.en) + '</b><span class="an-ar">' + esc2(x.it.ar || '') + '</span>' +
-        '<span class="an-tag">' + esc2(x.it.when || '') + '</span></summary>' +
-        '<div class="an-txt">' + (x.it.note ? esc2(x.it.note) : '<span class="muted">—</span>') + '</div>' +
-        (x.it.at ? '<div class="an-ar-body" dir="rtl">' + esc2(x.it.at) + '</div>' : '') + '</details>').join('') + '</details>';
+    window.DEST_ANN = items.map(x => x.it);
+    return '<details class="fd-band" open><summary><span>Destination announcements</span><small>' + items.length + '</small></summary>' +
+      '<div class="an-chips2">' + items.map((x, i) => '<button class="an-chip2" onclick="destAnnOpen(' + i + ')">' + esc2(x.it.en) + (x.it.when ? '<small>' + esc2(x.it.when) + '</small>' : '') + '</button>').join('') + '</div></details>';
+  };
+  window.destAnnOpen = function (i) {
+    const it = (window.DEST_ANN || [])[i]; if (!it) return;
+    modal(it.en, '<div class="an-tag">' + esc2(it.when || '') + '</div>' + '<div class="an-txt">' + (it.note ? esc2(it.note) : '<span class="muted">—</span>') + '</div>' +
+      (it.ar ? '<div class="an-ar" dir="rtl" style="margin-top:8px;font-size:15px">' + esc2(it.ar) + '</div>' : '') +
+      (it.at ? '<div class="an-ar-body" dir="rtl">' + esc2(it.at) + '</div>' : ''));
   };
   window.fleetHTML = function (d) {
     const x = fleetOf(tailOf(d)) || fleetOf(d.aircraft); const t = tailOf(d); const m = Number(d.minutes) || 0;
@@ -502,7 +508,8 @@
   };
   window.hotelHTML = function (d) {
     const code = String(d.dest || '').toUpperCase(); const st = (window.HOTELS || {})[code];
-    if (!st || !(st.hotels || []).length) return '';
+    // Flights back to base: crew go home, so no hotel card.
+    if (!st || !(st.hotels || []).length || code === String((window.S && S.prefs && S.prefs.base) || 'JED').toUpperCase()) return '';
     const html = st.hotels.map(h => {
       const q = encodeURIComponent(h.name + ' ' + h.address);
       return '<div class="fd-hotel"><b>' + esc2(h.name) + '</b>' +
