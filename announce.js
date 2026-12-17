@@ -249,7 +249,7 @@
         panel.innerHTML = '<button class="fd-crewrow" onclick="crewView(\'' + esc2(d.id) + '\')"><span>Crew on flight</span><span class="fd-chev">›</span></button>' + fleetHTML(d) + hotelHTML(d) + bandHTML(d) + checklistHTML(d) + gdChecklistHTML(d) + destAnnHTML(d) + (isMeGD(d) ? logHTML(d) : '') +
           '<button class="fd-crewrow" onclick="stationContacts(\'' + esc2([d.origin, d.dest].filter(Boolean).join(' ')) + '\')"><span>Station contacts · ' + esc2([d.origin, d.dest].filter(Boolean).join(' / ')) + '</span><span class="fd-chev">›</span></button>' +
           '<button class="btn fd-ann" onclick="openAnnounceFor(\'' + esc2(d.id) + '\')">Announcements</button>' +
-          '<div class="fd-radar"><span class="tr-tag">' + rp.label + '</span><button class="tr-btn" aria-label="Track ' + esc2(rp.no) + '" onclick="radarOpen(\'' + esc2(d.id) + '\')">' + rp.icon + '</button></div>';
+
         card.replaceWith(panel);
         const lbx = panel.querySelector('.fd-logbook'); if (lbx) loadLogbook(lbx);
       }
@@ -413,7 +413,7 @@
       }).join('');
       return '<div class="fb-sec"><b>' + esc2(g.name) + '</b>' + rows + '</div>';
     }).join('');
-    return '<details class="fd-band" open><summary><span>Preflight checklist</span><small>Cabin · Security</small></summary>' + groups + '</details>';
+    return '<details class="fd-band"><summary><span>Preflight checklist</span><small>Cabin · Security</small></summary>' + groups + '</details>';
   };
   (function () { const st = document.createElement('style'); st.textContent = '.fb-chk{display:flex;gap:8px;align-items:flex-start;margin-top:6px;font-size:12px;line-height:1.5;color:#dbe7f7}.fb-chk input{width:16px;height:16px;min-width:16px;margin:2px 0 0;padding:0;flex:0 0 16px;accent-color:#3ddc97;background:transparent}.fb-chk span{flex:1 1 auto;min-width:0;white-space:normal;word-break:normal}'; document.head.appendChild(st); })();
   // Guest Director checklists. Shown only when the signed-in user is listed as GD on this flight's crew.
@@ -480,7 +480,7 @@
     (window.ANN_SECTIONS || []).forEach(sec => sec[1].forEach(it => { if (want(it)) items.push({ sec: sec[0], it }); }));
     if (!items.length) return '';
     window.DEST_ANN = items.map(x => x.it);
-    return '<details class="fd-band" open><summary><span>Destination announcements</span><small>' + items.length + '</small></summary>' +
+    return '<details class="fd-band"><summary><span>Destination announcements</span><small>' + items.length + '</small></summary>' +
       '<div class="an-chips2">' + items.map((x, i) => '<button class="an-chip2" onclick="destAnnOpen(' + i + ')">' + esc2(x.it.en) + (x.it.when ? '<small>' + esc2(x.it.when) + '</small>' : '') + '</button>').join('') + '</div></details>';
   };
   window.destAnnOpen = function (i) {
