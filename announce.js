@@ -487,6 +487,8 @@
       (it.ar ? '<div class="an-ar" dir="rtl" style="margin-top:8px;font-size:15px">' + esc2(it.ar) + '</div>' : '') +
       (it.at ? '<div class="an-ar-body" dir="rtl">' + esc2(it.at) + '</div>' : ''));
   };
+  // Count of destination announcements for a flight (shown as a badge on the flight card).
+  window.destAnnCount = function (d) { const h = window.destAnnHTML ? window.destAnnHTML(d) : ''; return (h.match(/an-chip2"/g) || []).length; };
   window.fleetHTML = function (d) {
     const x = fleetOf(tailOf(d)) || fleetOf(d.aircraft); const t = tailOf(d); const m = Number(d.minutes) || 0;
     const aug = d.crewMode === 'Augmented';
