@@ -62,24 +62,47 @@
   const upcomingDuties = today => dutiesList()
     .filter(d => d.no && d.date >= today && d.origin && d.dest)
     .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
-  window.trPick = sel => {
-    const d = upcomingDuties(new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10))[+sel.value];
-    if (!d) return;
-    const f = sel.form;
-    f.elements.fn.value = d.no; f.elements.dt.value = d.date; f.elements.from.value = d.origin; f.elements.to.value = d.dest;
+  // Your upcoming flights as cards in a sheet, grouped by month. Picking one fills the request.
+  let TP_LIST = [];
+  const todayKey = () => new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);
+  const dayLabel = d => new Date(d + 'T12:00:00').toLocaleDateString(T('en-GB', 'ar-SA'), { weekday: 'short', day: 'numeric', month: 'short' });
+  const monthLabel = d => new Date(d + 'T12:00:00').toLocaleDateString(T('en-GB', 'ar-SA'), { month: 'long', year: 'numeric' });
+  const pickedCard = d => d
+    ? `<div class="tp-card on"><div class="tp-date"><b>${esc(d.date.slice(8))}</b><small>${esc(dayLabel(d.date))}</small></div><div class="tp-mid"><b>${esc(d.no)}</b><span>${esc(d.origin)} → ${esc(d.dest)}</span>${d.report ? `<small>${T('Report', 'تقرير')} ${esc(d.report)}</small>` : ''}</div></div>`
+    : `<p class="muted small">${T('No flight picked yet.', 'ما اخترت رحلة بعد.')}</p>`;
+  window.trSheetClose = () => document.querySelectorAll('.tp-sheet').forEach(x => x.remove());
+  window.trPick = i => {
+    const d = TP_LIST[i]; if (!d) return;
+    const f = document.querySelector('.tr-form');
+    if (f) { f.elements.fn.value = d.no; f.elements.dt.value = d.date; f.elements.from.value = d.origin; f.elements.to.value = d.dest; }
+    const pk = document.getElementById('trPicked'); if (pk) pk.innerHTML = pickedCard(d);
+    trSheetClose();
+  };
+  window.trPickSheet = () => {
+    TP_LIST = upcomingDuties(todayKey());
+    let html = '', cur = '';
+    TP_LIST.forEach((d, i) => {
+      const m = d.date.slice(0, 7);
+      if (m !== cur) { cur = m; html += `<div class="tp-month">${esc(monthLabel(d.date))}</div>`; }
+      const extra = [d.report ? T('Report', 'تقرير') + ' ' + d.report : '', d.aircraft ? esc(d.aircraft) : ''].filter(Boolean).join(' · ');
+      html += `<button type="button" class="tp-card" onclick="trPick(${i})"><div class="tp-date"><b>${esc(d.date.slice(8))}</b><small>${esc(dayLabel(d.date))}</small></div><div class="tp-mid"><b>${esc(d.no)}</b><span>${esc(d.origin)} → ${esc(d.dest)}</span>${extra ? `<small>${extra}</small>` : ''}</div></button>`;
+    });
+    const s = document.createElement('div'); s.className = 'tp-sheet';
+    s.innerHTML = `<div class="tp-panel"><div class="tp-top"><b>${T('Your upcoming flights', 'رحلاتك القادمة')}</b><button type="button" class="tp-x" onclick="trSheetClose()" aria-label="${T('Close', 'إغلاق')}">${IC.close}</button></div><div class="tp-scroll">${html || `<p class="muted small">${T('No upcoming flights on your roster.', 'ما فيه رحلات قادمة في جدولك.')}</p>`}</div></div>`;
+    s.addEventListener('click', e => { if (e.target === s) trSheetClose(); });
+    document.body.appendChild(s);
   };
   function formHTML() {
-    const today = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);
-    const list = upcomingDuties(today);
-    const picker = list.length
-      ? `<label>${T('Pick from your roster', 'اختر من جدولك')}<select onchange="trPick(this)"><option value="">${T('Choose a flight', 'اختر رحلة')}</option>${list.map((d, i) => `<option value="${i}">${esc(d.no)} · ${esc(d.date)} · ${esc(d.origin)}-${esc(d.dest)}</option>`).join('')}</select></label>`
-      : `<p class="muted small">${T('No upcoming flights on your roster. Type it below.', 'ما فيه رحلات قادمة في جدولك. اكتبها تحت.')}</p>`;
+    const today = todayKey();
     return `<form class="tr-form" onsubmit="trSubmit(event)">
-      ${picker}
-      <label>${T('Your flight number', 'رقم رحلتك')}<input name="fn" required placeholder="SV1234"></label>
-      <label>${T('Date', 'التاريخ')}<input name="dt" type="date" min="${today}" required></label>
-      <label>${T('From', 'من')}<input name="from" maxlength="3" required placeholder="JED"></label>
-      <label>${T('To', 'إلى')}<input name="to" maxlength="3" required placeholder="CAI"></label>
+      <div id="trPicked">${pickedCard(null)}</div>
+      <button type="button" class="tp-open" onclick="trPickSheet()">${T('Choose from your roster', 'اختر من جدولك')}</button>
+      <details class="tr-manual"><summary>${T('Enter manually', 'إدخال يدوي')}</summary>
+        <label>${T('Your flight number', 'رقم رحلتك')}<input name="fn" placeholder="SV1234"></label>
+        <label>${T('Date', 'التاريخ')}<input name="dt" type="date" min="${today}"></label>
+        <label>${T('From', 'من')}<input name="from" maxlength="3" placeholder="JED"></label>
+        <label>${T('To', 'إلى')}<input name="to" maxlength="3" placeholder="CAI"></label>
+      </details>
       <label>${T('Your rank (from Crew Access)', 'رتبتك (من الكرو اكسس)')}<input value="${esc(MYRANK)}" readonly disabled></label>
       <label>${T('Wanted flight number (optional)', 'رقم الرحلة اللي تبغاها (اختياري)')}<input name="wfn" placeholder=""></label>
       <label>${T('Wanted date (optional)', 'تاريخها (اختياري)')}<input name="wdt" type="date" min="${today}"></label>
@@ -109,6 +132,7 @@
   window.trSubmit = async ev => {
     ev.preventDefault();
     const f = ev.target, v = n => f.elements[n].value.trim();
+    if (!v('fn') || !v('dt') || !v('from') || !v('to')) { alert(T('Pick a flight from your roster or enter it manually', 'اختر رحلة من جدولك أو اكتبها يدوي')); return; }
     try {
       await api('/api/trades', { give: { fn: v('fn'), dt: v('dt'), from: v('from'), to: v('to') }, want: { fn: v('wfn'), dt: v('wdt') }, note: v('note') });
       trList();
@@ -232,6 +256,18 @@
     'html body .dm-ic.rec{background:linear-gradient(135deg,#ff6b6b,#d63b3b)!important;color:#fff!important;box-shadow:0 0 0 6px rgba(255,80,80,.18)!important}' +
     '.dm-pend{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:6px;font-size:12px}.dm-pend span{padding:3px 9px;border-radius:999px;background:#ffffff14}' +
     'html body.dm-open nav,html body.dm-open .tabbar{display:none!important}' +
+    'html body .tr-form .tp-open{width:100%;margin:4px 0 10px;padding:13px;border-radius:16px!important;border:1px dashed rgba(120,200,255,.35)!important;background:transparent!important;color:#bfe3ff!important;font-weight:700;font-size:15px;min-height:0!important}' +
+    '.tr-manual{margin:0 0 10px}.tr-manual summary{padding:8px 0;color:#8ea3bd;cursor:pointer;font-size:14px}' +
+    'html body button.tp-card{display:flex;align-items:center;gap:12px;width:100%;padding:12px;margin:0 0 8px;border-radius:16px!important;background:#101b2d!important;border:1px solid rgba(120,200,255,.12)!important;color:inherit;text-align:start;min-height:0!important}' +
+    '.tp-card.on{display:flex;align-items:center;gap:12px;padding:12px;margin:0 0 8px;border-radius:16px;background:#101b2d;border:1px solid #3ddc97}' +
+    '.tp-date{width:54px;height:58px;border-radius:14px;background:rgba(61,220,151,.12);display:flex;flex-direction:column;align-items:center;justify-content:center;flex:0 0 auto}.tp-date b{font-size:20px;color:#f2f6fb}.tp-date small{font-size:11px;color:#9fd9bd}' +
+    '.tp-mid{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.tp-mid b{font-size:16px;color:#f2f6fb;direction:ltr;text-align:start}.tp-mid span{font-size:14px;color:#cfe3ff;direction:ltr;text-align:start}.tp-mid small{font-size:12px;color:#8ea3bd}' +
+    '.tp-month{font-size:13px;font-weight:700;color:#8ea3bd;margin:14px 2px 8px}' +
+    '.tp-sheet{position:fixed;inset:0;z-index:95;background:#02040acc;display:flex;align-items:flex-end;justify-content:center}' +
+    '.tp-panel{width:100%;max-width:600px;max-height:82dvh;background:#0d1828;border-radius:22px 22px 0 0;padding:14px 14px calc(14px + env(safe-area-inset-bottom));display:flex;flex-direction:column}' +
+    '.tp-top{display:flex;align-items:center;justify-content:space-between;padding:4px 4px 10px}.tp-top b{font-size:18px;color:#f2f6fb}' +
+    'html body button.tp-x{width:36px;height:36px;min-height:0!important;padding:0!important;border-radius:50%!important;border:0!important;background:#ffffff14!important;color:#fff!important;display:flex;align-items:center;justify-content:center}' +
+    '.tp-scroll{overflow:auto;-webkit-overflow-scrolling:touch}' +
     '.dm-full .dm-bar{position:fixed!important;left:0;right:0;bottom:0;z-index:3}' +
     '.dm-full .dm-wrap{padding-bottom:96px}' +
     '.dm-full.dm-kb .dm-bar{padding-bottom:8px!important}' +
