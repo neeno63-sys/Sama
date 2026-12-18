@@ -177,6 +177,7 @@
   const dmTime = t => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Riyadh' });
   const SV = d => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
   const IC = {
+    user: SV('<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>'),
     play: SV('<path d="M8 5.5v13l10-6.5z" fill="currentColor"/>'),
     pause: SV('<path d="M8 5v14M16 5v14" stroke-width="2.6"/>'),
     back: SV('<path d="m15 18-6-6 6-6"/>'),
@@ -214,6 +215,20 @@
     'html body .dm-ic.rec{background:linear-gradient(135deg,#ff6b6b,#d63b3b)!important;color:#fff!important;box-shadow:0 0 0 6px rgba(255,80,80,.18)!important}' +
     '.dm-pend{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:6px;font-size:12px}.dm-pend span{padding:3px 9px;border-radius:999px;background:#ffffff14}' +
     'html body.dm-open nav,html body.dm-open .tabbar{display:none!important}' +
+    'html body .chips .chip{flex:1;text-align:center;padding:13px 18px!important;font-size:16px!important;font-weight:700!important;border-radius:999px!important}' +
+    '.wa-head{display:flex;align-items:center;justify-content:space-between;padding:4px 2px 10px}' +
+    '.wa-head b{font-size:20px;color:#f2f6fb}' +
+    'html body .wa-head .wa-new{width:40px;height:40px;min-height:0!important;padding:0!important;border-radius:50%!important;border:0!important;background:#1f6f52!important;color:#fff!important;display:flex;align-items:center;justify-content:center;box-shadow:none!important}' +
+    '.wa-list{display:flex;flex-direction:column}' +
+    '.wa-row{display:flex;align-items:center;gap:12px;padding:12px 4px;border-bottom:1px solid rgba(255,255,255,.07);cursor:pointer}' +
+    '.wa-av{width:50px;height:50px;border-radius:50%;background:linear-gradient(135deg,#2a4a6b,#1b2f47);display:flex;align-items:center;justify-content:center;color:#cfe3ff;flex:0 0 auto}' +
+    '.wa-main{flex:1;min-width:0}' +
+    '.wa-top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}' +
+    '.wa-name{font-weight:700;font-size:16px;color:#f2f6fb;direction:ltr;text-align:start;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
+    '.wa-time{font-size:12px;color:#8ea3bd;flex:0 0 auto}.wa-time.new{color:#3ddc97;font-weight:700}' +
+    '.wa-bot{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:3px}' +
+    '.wa-prev{font-size:14px;color:#8ea3bd;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}' +
+    '.wa-badge{background:#3ddc97;color:#04110b;font-size:12px;font-weight:700;border-radius:999px;min-width:22px;height:22px;padding:0 6px;display:flex;align-items:center;justify-content:center;flex:0 0 auto}' +
     '.dm-full{position:fixed;left:0;right:0;top:0;height:100vh;height:100dvh;z-index:60;background:radial-gradient(120% 60% at 50% -10%,#16304f 0%,#070d18 60%);display:flex;flex-direction:column;overflow:hidden}' +
     '.dm-full .dm-b{border-radius:20px;box-shadow:0 1px 0 rgba(255,255,255,.04)}' +
     '.dm-full .dm-b.me{background:linear-gradient(135deg,#2bb37a,#17875a);color:#fff;border-bottom-right-radius:6px}' +
@@ -252,13 +267,18 @@
   function dmListHTML() {
     const threads = dmThreads().map(th => {
       const n = th.ms.filter(m => !m.mine && !m.readAt).length;
-      const last = th.last.hasAudio ? T('Voice note', 'رسالة صوتية') : th.last.hasImg ? T('Photo', 'صورة') : esc(th.last.text);
-      return `<div class="dm-row" onclick="dmOpen('${th.peer}')" role="button" tabindex="0">
-        <div class="tr-leg"><b>PRN ${esc(th.peer)}</b>${n ? ` <span class="tr-no">(${n})</span>` : ''}</div>
-        <div class="tr-note">${th.last.mine ? T('You: ', 'أنت: ') : ''}${last}</div></div>`;
+      const last = th.last.hasAudio ? T('Voice note', 'رسالة صوتية') : th.last.hasImg ? T('Photo', 'صورة') : th.last.file ? T('Attachment', 'مرفق') : esc(th.last.text);
+      const tm = new Date(th.last.t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Riyadh' });
+      return `<div class="wa-row" onclick="dmOpen('${th.peer}')" role="button" tabindex="0">
+        <div class="wa-av">${IC.user}</div>
+        <div class="wa-main">
+          <div class="wa-top"><span class="wa-name">PRN ${esc(th.peer)}</span><span class="wa-time${n ? ' new' : ''}">${tm}</span></div>
+          <div class="wa-bot"><span class="wa-prev">${th.last.mine ? T('You: ', 'أنت: ') : ''}${last}</span>${n ? `<span class="wa-badge">${n}</span>` : ''}</div>
+        </div></div>`;
     }).join('');
-    return `<div class="tr-acts"><button onclick="dmNew()">${T('+ New message', '+ رسالة جديدة')}</button></div>` +
-      (threads || `<p class="muted small">${T('No direct messages yet.', 'ما فيه رسائل مباشرة بعد.')}</p>`);
+    return `<div class="wa-head"><b>${T('Messages', 'الرسائل')}</b><button class="wa-new" onclick="dmNew()" aria-label="${T('New message', 'رسالة جديدة')}">${IC.plus}</button></div>` +
+      `<div class="wa-list">${threads}</div>` +
+      (threads ? '' : `<p class="muted small">${T('No direct messages yet.', 'ما فيه رسائل مباشرة بعد.')}</p>`);
   }
   window.dmNew = () => modal(T('New message', 'رسالة جديدة'),
     `<div class="tr-form"><label>PRN<input id="dmTo" inputmode="numeric" maxlength="9" placeholder="PRN"></label>
@@ -379,11 +399,15 @@
       el.innerHTML = `<div class="dm-vn"><button class="dm-vn-b" aria-label="${T('Play', 'تشغيل')}">${IC.play}</button><div class="dm-vn-w">${bars.map(h => `<i style="height:${h}%"></i>`).join('')}</div><span class="dm-vn-t">0:00</span><audio preload="metadata" src="${src}"></audio></div>`;
       const a = el.querySelector('audio'), b = el.querySelector('.dm-vn-b'), tt = el.querySelector('.dm-vn-t'), ws = el.querySelectorAll('.dm-vn-w i');
       const fmt = s => { s = Math.max(0, Math.round(s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
-      a.addEventListener('loadedmetadata', () => { tt.textContent = fmt(a.duration); });
+      a.addEventListener('durationchange', function fixDur() {
+        if (a.duration === Infinity) { a.currentTime = 1e101; a.addEventListener('timeupdate', function r() { a.removeEventListener('timeupdate', r); a.currentTime = 0; }); return; }
+        tt.textContent = fmt(a.duration);
+      });
+      a.addEventListener('error', () => { b.innerHTML = IC.play; tt.textContent = T('Cannot play', 'تعذر التشغيل'); });
       a.addEventListener('timeupdate', () => { const p = a.currentTime / (a.duration || 1); ws.forEach((w, i) => w.classList.toggle('on', i / ws.length < p)); tt.textContent = fmt(a.currentTime); });
       a.addEventListener('ended', () => { b.innerHTML = IC.play; });
       b.addEventListener('click', () => {
-        if (a.paused) { document.querySelectorAll('.dm-vn audio').forEach(x => { if (x !== a) x.pause(); }); a.play(); b.innerHTML = IC.pause; }
+        if (a.paused) { document.querySelectorAll('.dm-vn audio').forEach(x => { if (x !== a) x.pause(); }); b.innerHTML = IC.pause; const pr = a.play(); if (pr && pr.catch) pr.catch(() => { b.innerHTML = IC.play; tt.textContent = T('Cannot play', 'تعذر التشغيل'); }); }
         else { a.pause(); b.innerHTML = IC.play; }
       });
     };
@@ -517,13 +541,16 @@
   let lastMount = 0;
   function listOf(mode) {
     if (mode === 'chat') {
-      const rows = dmListHTML() + LIST.filter(involved).map(t => {
+      const rows = LIST.filter(involved).map(t => {
         const last = t.msgs[t.msgs.length - 1], n = unreadOf(t);
-        return `<div class="tr-card" onclick="trOpenFromInbox('${t.id}')" role="button" tabindex="0">
-          <div class="tr-leg"><b>${esc(t.give.fn)}</b> · ${esc(t.give.dt)}${n ? ` <span class="tr-no">(${n})</span>` : ''}</div>
-          <div class="tr-note">${last ? esc(last.name) + ': ' + esc(last.text) : T('No replies yet', 'ما فيه ردود بعد')}</div></div>`;
+        return `<div class="wa-row" onclick="trOpenFromInbox('${t.id}')" role="button" tabindex="0">
+          <div class="wa-av">${IC.user}</div>
+          <div class="wa-main">
+            <div class="wa-top"><span class="wa-name">${esc(t.give.fn)} · ${esc(t.give.dt)}</span></div>
+            <div class="wa-bot"><span class="wa-prev">${last ? esc(last.name) + ': ' + esc(last.text) : T('No replies yet', 'ما فيه ردود بعد')}</span>${n ? `<span class="wa-badge">${n}</span>` : ''}</div>
+          </div></div>`;
       }).join('');
-      return rows || `<p class="muted small">${T('No conversations yet.', 'ما فيه محادثات بعد.')}</p>`;
+      return dmListHTML() + rows;
     }
     return `<div class="tr-acts"><button onclick="trNew()">${T('New request', 'طلب جديد')}</button></div>` + listHTML();
   }
