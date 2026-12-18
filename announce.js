@@ -631,6 +631,8 @@
       const t = it.en || '';
       if (it.netTails) return !!(window.hsWifi && window.hsWifi(d));
       if (it.hidden || it.svc) return false;
+      if (it.dests && it.dir === 'out') return it.dests.includes(d.dest) && cur(d.origin) === 'SAR';
+      if (it.dests && it.dir === 'in') return it.dests.includes(d.origin) && cur(d.dest) === 'SAR';
       if (it.dests) return it.dests.includes(d.dest);
       if (it.flights) return new RegExp(it.flights).test(String(d.no || '').trim().toUpperCase());
       if (it.route) { const KSA = ['JED', 'RUH'], r = it.route; return (r.includes(d.dest) && KSA.includes(d.origin)) || (r.includes(d.origin) && KSA.includes(d.dest)); }
