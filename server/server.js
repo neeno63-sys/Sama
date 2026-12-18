@@ -86,6 +86,12 @@ const lbSave = () => { if (pool) return dbSet('logbook', LB); const t = LBF + '.
 const PLF = path.join(DATA, 'places.json');
 let PL = {}; try { PL = JSON.parse(fs.readFileSync(PLF, 'utf8')); } catch (e) {}
 const PLIMG = path.join(DATA, 'places-img'); try { fs.mkdirSync(PLIMG, { recursive: true }); } catch (e) {}
+// Anonymous app-open counter: totals and per-day counts only. No names, IDs or IP addresses are stored.
+const OPF = path.join(DATA, 'opens.json');
+let OPENS = { total: 0, days: {} }; try { OPENS = JSON.parse(fs.readFileSync(OPF, 'utf8')); } catch (e) {}
+let opSaveT = null;
+const opSave = () => { clearTimeout(opSaveT); opSaveT = setTimeout(() => { try { fs.writeFileSync(OPF + '.tmp', JSON.stringify(OPENS)); fs.renameSync(OPF + '.tmp', OPF); } catch (e) {} }, 2000); };
+const riyadhDay = (t = Date.now()) => new Date(t + 3 * 3600e3).toISOString().slice(0, 10);
 // Crew trades (swap requests). Sama only relays: each person makes the official request on eCrew themselves.
 const TRF = path.join(DATA, 'trades.json');
 let TRD = []; try { TRD = JSON.parse(fs.readFileSync(TRF, 'utf8')); } catch (e) {}
@@ -615,6 +621,18 @@ async function api(req, res, url) {
     if (!e || (e.uid !== sha(a.id) && !isOwner)) return send(res, 404, { error: 'not found' });
     e.status = 'closed'; trSave(); return send(res, 200, { ok: true });
   }
+  if (url.pathname === '/api/open' && req.method === 'POST') {
+    let b; try { b = await body(req); } catch (e) { b = {}; }
+    const dev = String(b.dev || '');
+    if (!/^[a-f0-9]{16,64}$/.test(dev)) return send(res, 200, { ok: true });
+    const h = sha('dev:' + dev).slice(0, 24), d = riyadhDay();
+    OPENS.days = OPENS.days || {};
+    if (!Array.isArray(OPENS.days[d])) OPENS.days[d] = [];
+    if (!OPENS.days[d].includes(h)) OPENS.days[d].push(h);
+    for (const k of Object.keys(OPENS.days)) if (k < riyadhDay(Date.now() - 30 * 864e5)) delete OPENS.days[k];
+    opSave();
+    return send(res, 200, { ok: true });
+  }
   // Owner-only usage counts. Numbers only: no names, staff numbers or flight data.
   if (url.pathname === '/api/admin/stats' && req.method === 'GET') {
     const a = authed(req); if (!a) return send(res, 401, { error: 'auth' });
@@ -629,6 +647,8 @@ async function api(req, res, url) {
       authFailed: users.filter(u => u.authFailed).length,
       tradesOpen: TRD.filter(t => t.status !== 'closed' && t.give.dt >= riyadhToday).length,
       tradesTotal: TRD.length,
+      devicesToday: ((OPENS.days || {})[riyadhToday] || []).length,
+      devices7d: new Set(Object.entries(OPENS.days || {}).filter(([k]) => k >= riyadhDay(now - 6 * day)).flatMap(([, v]) => v)).size,
       at: now
     });
   }

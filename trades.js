@@ -11,6 +11,12 @@
     if (!r.ok) throw new Error(j.error === 'auth' ? T('Sign in to CAE first', 'سجل دخول CAE أولاً') : (j.error || 'error'));
     return j;
   };
+  // Anonymous device count: a random id per device, stored only as a hash on the server. No name, phone or IP.
+  try {
+    let dev = localStorage.getItem('sama-dev');
+    if (!dev) { dev = Array.from(crypto.getRandomValues(new Uint8Array(16))).map(x => x.toString(16).padStart(2, '0')).join(''); localStorage.setItem('sama-dev', dev); }
+    fetch('/api/open', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ dev }), keepalive: true }).catch(() => {});
+  } catch (e) {}
   const st = document.createElement('style');
   st.textContent = '.tr-group{margin:14px 0 6px;font-weight:700;color:#9fd8ff}.tr-card{border:1px solid rgba(120,200,255,.18);border-radius:12px;padding:10px;margin:8px 0;background:#ffffff08}' +
     '.tr-leg{font-size:14px;margin:2px 0}.tr-note{font-size:12px;color:#9fb6d8;margin-top:4px}.tr-acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}' +
@@ -230,6 +236,8 @@
       row(T('Accounts with failed CAE sign-in', 'حسابات فشل تسجيل CAE فيها'), s.authFailed) +
       row(T('Open trade requests', 'طلبات تبديل مفتوحة'), s.tradesOpen) +
       row(T('Trade requests, all time', 'طلبات التبديل، الكل'), s.tradesTotal) +
+      row(T('Devices that opened the app today', 'أجهزة فتحت التطبيق اليوم'), s.devicesToday || 0) +
+      row(T('Devices that opened the app, last 7 days', 'أجهزة فتحت التطبيق، آخر 7 أيام'), s.devices7d || 0) +
       `<p class="muted small">${T('Counts only. No names, staff numbers or flight details.', 'أرقام بس. بدون أسماء أو أرقام موظفين أو تفاصيل رحلات.')}</p>`);
   };
 })();
