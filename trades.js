@@ -177,6 +177,8 @@
   const dmTime = t => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Riyadh' });
   const SV = d => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
   const IC = {
+    play: SV('<path d="M8 5.5v13l10-6.5z" fill="currentColor"/>'),
+    pause: SV('<path d="M8 5v14M16 5v14" stroke-width="2.6"/>'),
     back: SV('<path d="m15 18-6-6 6-6"/>'),
     photo: SV('<rect x="3" y="4" width="18" height="16" rx="4"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-8 8"/>'),
     mic: SV('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>'),
@@ -196,7 +198,11 @@
     '.dm-b.me{align-self:flex-end;background:#1f6f4f;color:#eafff5;border-bottom-right-radius:5px}' +
     '.dm-b.them{align-self:flex-start;background:#1a2638;color:#e6eef9;border-bottom-left-radius:5px}' +
     '.dm-meta{font-size:11px;opacity:.7;margin-top:4px;text-align:end;direction:ltr}' +
-    '.dm-img{display:block;max-width:100%;border-radius:12px;margin-top:4px}' +
+    '.dm-img{display:block;width:180px;max-width:100%;max-height:230px;object-fit:cover;border-radius:14px;margin-top:4px}' +
+    '.dm-vn{display:flex;align-items:center;gap:8px;min-width:200px;max-width:230px;direction:ltr;margin-top:4px}' +
+    'html body .dm-vn .dm-vn-b{width:34px;height:34px;min-height:0!important;padding:0!important;border-radius:50%!important;border:0!important;background:rgba(255,255,255,.2)!important;color:#fff!important;display:flex;align-items:center;justify-content:center;flex:0 0 auto;box-shadow:none!important}' +
+    '.dm-vn-w{flex:1;display:flex;align-items:center;gap:2px;height:30px}.dm-vn-w i{display:block;width:3px;border-radius:3px;background:rgba(255,255,255,.35)}.dm-vn-w i.on{background:#fff}' +
+    '.dm-vn-t{font-size:11px;opacity:.85;font-variant-numeric:tabular-nums;min-width:30px;text-align:end}' +
     '.dm-audio{display:block;width:100%;min-width:200px;margin-top:4px}' +
     '.dm-bar{display:flex;gap:6px;align-items:flex-end;padding-top:8px;border-top:1px solid rgba(120,200,255,.15)}' +
     '.dm-bar textarea{flex:1;min-height:40px;max-height:110px;border-radius:18px;padding:10px 13px;border:1px solid rgba(120,200,255,.25);background:#0b1828;color:inherit;resize:none;font-size:15px}' +
@@ -207,11 +213,12 @@
     'html body .dm-send{background:linear-gradient(135deg,#2bd08c,#17a86b)!important;color:#fff!important;box-shadow:0 6px 16px rgba(33,190,130,.35)!important}' +
     'html body .dm-ic.rec{background:linear-gradient(135deg,#ff6b6b,#d63b3b)!important;color:#fff!important;box-shadow:0 0 0 6px rgba(255,80,80,.18)!important}' +
     '.dm-pend{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:6px;font-size:12px}.dm-pend span{padding:3px 9px;border-radius:999px;background:#ffffff14}' +
+    'html body.dm-open nav,html body.dm-open .tabbar{display:none!important}' +
     '.dm-full{position:fixed;left:0;right:0;top:0;height:100vh;height:100dvh;z-index:60;background:radial-gradient(120% 60% at 50% -10%,#16304f 0%,#070d18 60%);display:flex;flex-direction:column;overflow:hidden}' +
     '.dm-full .dm-b{border-radius:20px;box-shadow:0 1px 0 rgba(255,255,255,.04)}' +
     '.dm-full .dm-b.me{background:linear-gradient(135deg,#2bb37a,#17875a);color:#fff;border-bottom-right-radius:6px}' +
     '.dm-full .dm-b.them{background:#162236;color:#e9f1fb;border-bottom-left-radius:6px;border:1px solid rgba(120,200,255,.08)}' +
-    '.dm-full .dm-img{cursor:zoom-in;border-radius:14px}' +
+    '.dm-full .dm-img{cursor:zoom-in}' +
     '.dm-viewer{position:fixed;inset:0;z-index:80;background:#000;display:flex;flex-direction:column}' +
     '.dm-viewer .dm-vtop{display:flex;justify-content:space-between;align-items:center;padding:calc(10px + env(safe-area-inset-top)) 14px 10px}' +
     '.dm-viewer img{flex:1;min-height:0;object-fit:contain;width:100%}' +
@@ -366,6 +373,20 @@
   // Media loads when a bubble scrolls into view, so the thread opens fast.
   function dmWatchMedia() {
     const wrap = document.getElementById('dmWrap');
+    const mkAudio = (el, src) => {
+      const seed = String(el.dataset.id || '');
+      const bars = Array.from({ length: 26 }, (_, i) => 28 + Math.round(Math.abs(Math.sin(i * 1.9 + seed.charCodeAt(i % seed.length || 0))) * 72));
+      el.innerHTML = `<div class="dm-vn"><button class="dm-vn-b" aria-label="${T('Play', 'تشغيل')}">${IC.play}</button><div class="dm-vn-w">${bars.map(h => `<i style="height:${h}%"></i>`).join('')}</div><span class="dm-vn-t">0:00</span><audio preload="metadata" src="${src}"></audio></div>`;
+      const a = el.querySelector('audio'), b = el.querySelector('.dm-vn-b'), tt = el.querySelector('.dm-vn-t'), ws = el.querySelectorAll('.dm-vn-w i');
+      const fmt = s => { s = Math.max(0, Math.round(s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+      a.addEventListener('loadedmetadata', () => { tt.textContent = fmt(a.duration); });
+      a.addEventListener('timeupdate', () => { const p = a.currentTime / (a.duration || 1); ws.forEach((w, i) => w.classList.toggle('on', i / ws.length < p)); tt.textContent = fmt(a.currentTime); });
+      a.addEventListener('ended', () => { b.innerHTML = IC.play; });
+      b.addEventListener('click', () => {
+        if (a.paused) { document.querySelectorAll('.dm-vn audio').forEach(x => { if (x !== a) x.pause(); }); a.play(); b.innerHTML = IC.pause; }
+        else { a.pause(); b.innerHTML = IC.play; }
+      });
+    };
     const els = wrap ? wrap.querySelectorAll('.dm-media') : [];
     const load = el => {
       if (el.dataset.done) return; el.dataset.done = '1';
@@ -378,7 +399,7 @@
         return;
       }
       api('/api/dm/media?id=' + encodeURIComponent(el.dataset.id)).then(j => {
-        if (j.audio) el.innerHTML = `<audio class="dm-audio" controls preload="metadata" src="${j.audio}"></audio>`;
+        if (j.audio) mkAudio(el, j.audio);
         else if (j.img) el.innerHTML = `<img class="dm-img" src="${j.img}" alt="">`;
         else el.innerHTML = `<div class="dm-meta">${T('Unavailable', 'غير متاح')}</div>`;
       }).catch(() => { el.dataset.done = ''; el.innerHTML = `<div class="dm-meta">${T('Could not load', 'تعذر التحميل')}</div>`; });
@@ -421,10 +442,12 @@
   window.dmClose = () => {
     if (DMREC) dmStopRec(false);
     const el = document.getElementById('dmFull'); if (el) el.remove();
+    document.body.classList.remove('dm-open');
     paintBadge(); mountLive();
   };
   window.dmOpen = async peer => {
     DMPEER = peer; DMPEND = [];
+    document.body.classList.add('dm-open');
     if (!document.getElementById('dmFull')) {
       const el = document.createElement('div');
       el.id = 'dmFull'; el.className = 'dm-full';
