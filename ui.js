@@ -214,7 +214,7 @@
     const cd = '<div class="nx2-cd"><small>' + (d.cont ? T('Departure in', 'الإقلاع بعد') : T('Report in', 'التحضير بعد')) + '</small><div class="nd-boxes" id="ndcd">' + boxes(cdT(d)) + '</div></div>';
     const cells = fl ? [[T('Report', 'التحضير'), d.report || '—'], [T('Service', 'السيرفس'), svc(d)], [T('Block', 'الوقت'), dur(d.minutes * M)]] : [[T('Duration', 'المدة'), dur(d.minutes * M)]];
     const row = '<div class="nx2-cells" style="grid-template-columns:repeat(' + cells.length + ',1fr)">' + cells.map(c => '<div><b>' + esc(c[1]) + '</b><small>' + c[0] + '</small></div>').join('') + '</div>';
-    return '<button class="hero card nd nx2" onclick="detail(\'' + d.id + '\')">' + top + route + meta + cd + row + tripCardLine(d) + '</button>';
+    return '<button class="hero card nd nx2" onclick="detail(\'' + d.id + '\')">' + top + route + meta + cd + row + (fl ? cabinBars(d) : '') + tripCardLine(d) + '</button>';
   };
   function boxes(t) {
     const q = Math.max(0, Math.floor((t - Date.now()) / 1000)), d = Math.floor(q / 86400), h = Math.floor(q % 86400 / 3600), m = Math.floor(q % 3600 / 60), s = q % 60;
@@ -1024,6 +1024,7 @@
   function cabinBars(d) { const j = cachedLoad(d); if (!j || !j.cabins || !j.cabins.length) return ''; return '<div class="nx-cab">' + j.cabins.map(c => { const cap = c.cap || 0, bk = c.booked || 0, pct = cap ? Math.min(100, Math.round(100 * bk / cap)) : 0; return '<span class="nx-cb"><small>' + esc(c.cls || '') + '</small><i><u style="width:' + pct + '%"></u></i><b class="ltr">' + bk + '/' + cap + '</b></span>'; }).join('') + '</div>'; }
   function placeNextStrip() {
     document.querySelectorAll('.nx-wrap').forEach(n => n.remove());
+    return; // removed: the seat load now sits inside the next-flight card
     if (tab !== 'home') return;
     const flights = nextFlights(); if (!flights.length) return;
     const rows = flights.map(d => '<div class="nx-row" role="button" onclick="detail(\'' + d.id + '\')"><b>' + esc(d.no || '') + '</b>' + cabinBars(d) + '<span class="nx-rt">' + esc(d.origin || '—') + ' → ' + esc(d.dest || '—') + '</span><span class="ltr">' + esc(d.std || '--:--') + '</span><span>' + esc(d.equipment || d.aircraft || '—') + '</span><span class="ltr nx-ld">' + esc(loadText(d)) + '</span></div>').join('');
