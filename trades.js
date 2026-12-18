@@ -198,6 +198,38 @@
   }
   if (typeof window.render === 'function') {
     const _r = window.render;
-    window.render = function () { _r.apply(this, arguments); try { mountLive(); } catch (e) {} };
+    window.render = function () { _r.apply(this, arguments); try { mountLive(); } catch (e) {} try { mountOwner(); } catch (e) {} };
   }
+
+  // Owner-only usage counts, shown as a tile under More. The server refuses everyone else, so nothing shows for them.
+  let statsAt = 0, statsCache = null;
+  async function ownerStats() {
+    if (!(window.P && P.token)) return null;
+    if (statsCache && Date.now() - statsAt < 60000) return statsCache;
+    try { statsCache = await api('/api/admin/stats'); statsAt = Date.now(); return statsCache; } catch (e) { statsAt = Date.now(); statsCache = null; return null; }
+  }
+  async function mountOwner() {
+    if (typeof tab === 'undefined' || tab !== 'more' || document.getElementById('ownertile')) return;
+    const main = document.getElementById('main');
+    if (!main) return;
+    const s = await ownerStats();
+    if (!s || document.getElementById('ownertile') || tab !== 'more') return;
+    const d = document.createElement('div');
+    d.id = 'ownertile';
+    d.innerHTML = `<div class="tile" role="button" tabindex="0" onclick="openOwnerStats()"><b>${T('Usage (owner)', 'الاستخدام (المالك)')}</b><small>${s.users} ${T('accounts', 'حساب')} · ${s.synced7d} ${T('synced in 7 days', 'زامنوا خلال 7 أيام')}</small></div>`;
+    main.appendChild(d);
+  }
+  window.openOwnerStats = async () => {
+    const s = await ownerStats();
+    if (!s) return;
+    const row = (k, v) => `<div class="tr-leg"><b>${v}</b> · ${k}</div>`;
+    modal(T('Usage (owner)', 'الاستخدام (المالك)'),
+      row(T('Registered accounts', 'حسابات مسجلة'), s.users) +
+      row(T('Synced in last 24 hours', 'زامنوا آخر 24 ساعة'), s.synced24h) +
+      row(T('Synced in last 7 days', 'زامنوا آخر 7 أيام'), s.synced7d) +
+      row(T('Accounts with failed CAE sign-in', 'حسابات فشل تسجيل CAE فيها'), s.authFailed) +
+      row(T('Open trade requests', 'طلبات تبديل مفتوحة'), s.tradesOpen) +
+      row(T('Trade requests, all time', 'طلبات التبديل، الكل'), s.tradesTotal) +
+      `<p class="muted small">${T('Counts only. No names, staff numbers or flight details.', 'أرقام بس. بدون أسماء أو أرقام موظفين أو تفاصيل رحلات.')}</p>`);
+  };
 })();

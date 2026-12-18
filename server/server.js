@@ -615,6 +615,23 @@ async function api(req, res, url) {
     if (!e || (e.uid !== sha(a.id) && !isOwner)) return send(res, 404, { error: 'not found' });
     e.status = 'closed'; trSave(); return send(res, 200, { ok: true });
   }
+  // Owner-only usage counts. Numbers only: no names, staff numbers or flight data.
+  if (url.pathname === '/api/admin/stats' && req.method === 'GET') {
+    const a = authed(req); if (!a) return send(res, 401, { error: 'auth' });
+    const isOwner = !!LB_OWNER && a.id === LB_OWNER;
+    if (!isOwner) return send(res, 403, { error: 'owner only' });
+    const now = Date.now(), day = 864e5, riyadhToday = new Date(now + 3 * 3600e3).toISOString().slice(0, 10);
+    const users = Object.values(DB.users || {});
+    return send(res, 200, {
+      users: users.length,
+      synced24h: users.filter(u => u.lastSync && now - u.lastSync < day).length,
+      synced7d: users.filter(u => u.lastSync && now - u.lastSync < 7 * day).length,
+      authFailed: users.filter(u => u.authFailed).length,
+      tradesOpen: TRD.filter(t => t.status !== 'closed' && t.give.dt >= riyadhToday).length,
+      tradesTotal: TRD.length,
+      at: now
+    });
+  }
   // Station tips and reviews (signed-in crew). Entries hidden after 3 different reports.
   if (url.pathname === '/api/places' && req.method === 'GET') {
     const a = authed(req); if (!a) return send(res, 401, { error: 'auth' });
