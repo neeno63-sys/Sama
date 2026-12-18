@@ -1646,22 +1646,6 @@
   document.head.appendChild(st);
 })();
 
-/* Bottom bar: body has zoom .92, which makes a fixed bar sit high on short pages.
-   Move the bar out of the zoomed body and apply the same zoom to itself, so it stays at the bottom with the same size. */
-(function () {
-  const st = document.createElement('style');
-  st.textContent = 'html.locked .nav{visibility:hidden}';
-  document.head.appendChild(st);
-  const mv = () => {
-    const n = document.getElementById('nav');
-    if (!n || n.parentElement === document.documentElement) return;
-    n.style.zoom = '.92';
-    n.style.width = 'calc(100% / .92)';
-    document.documentElement.appendChild(n);
-  };
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mv); else mv();
-})();
-
 /* Visual style switch: 'classic' (default) or 'glass'. Saved on this device only. */
 (() => {
   const K = 'sama-look';
@@ -1671,7 +1655,7 @@
     'body.look-glass #dialog .modal{background:rgba(16,24,40,.78)!important;backdrop-filter:blur(28px) saturate(160%);-webkit-backdrop-filter:blur(28px) saturate(160%);border:1px solid rgba(255,255,255,.18)!important;border-radius:32px!important}' +
     'body.look-glass .iconbtn{background:rgba(255,255,255,.12)!important;border:1px solid rgba(255,255,255,.2)!important;backdrop-filter:blur(18px) saturate(160%);-webkit-backdrop-filter:blur(18px) saturate(160%);box-shadow:inset 0 1px 0 rgba(255,255,255,.22)}' +
     'body.look-glass input,body.look-glass select,body.look-glass textarea{background:rgba(255,255,255,.08)!important;border:1px solid rgba(255,255,255,.18)!important;border-radius:16px!important;color:inherit}' +
-    'body.look-glass .tile svg{background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.2);border-radius:50%;padding:8px;box-sizing:content-box}' +
+    'body.look-glass .tile svg{background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.2);border-radius:50%;padding:8px;box-sizing:border-box;width:34px;height:34px;flex:0 0 34px}' +
     'body.look-glass #dialog input,body.look-glass #dialog select,body.look-glass #dialog textarea{background:rgba(255,255,255,.08)!important;border:1px solid rgba(255,255,255,.18)!important;border-radius:16px!important}' +
     '#dialog input[type=datetime-local],#dialog input[type=number],#dialog input[type=text]{width:100%;min-width:0;box-sizing:border-box}';
   const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
