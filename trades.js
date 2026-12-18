@@ -170,8 +170,29 @@
   }
   addMessageIcon();
 
-  // Direct messages by staff number. Sending never says whether the recipient uses Sama.
-  let DMS = [];
+  // Direct messages by PRN (staff number). Sending never says whether the recipient uses Sama.
+  let DMS = [], DMPEND = [], DMREC = null, DMREC_T = null, DMPEER = '';
+  const DM_MAX = 5, DM_VOICE_MS = 60000;
+  const dmv = id => (document.getElementById(id) || {}).value || '';
+  const dmTime = t => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Riyadh' });
+  const dmCss = document.createElement('style');
+  dmCss.textContent = '.dm-wrap{display:flex;flex-direction:column;gap:8px;max-height:52vh;overflow-y:auto;padding:4px 2px 8px}' +
+    '.dm-b{max-width:80%;padding:8px 11px 6px;border-radius:16px;font-size:14px;line-height:1.45;word-break:break-word}' +
+    '.dm-b.me{align-self:flex-end;background:#1f6f4f;color:#eafff5;border-bottom-right-radius:5px}' +
+    '.dm-b.them{align-self:flex-start;background:#1a2638;color:#e6eef9;border-bottom-left-radius:5px}' +
+    '.dm-meta{font-size:11px;opacity:.7;margin-top:4px;text-align:end;direction:ltr}' +
+    '.dm-img{display:block;max-width:100%;border-radius:12px;margin-top:4px}' +
+    '.dm-audio{display:block;width:100%;min-width:200px;margin-top:4px}' +
+    '.dm-bar{display:flex;gap:6px;align-items:flex-end;padding-top:8px;border-top:1px solid rgba(120,200,255,.15)}' +
+    '.dm-bar textarea{flex:1;min-height:40px;max-height:110px;border-radius:18px;padding:10px 13px;border:1px solid rgba(120,200,255,.25);background:#0b1828;color:inherit;resize:none;font-size:15px}' +
+    'html body .dm-ic,html body .dm-send{border:0!important;border-radius:50%!important;width:40px!important;height:40px!important;min-height:0!important;padding:0!important;display:flex;align-items:center;justify-content:center;flex:0 0 auto;font-size:17px;box-shadow:none!important}' +
+    'html body .dm-ic{background:#ffffff14!important;color:inherit!important}' +
+    'html body .dm-ic.rec{background:#c0392b!important;color:#fff!important}' +
+    'html body .dm-send{background:#1fbf7a!important;color:#fff!important}' +
+    '.dm-pend{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:6px;font-size:12px}.dm-pend span{padding:3px 9px;border-radius:999px;background:#ffffff14}' +
+    '.dm-row{display:block;padding:10px 12px;border-radius:14px;background:#ffffff08;border:1px solid rgba(120,200,255,.14);margin:6px 0;cursor:pointer}';
+  document.head.appendChild(dmCss);
+
   const dmThreads = () => {
     const by = {};
     DMS.forEach(m => { (by[m.peer] = by[m.peer] || []).push(m); });
@@ -179,40 +200,35 @@
   };
   const dmUnread = () => DMS.filter(m => !m.mine && !m.readAt).length;
   async function refreshDM() { try { DMS = (await api('/api/dm')).messages; } catch (e) {} }
-  function dmHTML() {
-    const form = `<div class="tr-card"><div class="tr-form">
-      <label>${T('Staff number', 'الرقم الوظيفي')}<input id="dmTo" inputmode="numeric" maxlength="9" placeholder="30004804"></label>
-      <label>${T('Message', 'الرسالة')}<textarea id="dmTxt" maxlength="300" rows="2"></textarea></label>
-      <div class="tr-acts"><button onclick="dmSend()">${T('Send', 'إرسال')}</button></div></div></div>`;
+
+  function dmListHTML() {
     const threads = dmThreads().map(th => {
       const n = th.ms.filter(m => !m.mine && !m.readAt).length;
-      return `<div class="tr-card" onclick="dmOpen('${th.peer}')" role="button" tabindex="0">
-        <div class="tr-leg"><b>${esc(th.peer)}</b>${n ? ` <span class="tr-no">(${n})</span>` : ''}</div>
-        <div class="tr-note">${th.last.mine ? T('You: ', 'أنت: ') : ''}${esc(th.last.text)}</div></div>`;
+      const last = th.last.hasAudio ? T('Voice note', 'رسالة صوتية') : th.last.hasImg ? T('Photo', 'صورة') : esc(th.last.text);
+      return `<div class="dm-row" onclick="dmOpen('${th.peer}')" role="button" tabindex="0">
+        <div class="tr-leg"><b>PRN ${esc(th.peer)}</b>${n ? ` <span class="tr-no">(${n})</span>` : ''}</div>
+        <div class="tr-note">${th.last.mine ? T('You: ', 'أنت: ') : ''}${last}</div></div>`;
     }).join('');
-    return form + (threads || `<p class="muted small">${T('No direct messages yet.', 'ما فيه رسائل مباشرة بعد.')}</p>`);
+    return `<div class="tr-acts"><button onclick="dmNew()">${T('+ New message', '+ رسالة جديدة')}</button></div>` +
+      (threads || `<p class="muted small">${T('No direct messages yet.', 'ما فيه رسائل مباشرة بعد.')}</p>`);
   }
-  window.dmSend = async () => {
-    const to = (document.getElementById('dmTo').value || '').replace(/\D/g, '');
-    const text = (document.getElementById('dmTxt').value || '').trim();
-    if (!/^\d{5,9}$/.test(to) || !text) { alert(T('Check the staff number and message', 'تأكد من الرقم الوظيفي والرسالة')); return; }
-    try {
-      await api('/api/dm/send', { to, text });
-      if (window.toast) toast(T('Sent', 'تم الإرسال'));
-      await mountLive();
-    } catch (e) { alert(e.message); }
+  window.dmNew = () => modal(T('New message', 'رسالة جديدة'),
+    `<div class="tr-form"><label>PRN<input id="dmTo" inputmode="numeric" maxlength="9" placeholder="PRN"></label>
+     <label>${T('Message', 'الرسالة')}<textarea id="dmTxt" rows="3" maxlength="300"></textarea></label>
+     <div class="tr-acts"><button onclick="dmSendNew()">${T('Send', 'إرسال')}</button></div></div>`);
+  window.dmSendNew = async () => {
+    const to = dmv('dmTo').replace(/\D/g, ''), text = dmv('dmTxt').trim();
+    if (!/^\d{5,9}$/.test(to) || !text) { alert(T('Check the PRN and message', 'تأكد من الـ PRN والرسالة')); return; }
+    try { await api('/api/dm/send', { to, text }); await window.dmOpen(to); } catch (e) { alert(e.message); }
   };
-  // Pending attachment for the open thread: one voice note or one photo.
-  const DM_MAX = 5, DM_VOICE_MS = 60000;
-  let DMPEND = [], DMREC = null, DMREC_T = null;
-  const blobToDataURL = blob => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(blob); });
+
   function dmPendHTML() {
     if (!DMPEND.length) return '';
     const a = DMPEND.filter(x => x.audio).length, i = DMPEND.length - a;
-    return `<div class="tr-note">${T('Attached', 'مرفقات')}: ${i ? i + ' ' + T('photo(s)', 'صورة') : ''}${i && a ? ' · ' : ''}${a ? a + ' ' + T('voice note(s)', 'رسالة صوتية') : ''} <button onclick="dmClearPend()">${T('Remove all', 'إزالة الكل')}</button></div>`;
+    return `<div class="dm-pend">${i ? `<span>🖼 ${i}</span>` : ''}${a ? `<span>🎤 ${a}</span>` : ''}<span onclick="dmClearPend()" style="cursor:pointer">✕ ${T('Clear', 'مسح')}</span></div>`;
   }
-  window.dmClearPend = () => { DMPEND = []; const el = document.getElementById('dmPend'); if (el) el.innerHTML = ''; };
   const dmShowPend = () => { const el = document.getElementById('dmPend'); if (el) el.innerHTML = dmPendHTML(); };
+  window.dmClearPend = () => { DMPEND = []; dmShowPend(); };
   window.dmPick = () => document.getElementById('dmFile').click();
   window.dmFile = async input => {
     const files = Array.from(input.files || []); input.value = '';
@@ -221,6 +237,7 @@
       await dmAddPhoto(f);
     }
   };
+  const blobToDataURL = blob => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(blob); });
   async function dmAddPhoto(f) {
     try {
       const url = URL.createObjectURL(f), im = new Image();
@@ -248,7 +265,7 @@
       rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
       rec.onstop = async () => {
         clearTimeout(DMREC_T); DMREC = null; stream.getTracks().forEach(x => x.stop());
-        if (btn) btn.textContent = T('Record voice note', 'تسجيل رسالة صوتية');
+        if (btn) { btn.classList.remove('rec'); btn.textContent = '🎤'; }
         const blob = new Blob(chunks, { type: rec.mimeType || 'audio/webm' });
         if (!blob.size) return;
         const data = await blobToDataURL(blob);
@@ -256,37 +273,50 @@
         DMPEND.push({ audio: data }); dmShowPend();
       };
       DMREC = rec; rec.start();
-      if (btn) btn.textContent = T('Stop recording', 'إيقاف التسجيل');
+      if (btn) { btn.classList.add('rec'); btn.textContent = '⏹'; }
       DMREC_T = setTimeout(() => { if (DMREC) DMREC.stop(); }, DM_VOICE_MS);
     } catch (e) { alert(T('Microphone is not available', 'الميكروفون مو متاح')); }
   };
-  window.dmMedia = async (id, btn) => {
-    try {
-      const j = await api('/api/dm/media?id=' + encodeURIComponent(id));
-      const box = btn.parentNode;
-      if (j.audio) box.innerHTML = `<audio controls preload="none" src="${j.audio}" style="width:100%"></audio>`;
-      else if (j.img) box.innerHTML = `<img src="${j.img}" alt="" style="max-width:100%;border-radius:10px">`;
-    } catch (e) { btn.textContent = T('Could not load', 'تعذر التحميل'); }
-  };
+
+  // Media loads when a bubble scrolls into view, so the thread opens fast.
+  function dmWatchMedia() {
+    const wrap = document.getElementById('dmWrap');
+    const els = wrap ? wrap.querySelectorAll('.dm-media') : [];
+    const load = el => {
+      if (el.dataset.done) return; el.dataset.done = '1';
+      api('/api/dm/media?id=' + encodeURIComponent(el.dataset.id)).then(j => {
+        if (j.audio) el.innerHTML = `<audio class="dm-audio" controls preload="metadata" src="${j.audio}"></audio>`;
+        else if (j.img) el.innerHTML = `<img class="dm-img" src="${j.img}" alt="">`;
+        else el.innerHTML = `<div class="dm-meta">${T('Unavailable', 'غير متاح')}</div>`;
+      }).catch(() => { el.dataset.done = ''; el.innerHTML = `<div class="dm-meta">${T('Could not load', 'تعذر التحميل')}</div>`; });
+    };
+    if (!('IntersectionObserver' in window)) { els.forEach(load); return; }
+    const io = new IntersectionObserver(entries => entries.forEach(en => { if (en.isIntersecting) { load(en.target); io.unobserve(en.target); } }), { root: wrap, rootMargin: '150px' });
+    els.forEach(el => io.observe(el));
+  }
+
   window.dmOpen = async peer => {
+    DMPEER = peer; DMPEND = [];
     await refreshDM();
-    DMPEND = [];
     const th = dmThreads().find(x => x.peer === peer);
-    const msgs = (th ? th.ms : []).map(m => {
-      const media = m.hasAudio || m.hasImg ? `<div class="tr-note"><button onclick="dmMedia('${m.id}', this)">${m.hasAudio ? T('Play voice note', 'تشغيل الرسالة الصوتية') : T('Show photo', 'عرض الصورة')}</button></div>` : '';
-      return `<div class="tr-msg"><b>${m.mine ? T('You', 'أنت') : esc(m.peerName || peer)}:</b> ${esc(m.text)}${media}${m.mine ? ` <small class="muted">${m.readAt ? T('Seen', 'تم الاستلام') : T('Sent', 'تم الإرسال')}</small>` : ''}</div>`;
-    }).join('');
-    modal(T('Messages with ', 'رسائل مع ') + esc(peer),
-      `<div class="tr-msgs" style="border-top:0;margin-top:0">${msgs}</div>
+    const bubbles = (th ? th.ms : []).map(m => `<div class="dm-b ${m.mine ? 'me' : 'them'}">${m.text ? esc(m.text) : ''}${(m.hasAudio || m.hasImg) ? `<div class="dm-media" data-id="${m.id}" data-kind="${m.hasAudio ? 'a' : 'i'}"></div>` : ''}<div class="dm-meta">${dmTime(m.t)}${m.mine ? (m.readAt ? ' · ✓✓' : ' · ✓') : ''}</div></div>`).join('');
+    modal('PRN ' + esc(peer),
+      `<div class="dm-wrap" id="dmWrap">${bubbles || `<p class="muted small">${T('No messages yet.', 'ما فيه رسائل بعد.')}</p>`}</div>
        <div id="dmPend"></div>
-       <div class="tr-acts"><button onclick="dmRecToggle(this)">${T('Record voice note', 'تسجيل رسالة صوتية')}</button><button onclick="dmPick()">${T('Photo', 'صورة')}</button><input id="dmFile" type="file" accept="image/*" multiple hidden onchange="dmFile(this)"></div>
-       <div class="tr-form"><label>${T('Reply', 'رد')}<textarea id="dmReply" maxlength="300" rows="2"></textarea></label>
-       <div class="tr-acts"><button onclick="dmReply('${peer}')">${T('Send', 'إرسال')}</button></div></div>`);
+       <div class="dm-bar">
+         <button class="dm-ic" onclick="dmPick()" aria-label="${T('Photo', 'صورة')}">🖼</button>
+         <button class="dm-ic" id="dmMic" onclick="dmRecToggle(this)" aria-label="${T('Voice note', 'رسالة صوتية')}">🎤</button>
+         <textarea id="dmReply" rows="1" maxlength="300" placeholder="${T('Message', 'رسالة')}"></textarea>
+         <button class="dm-send" onclick="dmReply()" aria-label="${T('Send', 'إرسال')}">➤</button>
+         <input id="dmFile" type="file" accept="image/*" multiple hidden onchange="dmFile(this)">
+       </div>`);
+    const wrap = document.getElementById('dmWrap'); if (wrap) wrap.scrollTop = wrap.scrollHeight;
+    dmWatchMedia();
     try { await api('/api/dm/read', { peer }); await refreshDM(); paintBadge(); } catch (e) {}
   };
-  window.dmReply = async peer => {
-    const text = (document.getElementById('dmReply').value || '').trim();
-    if (!text && !DMPEND.length) return;
+  window.dmReply = async () => {
+    const peer = DMPEER, text = dmv('dmReply').trim();
+    if (!peer || (!text && !DMPEND.length)) return;
     try {
       // Each attachment is its own message; the text goes with the first one.
       const items = DMPEND.length ? DMPEND : [{}];
@@ -299,7 +329,7 @@
   let lastMount = 0;
   function listOf(mode) {
     if (mode === 'chat') {
-      const rows = dmHTML() + LIST.filter(involved).map(t => {
+      const rows = dmListHTML() + LIST.filter(involved).map(t => {
         const last = t.msgs[t.msgs.length - 1], n = unreadOf(t);
         return `<div class="tr-card" onclick="trOpenFromInbox('${t.id}')" role="button" tabindex="0">
           <div class="tr-leg"><b>${esc(t.give.fn)}</b> · ${esc(t.give.dt)}${n ? ` <span class="tr-no">(${n})</span>` : ''}</div>

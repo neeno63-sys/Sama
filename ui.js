@@ -1548,8 +1548,10 @@
     let p = '', c = '';
     try { const l = await getLoc(); [p, c] = await Promise.all([prayerTile(l), currencyTile()]); } catch (e) { console.error('[widgets]', e); }
     if (!slot.isConnected) return;
-    let pass = ''; try { pass = passTile(passportData()); } catch (e) { console.error('[passport]', e); }
-    slot.innerHTML = '<div class="wg-wrap"><div class="wg-grid' + (c ? '' : ' wg-one') + '">' + p + c + pass + '</div></div>';
+    // Crew community sits under the Qibla tile. The passport tile is hidden for now (its code stays in place).
+    const commSvg = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><circle cx="17" cy="9" r="2.5"/><path d="M16.5 14.2a5 5 0 0 1 5 5.3"/></svg>';
+    let comm = ''; try { comm = tile('wg-crew', commSvg, 'Crew community', 'Trades & messages', 'Swap requests and PRN messages', "go('crew')", ''); } catch (e) { console.error('[crew tile]', e); }
+    slot.innerHTML = '<div class="wg-wrap"><div class="wg-grid' + (c ? '' : ' wg-one') + '"><div style="display:flex;flex-direction:column;gap:10px;min-width:0">' + p + comm + '</div>' + c + '</div></div>';
     updateNeedles();
   }
   window.placeWidgetsRow = function () {
