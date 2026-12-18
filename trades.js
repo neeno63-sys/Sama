@@ -327,8 +327,9 @@
   const dmSaveName = (p, n) => { try { const o = dmNames(); o[p] = n; localStorage.setItem(NMK, JSON.stringify(o)); } catch (e) {} };
   const dmDisplay = peer => {
     const m = DMS.filter(x => x.peer === peer && x.peerName).pop();
-    if (m) { const f = String(m.peerName).trim().split(/\s+/)[0]; if (f && f !== dmNames()[peer]) dmSaveName(peer, f); if (f) return f; }
-    return dmNames()[peer] || ('PRN ' + peer);
+    if (m) { const f = String(m.peerName).trim().split(/\s+/)[0]; if (f && f !== dmNames()[peer]) dmSaveName(peer, f); if (f) return f + ' · ' + peer; }
+    const saved = dmNames()[peer];
+    return saved ? saved + ' · ' + peer : ('PRN ' + peer);
   };
   function dmListHTML() {
     const threads = dmThreads().map(th => {
