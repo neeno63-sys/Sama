@@ -1021,7 +1021,15 @@
     return base;
   };
   // placed right under the countdown card (or at the top if there is none)
-  function cabinBars(d) { const j = cachedLoad(d); if (!j || !j.cabins || !j.cabins.length) return ''; return '<div class="nx-cab">' + j.cabins.map(c => { const cap = c.cap || 0, bk = c.booked || 0, pct = cap ? Math.min(100, Math.round(100 * bk / cap)) : 0; return '<span class="nx-cb"><small>' + esc(c.cls || '') + '</small><i><u style="width:' + pct + '%"></u></i><b class="ltr">' + bk + '/' + cap + '</b></span>'; }).join('') + '</div>'; }
+  function cabinBars(d) {
+    const j = cachedLoad(d); if (!j || !j.cabins || !j.cabins.length) return '';
+    const name = c => ({ J: 'BC', Y: 'YC', F: 'FC', P: 'PC' })[String(c.cls || '').toUpperCase()] || esc(c.cls || '');
+    const tone = pct => pct >= 100 ? '#ff6b6b' : pct >= 90 ? '#ffb347' : pct >= 70 ? '#ffe066' : '3ddc97';
+    return '<div class="nx-cab" style="display:flex;gap:14px;margin-top:10px">' + j.cabins.map(c => {
+      const cap = c.cap || 0, bk = c.booked || 0, pct = cap ? Math.min(100, Math.round(100 * bk / cap)) : 0, over = cap ? Math.max(0, bk - cap) : 0, col = tone(cap ? 100 * bk / cap : 0);
+      return '<span class="nx-cb" style="flex:1;display:flex;flex-direction:column;gap:4px;font-size:11px;direction:ltr"><span style="display:flex;justify-content:space-between;align-items:baseline"><b style="font-weight:700;color:#cfe0ff">' + name(c) + '</b><b style="font-weight:800;color:' + col + '">' + bk + '<small style="opacity:.6;font-weight:600">/' + cap + '</small>' + (over ? ' <small style="color:#ff6b6b">+' + over + '</small>' : '') + '</b></span><span style="display:block;height:4px;border-radius:4px;background:rgba(255,255,255,.1);overflow:hidden"><u style="display:block;height:100%;width:' + pct + '%;background:' + col + ';border-radius:4px"></u></span></span>';
+    }).join('') + '</div>';
+  }
   function placeNextStrip() {
     document.querySelectorAll('.nx-wrap').forEach(n => n.remove());
     return; // removed: the seat load now sits inside the next-flight card

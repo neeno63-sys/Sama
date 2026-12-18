@@ -200,4 +200,6 @@
     '.wg-input{display:flex;align-items:center;gap:8px;padding:10px 14px;border-radius:14px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1)}.wg-input input{flex:1;background:none;border:0;color:inherit;font:inherit;font-size:22px;font-weight:700;direction:ltr;outline:none}.wg-input span{color:#9fb2d4;font-size:13px}' +
     '.wg-out{display:flex;align-items:baseline;gap:8px;justify-content:center;padding:10px;color:#9fb2d4}.wg-out b{font-size:30px;color:#3ddc97;direction:ltr}';
   document.head.appendChild(st);
+  // The first render can run before this file loads, so draw the row once now when on home
+  if (document.getElementById('main') && typeof tab !== 'undefined' && tab === 'home') window.placeWidgetsRow();
 })();
