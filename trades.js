@@ -450,8 +450,14 @@
       document.body.appendChild(el);
       micBind(document.getElementById('dmMic'));
       const wrapEl = document.getElementById('dmWrap');
-      wrapEl.addEventListener('pointerdown', e => {
-        const ae = document.activeElement; if (ae && ae.id === 'dmReply') ae.blur();
+      // Tapping the conversation dismisses the keyboard.
+      const dropKb = () => { const ta0 = document.getElementById('dmReply'); if (ta0 && document.activeElement === ta0) ta0.blur(); };
+      wrapEl.addEventListener('pointerdown', dropKb);
+      wrapEl.addEventListener('touchstart', dropKb, { passive: true });
+      // The + and photo buttons keep the keyboard where it is.
+      ['dmPlus', 'dmPhoto'].forEach(id => {
+        const b = document.getElementById(id);
+        if (b) b.addEventListener('pointerdown', e => e.preventDefault());
       });
       wrapEl.addEventListener('click', e => { const im = e.target.closest && e.target.closest('.dm-img'); if (im) dmView(im.src); });
       el.addEventListener('touchstart', e => { el._sx = e.touches[0].clientX; el._sy = e.touches[0].clientY; }, { passive: true });
