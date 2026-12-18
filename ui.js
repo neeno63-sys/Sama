@@ -217,12 +217,12 @@
     const repChip = fl && reportOf(d) ? '<span class="nx2-rep" style="margin-inline-start:10px;font-size:11px;font-weight:700;letter-spacing:.08em;color:#5eead4">REPORT ' + reportOf(d) + '</span>' : '';
     const top0 = '<div class="nx2-top"><span class="nx2-k"><svg class="nd-star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0C12.6 7.4 16.6 11.4 24 12C16.6 12.6 12.6 16.6 12 24C11.4 16.6 7.4 12.6 0 12C7.4 11.4 11.4 7.4 12 0Z"/></svg>' + (fl ? T('NEXT FLIGHT', 'الرحلة القادمة') : T('NEXT DUTY', 'المناوبة القادمة')) + delayTag(d) + '</span><span class="nx2-no">' + esc(fl ? d.no : label(d)) + '</span></div>';
     const top = top0.replace('</span><span class="nx2-no">', () => repChip + '</span><span class="nx2-no">');
-    const route = fl ? '<div class="nx2-route"><div class="nx2-end"><b>' + esc(d.origin) + '</b><small>' + esc(d.std || '') + '</small></div><div class="nx2-arrow">' + ic('plane', 18) + '</div><div class="nx2-end nx2-r"><b>' + esc(d.dest) + '</b><small>' + esc(hhmm(end(d), az)) + '</small></div></div>'
+    const route = fl ? '<div class="nx2-route"><div class="nx2-end"><b>' + esc(d.origin) + '</b><small>' + esc(d.std || '') + '</small></div><div class="nx2-arrow">' + ic('plane', 18) + (fl ? '<small style="display:block;font-size:12px;font-weight:700;color:#eaf8ff;margin-top:2px;white-space:nowrap">' + dur(d.minutes * M) + '</small>' : '') + '</div><div class="nx2-end nx2-r"><b>' + esc(d.dest) + '</b><small>' + esc(hhmm(end(d), az)) + '</small></div></div>'
       : '<div class="nx2-route"><div class="nx2-end"><b>' + esc(label(d)) + '</b></div></div>';
     const meta = fl ? '<div class="nx2-day">' + esc(dm(repT(d), oz)) + (acLine(d) ? ' · ' + esc(acLine(d)) : '') + '</div>' : '';
     const cd = '<div class="nx2-cd"><small>' + (d.cont ? T('Departure in', 'الإقلاع بعد') : T('Report in', 'التحضير بعد')) + '</small><div class="nd-boxes" id="ndcd" style="--cd:' + cdColor(cdT(d)) + '">' + boxes(cdT(d)) + '</div></div>';
     const cells = fl ? [[T('Report', 'التحضير'), reportOf(d) || '—'], [T('Service', 'السيرفس'), svc(d)], [T('Block', 'الوقت'), dur(d.minutes * M)]] : [[T('Duration', 'المدة'), dur(d.minutes * M)]];
-    const row = '<div class="nx2-cells" style="grid-template-columns:repeat(' + cells.length + ',1fr)">' + cells.map(c => '<div><b>' + esc(c[1]) + '</b><small>' + c[0] + '</small></div>').join('') + '</div>';
+    const row = '';
     return '<div role="button" tabindex="0" class="hero card nd nx2" onclick="detail(\'' + d.id + '\')">' + top + route + meta + cd + row + (fl ? cabinBars(d) : '') + tripCardLine(d) + '</div>';
   };
   function boxes(t) {
