@@ -56,9 +56,24 @@
     return Object.keys(groups).map(r => `<div class="tr-group">${esc(r)}</div>` + groups[r].map(card).join('')).join('');
   }
 
+  // Upcoming flights from the user's own roster, to pick instead of typing.
+  const upcomingDuties = today => (window.S && S.duties ? S.duties : [])
+    .filter(d => d.no && d.date >= today && d.origin && d.dest)
+    .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  window.trPick = sel => {
+    const d = upcomingDuties(new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10))[+sel.value];
+    if (!d) return;
+    const f = sel.form;
+    f.elements.fn.value = d.no; f.elements.dt.value = d.date; f.elements.from.value = d.origin; f.elements.to.value = d.dest;
+  };
   function formHTML() {
     const today = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);
+    const list = upcomingDuties(today);
+    const picker = list.length
+      ? `<label>${T('Pick from your roster', 'اختر من جدولك')}<select onchange="trPick(this)"><option value="">${T('Choose a flight', 'اختر رحلة')}</option>${list.map((d, i) => `<option value="${i}">${esc(d.no)} · ${esc(d.date)} · ${esc(d.origin)}-${esc(d.dest)}</option>`).join('')}</select></label>`
+      : `<p class="muted small">${T('No upcoming flights on your roster. Type it below.', 'ما فيه رحلات قادمة في جدولك. اكتبها تحت.')}</p>`;
     return `<form class="tr-form" onsubmit="trSubmit(event)">
+      ${picker}
       <label>${T('Your flight number', 'رقم رحلتك')}<input name="fn" required placeholder="SV1234"></label>
       <label>${T('Date', 'التاريخ')}<input name="dt" type="date" min="${today}" required></label>
       <label>${T('From', 'من')}<input name="from" maxlength="3" required placeholder="JED"></label>
@@ -215,6 +230,7 @@
     'html body .dm-ic.rec{background:linear-gradient(135deg,#ff6b6b,#d63b3b)!important;color:#fff!important;box-shadow:0 0 0 6px rgba(255,80,80,.18)!important}' +
     '.dm-pend{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:6px;font-size:12px}.dm-pend span{padding:3px 9px;border-radius:999px;background:#ffffff14}' +
     'html body.dm-open nav,html body.dm-open .tabbar{display:none!important}' +
+    '.dm-full.dm-kb .dm-bar{padding-bottom:8px!important}' +
     'html body .chips .chip{flex:1;text-align:center;padding:13px 18px!important;font-size:16px!important;font-weight:700!important;border-radius:999px!important}' +
     '.wa-head{display:flex;align-items:center;justify-content:space-between;padding:4px 2px 10px}' +
     '.wa-head b{font-size:20px;color:#f2f6fb}' +
@@ -243,6 +259,7 @@
     '.dm-full .dm-bar{margin:0;padding:8px 10px calc(8px + env(safe-area-inset-bottom));background:rgba(7,13,24,.86);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid rgba(120,200,255,.12);align-items:flex-end;gap:8px}' +
     '.dm-full .dm-bar .dm-field{flex:1;display:flex;align-items:flex-end;background:#0e1b2c;border:1px solid rgba(120,200,255,.18);border-radius:22px;padding:4px 6px 4px 12px}' +
     '.dm-full .dm-bar textarea{background:none!important;border:0!important;padding:8px 0!important;min-height:0!important}' +
+    'html body .tr-form input,html body .tr-form select{width:100%;max-width:100%;min-width:0;box-sizing:border-box}' +
     '.dm-full .dm-bar{direction:ltr}.dm-full .dm-plus{order:0}.dm-full .dm-field{order:1}.dm-full #dmPhoto{order:2}.dm-full #dmMic{order:3}.dm-full #dmSendBtn{order:4}' +
     '.dm-vid{display:block;width:100%;max-width:260px;border-radius:14px;margin-top:4px;background:#000}' +
     '.dm-doc{display:flex;align-items:center;gap:10px;margin-top:4px;padding:9px 10px;border-radius:14px;background:rgba(255,255,255,.06);color:inherit;text-decoration:none;min-width:200px}' +
@@ -526,7 +543,11 @@
       }, { passive: true });
       const ta = document.getElementById('dmReply');
       ta.addEventListener('input', () => dmRecUI(false));
-      ta.addEventListener('focus', () => setTimeout(() => dmFit(), 60));
+      // While typing: drop the home-indicator padding (the keyboard replaces it) and keep the overlay sized to the visible area.
+      const kbOn = () => { const el = document.getElementById('dmFull'); if (el) el.classList.add('dm-kb'); [60, 180, 380, 700].forEach(ms => setTimeout(dmFit, ms)); };
+      const kbOff = () => { const el = document.getElementById('dmFull'); if (el) el.classList.remove('dm-kb'); setTimeout(dmFit, 120); };
+      ta.addEventListener('focus', kbOn);
+      ta.addEventListener('blur', kbOff);
     }
     dmRecUI(!!DMREC);
     document.getElementById('dmTitle').textContent = dmDisplay(peer);
