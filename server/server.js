@@ -662,6 +662,9 @@ async function api(req, res, url) {
     dmPrune(now);
     DM.push({ id: crypto.randomBytes(6).toString('hex'), t: now, fromStaff: me, fromName: String(a.u.name || '').trim().slice(0, 60) || 'Crew member', toStaff: to, text, audio, img, readAt: 0 });
     DM = DM.slice(-5000); dmSave();
+    // Generic alert to the recipient's own devices only: never the text or the sender's name.
+    const rcpt = Object.values(DB.users || {}).find(x => staffOf(x) === to);
+    if (rcpt && rcpt.push && rcpt.push.length) sendPush(rcpt, { title: 'سما · رسالة جديدة', body: 'وصلتك رسالة', tag: 'dm' }).catch(() => {});
     // Same answer whether or not the recipient uses Sama: nothing reveals their account status.
     return send(res, 200, { ok: true });
   }
