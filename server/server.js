@@ -92,6 +92,11 @@ let OPENS = { total: 0, days: {} }; try { OPENS = JSON.parse(fs.readFileSync(OPF
 let opSaveT = null;
 const opSave = () => { clearTimeout(opSaveT); opSaveT = setTimeout(() => { try { fs.writeFileSync(OPF + '.tmp', JSON.stringify(OPENS)); fs.renameSync(OPF + '.tmp', OPF); } catch (e) {} }, 2000); };
 const riyadhDay = (t = Date.now()) => new Date(t + 3 * 3600e3).toISOString().slice(0, 10);
+// Direct messages between crew, addressed by staff number. Kept 30 days. The owner has no access to them.
+const DMF = path.join(DATA, 'dm.json');
+let DM = []; try { DM = JSON.parse(fs.readFileSync(DMF, 'utf8')); } catch (e) {}
+const dmSave = () => { if (pool) return dbSet('dm', DM); const t = DMF + '.tmp'; fs.writeFileSync(t, JSON.stringify(DM), { mode: 0o600 }); fs.renameSync(t, DMF); };
+const staffOf = u => String(u && u.u ? dec(u.u) : '').replace(/\D/g, '');
 // Crew trades (swap requests). Sama only relays: each person makes the official request on eCrew themselves.
 const TRF = path.join(DATA, 'trades.json');
 let TRD = []; try { TRD = JSON.parse(fs.readFileSync(TRF, 'utf8')); } catch (e) {}
@@ -124,6 +129,7 @@ const dbReady = (async () => {
     const a = await p.query("select v from kv where k = 'logbook'"); if (a.rows[0]) LB = a.rows[0].v;
     const b = await p.query("select v from kv where k = 'places'"); if (b.rows[0]) PL = b.rows[0].v;
     const tr = await p.query("select v from kv where k = 'trades'"); if (tr.rows[0]) TRD = tr.rows[0].v;
+    const dmq = await p.query("select v from kv where k = 'dm'"); if (dmq.rows[0]) DM = dmq.rows[0].v;
     pool = p; console.log('database ready');
   } catch (e) { console.error('database init failed:', e.message); }
 })();
@@ -631,6 +637,44 @@ async function api(req, res, url) {
     if (!OPENS.days[d].includes(h)) OPENS.days[d].push(h);
     for (const k of Object.keys(OPENS.days)) if (k < riyadhDay(Date.now() - 30 * 864e5)) delete OPENS.days[k];
     opSave();
+    return send(res, 200, { ok: true });
+  }
+  if (url.pathname === '/api/dm/send' && req.method === 'POST') {
+    const a = authed(req); if (!a) return send(res, 401, { error: 'auth' });
+    let b; try { b = await bodyBig(req); } catch (e) { return send(res, 400, { error: 'bad request' }); }
+    const me = staffOf(a.u), to = String(b.to || '').replace(/\D/g, '');
+    const text = String(b.text || '').trim().slice(0, 300);
+    // One attachment per message: a voice note (audio, about 30 s) or a photo (JPEG).
+    const audio = typeof b.audio === 'string' && /^data:audio\/[^,]{1,40};base64,/.test(b.audio) && b.audio.length <= 300000 ? b.audio : '';
+    const img = !audio && typeof b.img === 'string' && b.img.startsWith('data:image/jpeg;base64,') && b.img.length <= 320000 ? b.img : '';
+    if (!/^\d{5,9}$/.test(to) || (!text && !audio && !img) || !me) return send(res, 400, { error: 'Check the staff number and message' });
+    if (to === me) return send(res, 400, { error: 'You cannot message yourself' });
+    const now = Date.now();
+    DM = DM.filter(m => now - m.t < 30 * 864e5);
+    DM.push({ id: crypto.randomBytes(6).toString('hex'), t: now, fromStaff: me, fromName: String(a.u.name || '').trim().slice(0, 60) || 'Crew member', toStaff: to, text, audio, img, readAt: 0 });
+    DM = DM.slice(-5000); dmSave();
+    // Same answer whether or not the recipient uses Sama: nothing reveals their account status.
+    return send(res, 200, { ok: true });
+  }
+  if (url.pathname === '/api/dm' && req.method === 'GET') {
+    const a = authed(req); if (!a) return send(res, 401, { error: 'auth' });
+    const me = staffOf(a.u), cutoff = Date.now() - 30 * 864e5;
+    const mine = DM.filter(m => m.t > cutoff && (m.fromStaff === me || m.toStaff === me)).slice(-300);
+    return send(res, 200, { messages: mine.map(m => ({ id: m.id, t: m.t, mine: m.fromStaff === me, peer: m.fromStaff === me ? m.toStaff : m.fromStaff, peerName: m.fromStaff === me ? '' : m.fromName, text: m.text, hasAudio: !!m.audio, hasImg: !!m.img, readAt: m.readAt || 0 })) });
+  }
+  if (url.pathname === '/api/dm/media' && req.method === 'GET') {
+    const a = authed(req); if (!a) return send(res, 401, { error: 'auth' });
+    const me = staffOf(a.u), m = DM.find(x => x.id === String(url.searchParams.get('id') || ''));
+    if (!m || (m.fromStaff !== me && m.toStaff !== me)) return send(res, 404, { error: 'not found' });
+    return send(res, 200, { audio: m.audio || '', img: m.img || '' });
+  }
+  if (url.pathname === '/api/dm/read' && req.method === 'POST') {
+    const a = authed(req); if (!a) return send(res, 401, { error: 'auth' });
+    let b; try { b = await body(req); } catch (e) { return send(res, 400, { error: 'bad request' }); }
+    const me = staffOf(a.u), peer = String(b.peer || '').replace(/\D/g, ''), now = Date.now();
+    let n = 0;
+    DM.forEach(m => { if (m.toStaff === me && m.fromStaff === peer && !m.readAt) { m.readAt = now; n++; } });
+    if (n) dmSave();
     return send(res, 200, { ok: true });
   }
   // Owner-only usage counts. Numbers only: no names, staff numbers or flight data.
