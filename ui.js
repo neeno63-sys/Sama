@@ -1329,12 +1329,12 @@
   };
 
   function tile(cls, icon, label, big, sub, action, extra) {
-    return '<button class="wg-tile ' + cls + '" onclick="' + action + '">' +
+    return '<div role="button" tabindex="0" class="wg-tile ' + cls + '" onclick="' + action + '">' +
       '<span class="wg-badge">' + icon + '</span>' +
       '<small class="wg-label">' + label + '</small>' +
       (extra || '') +
       '<b class="wg-big">' + big + '</b>' +
-      '<span class="wg-sub">' + sub + '</span></button>';
+      '<span class="wg-sub">' + sub + '</span></div>';
   }
 
   async function prayerTile(l) {
