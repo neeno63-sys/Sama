@@ -166,20 +166,24 @@
     } catch (e) { modal('تحويل العملة', '<div class="notice">تعذّر تحميل أسعار الصرف.</div>'); }
   };
 
-  window.placeWidgetsRow = async function () {
-    document.querySelectorAll('.wg-wrap').forEach(n => n.remove());
-    const main = document.getElementById('main'); if (!main) return;
-    const wrap = document.createElement('div'); wrap.className = 'wg-wrap';
-    wrap.innerHTML = '<div class="wg-grid"><div class="wg-tile wg-busy"></div><div class="wg-tile wg-busy"></div></div>';
-    const hero = main.querySelector('.hero, .nx-wrap');
-    if (hero) hero.insertAdjacentElement('afterend', wrap); else main.prepend(wrap);
-    let l, p, c;
-    try { l = await getLoc(); [p, c] = await Promise.all([prayerTile(l), currencyTile()]); } catch (e) { console.error('[widgets]', e); p = ''; c = ''; }
-    if (!wrap.isConnected) return;
-    wrap.innerHTML = '<div class="wg-grid' + (c ? '' : ' wg-one') + '">' + p + c + '</div>';
+  // Fill every home slot once. The slot is part of the home markup, so it exists after each render.
+  async function fillSlot(slot) {
+    slot.innerHTML = '<div class="wg-wrap"><div class="wg-grid"><div class="wg-tile wg-busy"></div><div class="wg-tile wg-busy"></div></div></div>';
+    let p = '', c = '';
+    try { const l = await getLoc(); [p, c] = await Promise.all([prayerTile(l), currencyTile()]); } catch (e) { console.error('[widgets]', e); }
+    if (!slot.isConnected) return;
+    slot.innerHTML = '<div class="wg-wrap"><div class="wg-grid' + (c ? '' : ' wg-one') + '">' + p + c + '</div></div>';
     updateNeedles();
+  }
+  window.placeWidgetsRow = function () {
+    document.querySelectorAll('.wg-slot').forEach(s => { if (s.dataset.wg) return; s.dataset.wg = '1'; fillSlot(s); });
   };
-
+  // Re-check after every change in the page (renders replace the home markup)
+  (function () {
+    const main = document.getElementById('main');
+    if (main) new MutationObserver(() => { try { window.placeWidgetsRow(); } catch (e) { console.error('[widgets]', e); } }).observe(main, { childList: true, subtree: true });
+    try { window.placeWidgetsRow(); } catch (e) {}
+  })();
   const st = document.createElement('style');
   st.textContent =
     '.wg-wrap{margin:16px 0 6px}.wg-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.wg-grid.wg-one{grid-template-columns:1fr;max-width:50%}' +

@@ -117,6 +117,7 @@
     document.head.appendChild(st); })();
   (function () { const st = document.createElement('style'); st.textContent = '.ccom-line{margin-top:6px}.ccom-line.ok{color:#3ddc97}.ccom-line.bad{color:#ff6b6b}.ccom-ref{margin-left:6px;opacity:.55;font-size:9px;letter-spacing:.02em}'; document.head.appendChild(st); })();
   (function () { const st = document.createElement('style'); st.textContent = '.nx2-ccom{margin-top:8px;text-align:start}.nx2-ccom .ccom-line{margin-top:2px}'; document.head.appendChild(st); })();
+  (function () { const st = document.createElement('style'); st.textContent = '.nd-star{width:13px;height:13px;fill:#c9b8ff;margin-inline-end:8px;vertical-align:middle;filter:drop-shadow(0 0 4px rgba(201,184,255,.8));animation:ndStar 3.6s ease-in-out infinite;transform-origin:center}@keyframes ndStar{0%,100%{opacity:.3;transform:scale(.8)}50%{opacity:1;transform:scale(1.12)}}#ndcd,#ndcd *{color:var(--cd)!important}'; document.head.appendChild(st); })();
   /* Compact flight header chips: smaller type, smaller boxes */
   (function () { const st = document.createElement('style'); st.textContent = '.fd-head .fd-chip.wifi{font-size:9px;padding:2px 6px;border-radius:6px;line-height:1.2;white-space:nowrap}'; document.head.appendChild(st); })();
   /* Whole app slightly smaller (about 92%) */
@@ -207,11 +208,11 @@
   function nextCardInner(d) {
     if (!d) return '<div class="hero card stack next"><div class="row"><span class="kicker">NEXT DUTY</span><span class="pill">NO DUTY</span></div><div class="empty">' + T('Add your roster to see the countdown and alarm.', 'أضيفي جدول الرحلات لعرض العد التنازلي والمنبه.') + '</div><button class="btn primary" onclick="editDuty()">+ ' + T('Add duty', 'إضافة مناوبة') + '</button><button class="btn" onclick="loadDemo()">' + T('Trial with sample roster', 'تجربة بجدول افتراضي') + '</button></div>';
     const fl = isFlight(d), oz = tz(d.origin) || 'UTC', az = tz(d.dest);
-    const top = '<div class="nx2-top"><span class="nx2-k"><i class="nd-dot"></i>' + (fl ? T('NEXT FLIGHT', 'الرحلة القادمة') : T('NEXT DUTY', 'المناوبة القادمة')) + delayTag(d) + '</span><span class="nx2-no">' + esc(fl ? d.no : label(d)) + '</span></div>';
+    const top = '<div class="nx2-top"><span class="nx2-k"><svg class="nd-star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0C12.6 7.4 16.6 11.4 24 12C16.6 12.6 12.6 16.6 12 24C11.4 16.6 7.4 12.6 0 12C7.4 11.4 11.4 7.4 12 0Z"/></svg>' + (fl ? T('NEXT FLIGHT', 'الرحلة القادمة') : T('NEXT DUTY', 'المناوبة القادمة')) + delayTag(d) + '</span><span class="nx2-no">' + esc(fl ? d.no : label(d)) + '</span></div>';
     const route = fl ? '<div class="nx2-route"><div class="nx2-end"><b>' + esc(d.origin) + '</b><small>' + esc(d.std || '') + '</small></div><div class="nx2-arrow">' + ic('plane', 18) + '</div><div class="nx2-end nx2-r"><b>' + esc(d.dest) + '</b><small>' + esc(hhmm(end(d), az)) + '</small></div></div>'
       : '<div class="nx2-route"><div class="nx2-end"><b>' + esc(label(d)) + '</b></div></div>';
     const meta = fl ? '<div class="nx2-day">' + esc(dm(repT(d), oz)) + (acLine(d) ? ' · ' + esc(acLine(d)) : '') + '</div>' : '';
-    const cd = '<div class="nx2-cd"><small>' + (d.cont ? T('Departure in', 'الإقلاع بعد') : T('Report in', 'التحضير بعد')) + '</small><div class="nd-boxes" id="ndcd">' + boxes(cdT(d)) + '</div></div>';
+    const cd = '<div class="nx2-cd"><small>' + (d.cont ? T('Departure in', 'الإقلاع بعد') : T('Report in', 'التحضير بعد')) + '</small><div class="nd-boxes" id="ndcd" style="--cd:' + cdColor(cdT(d)) + '">' + boxes(cdT(d)) + '</div></div>';
     const cells = fl ? [[T('Report', 'التحضير'), d.report || '—'], [T('Service', 'السيرفس'), svc(d)], [T('Block', 'الوقت'), dur(d.minutes * M)]] : [[T('Duration', 'المدة'), dur(d.minutes * M)]];
     const row = '<div class="nx2-cells" style="grid-template-columns:repeat(' + cells.length + ',1fr)">' + cells.map(c => '<div><b>' + esc(c[1]) + '</b><small>' + c[0] + '</small></div>').join('') + '</div>';
     return '<button class="hero card nd nx2" onclick="detail(\'' + d.id + '\')">' + top + route + meta + cd + row + (fl ? cabinBars(d) : '') + tripCardLine(d) + '</button>';
@@ -221,7 +222,9 @@
     const p = v => String(v).padStart(2, '0');
     return (d ? '<b>' + d + '</b><small>d</small> ' : '') + '<b>' + p(h) + '</b><small>h</small> <b>' + p(m) + '</b><small>m</small> <b>' + p(s) + '</b><small>s</small>';
   }
-  setInterval(() => { const el = document.getElementById('ndcd'); if (!el) return; const d = nextDuty(); if (d) el.innerHTML = boxes(cdT(d)); }, 1000);
+  const cdColor = ms => { const left = ms - Date.now(); const t = Math.max(0, Math.min(1, left / (6 * 36e5))); return 'hsl(' + Math.round(120 * t) + ',85%,62%)'; };
+  window.cdColor = cdColor;
+  setInterval(() => { const el = document.getElementById('ndcd'); if (!el) return; const d = nextDuty(); if (d) { const ms = cdT(d); el.innerHTML = boxes(ms); el.style.setProperty('--cd', cdColor(ms)); } }, 1000);
 
   /* ================= Pairings ================= */
   function pairings() {
@@ -975,7 +978,7 @@
   window.nextCard = function (d) {
     const lv = layoverNow(); let h = '';
     if (lv) { const i = STN[lv.at] || [lv.at]; h = '<button class="card lay-now" onclick="openStation(\'' + lv.at + '\')">' + ic('bed', 20) + '<div><b>' + T('On layover in ', 'مبيت في ') + esc(i[0]) + ' · ' + esc(lv.at) + '</b><small>' + dur(lv.until - Date.now()) + T(' until report', ' حتى التحضير') + ' · ' + esc(lv.next.no) + ' ' + T('report ', 'التحضير ') + esc(lv.next.report) + ' LT · 🕐 ' + hhmm(Date.now(), tz(lv.at)) + '</small></div></button>'; }
-    return h + _nextCard(d);
+    return h + _nextCard(d) + '<div class="wg-slot"></div>';
   };
 
   /* ================= Calendar subscription (auto-updating) ================= */
