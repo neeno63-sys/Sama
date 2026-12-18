@@ -1646,6 +1646,22 @@
   document.head.appendChild(st);
 })();
 
+/* Bottom bar: body has zoom .92, which makes a fixed bar sit high on short pages.
+   Move the bar out of the zoomed body and apply the same zoom to itself, so it stays at the bottom with the same size. */
+(function () {
+  const st = document.createElement('style');
+  st.textContent = 'html.locked .nav{visibility:hidden}';
+  document.head.appendChild(st);
+  const mv = () => {
+    const n = document.getElementById('nav');
+    if (!n || n.parentElement === document.documentElement) return;
+    n.style.zoom = '.92';
+    n.style.width = 'calc(100% / .92)';
+    document.documentElement.appendChild(n);
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mv); else mv();
+})();
+
 /* Visual style switch: 'classic' (default) or 'glass'. Saved on this device only. */
 (() => {
   const K = 'sama-look';
