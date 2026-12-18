@@ -1240,6 +1240,16 @@
   };
   const needleSvg = (q) => '<svg class="wg-compass" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="22" class="wg-ring"/><text x="24" y="9" class="wg-n">N</text><g class="wg-needle" data-q="' + q.toFixed(1) + '" style="transform-origin:24px 24px;transform:rotate(' + q.toFixed(1) + 'deg)"><path d="M24 7 L30 25 L24 22 L18 25 Z" class="wg-arrow"/><circle cx="24" cy="24" r="2.2" class="wg-hub"/></g></svg>';
 
+  // Kaaba drawn as an icon (black cube, gold kiswa band, door)
+  const KAABA_SVG = '<svg class="wg-kaaba" viewBox="0 0 120 110" aria-label="الكعبة" role="img">' +
+    '<polygon points="22,34 60,12 98,34 60,56" fill="#2b3442"/>' +
+    '<polygon points="22,34 60,56 60,104 22,82" fill="#0b0f14" stroke="#2b3442" stroke-width="1.5"/>' +
+    '<polygon points="60,56 98,34 98,82 60,104" fill="#12171f" stroke="#2b3442" stroke-width="1.5"/>' +
+    '<polygon points="22,58 60,80 60,88 22,66" fill="#c9a24a"/>' +
+    '<polygon points="60,80 98,58 98,66 60,88" fill="#b8913c"/>' +
+    '<polygon points="34,73 46,80 46,96 34,89" fill="#c9a24a"/>' +
+    '</svg>';
+
   const rad = x => x * Math.PI / 180, deg = x => x * 180 / Math.PI;
   function qiblaDeg(lat, lng) {
     const dl = rad(MAKKAH.lng - lng);
@@ -1304,11 +1314,18 @@
 
   // Live heading: iOS webkitCompassHeading, Android absolute alpha
   let heading = null;
+  let qAligned = false;
   function updateNeedles() {
+    let aligned = false;
     document.querySelectorAll('.wg-needle').forEach(n => {
       const q = +n.dataset.q, a = heading == null ? q : (q - heading + 360) % 360;
       n.style.transform = 'rotate(' + a.toFixed(1) + 'deg)';
+      if (heading != null && (a <= 4 || a >= 356)) aligned = true;
     });
+    // Facing the qibla: one short buzz on entering the direction, and the needle turns green
+    if (aligned && !qAligned) { try { if (navigator.vibrate) navigator.vibrate([60, 80, 60]); } catch (e) {} }
+    qAligned = aligned;
+    document.body.classList.toggle('qibla-on', aligned);
   }
   function onOrient(e) {
     let h = null;
@@ -1363,7 +1380,7 @@
       const rows = PRAYERS.map(([k, ar]) => '<div class="wg-row' + (np.k === k ? ' on' : '') + '"><span>' + ar + '</span><b>' + times[k] + '</b></div>').join('');
       modal('الصلاة والقبلة',
         '<div class="wg-detail">' +
-          '<div class="wg-hero">' + needleSvg(q).replace('class="wg-compass"', 'class="wg-compass wg-compass-lg"') + '<div><small class="wg-label">القبلة</small><b class="wg-big">' + Math.round(q) + '°</b><small class="wg-sub">' + km.toLocaleString('en') + ' km إلى الكعبة</small></div></div>' +
+          '<div class="wg-hero wg-hero-col">' + KAABA_SVG + needleSvg(q).replace('class="wg-compass"', 'class="wg-compass wg-compass-lg"') + '</div>' +
           '<div class="wg-next"><small class="wg-label">' + (np.dayAfter ? 'الفجر بكرة' : 'الصلاة الجاية') + '</small><b>' + np.ar + '</b><span class="wg-big">' + np.time + '</span></div>' +
           '<div class="wg-list">' + rows + '</div>' +
           '<button class="wg-btn" onclick="enableCompass(this)">تفعيل البوصلة (تدور الإبرة مع الجهاز)</button>' +
@@ -1375,20 +1392,26 @@
   };
   window.openCurrencyDetail = async function () {
     const st = targetStation(), stn = (window.STN || {})[st] || [];
-    const cur = stn[2];
-    if (!cur || cur === KSA_CUR) return modal('العملة', '<div class="notice">لا يحتاج تحويل في هذه المحطة.</div>');
+    const layCur = stn[2];
+    if (!layCur || layCur === KSA_CUR) return modal('العملة', '<div class="notice">لا يحتاج تحويل في هذه المحطة.</div>');
     try {
-      const rates = await getRates(), rate = rates[cur];
-      if (!rate) throw new Error('no rate');
+      const rates = await getRates();
+      if (!rates[layCur]) throw new Error('no rate');
+      // First choice: currency of the overnight layover station now. Then common ones for crew.
+      const COMMON = ['USD', 'EUR', 'GBP', 'TRY', 'EGP', 'INR', 'PKR', 'AED', 'THB', 'MYR', 'IDR', 'PHP', 'JPY', 'CNY'];
+      const list = [layCur].concat(COMMON).filter((c, i, a) => a.indexOf(c) === i && c !== 'SAR' && rates[c]);
       // rev false: SAR → cur. rev true: cur → SAR. Swap keeps the same amount of money, just flips the direction.
-      const s = { rev: false, amt: 100, turn: 0 };
-      const outOf = () => (s.rev ? s.amt / rate : s.amt * rate);
+      const s = { cur: layCur, rev: false, amt: 100, turn: 0 };
+      const outOf = () => (s.rev ? s.amt / rates[s.cur] : s.amt * rates[s.cur]);
       const paint = () => {
         const body = document.getElementById('wgFxBody'); if (!body) return;
+        const cur = s.cur, rate = rates[cur];
         const from = s.rev ? cur : 'SAR', to = s.rev ? 'SAR' : cur;
         const unit = s.rev ? 1 / rate : rate;
+        const picker = '<div class="wg-curpick">' + list.map(c => '<button class="wg-cp' + (c === cur ? ' on' : '') + '" data-c="' + c + '">' + flagOf(c) + ' ' + c + (c === layCur ? ' <small>المبيت</small>' : '') + '</button>').join('') + '</div>';
         body.innerHTML =
-          '<div class="wg-next"><small class="wg-label">' + esc(stn[0] || st) + '</small></div>' +
+          '<div class="wg-next"><small class="wg-label">' + (cur === layCur ? esc(stn[0] || st) + ' · المبيت' : 'عملة أخرى') + '</small></div>' +
+          picker +
           '<div class="wg-pair">' +
             '<div class="wg-cc"><span class="wg-flag">' + flagOf(from) + '</span><small>' + from + '</small></div>' +
             '<button class="wg-swap" id="wgSwap" aria-label="عكس التحويل" style="transform:rotate(' + s.turn + 'deg)">⇄</button>' +
@@ -1400,6 +1423,7 @@
           '<small class="muted">1 ' + from + ' = ' + unit.toFixed(2) + ' ' + to + ' · أسعار من open.er-api.com. مرجع تقريبي وليست أسعار البنك.</small>';
         const el = document.getElementById('wgAmt');
         el.oninput = () => { s.amt = +el.value || 0; document.getElementById('wgOut').textContent = outOf().toFixed(2); };
+        body.querySelectorAll('.wg-cp').forEach(b => b.onclick = () => { s.cur = b.dataset.c; paint(); });
         body.querySelectorAll('.wg-chip').forEach(b => b.onclick = () => { s.amt = +b.dataset.v; paint(); });
         document.getElementById('wgSwap').onclick = () => {
           s.amt = Math.round(outOf() * 100) / 100; s.rev = !s.rev; s.turn += 180; paint();
@@ -1445,7 +1469,12 @@
     '.wg-compass{position:absolute;inset-inline-end:4px;top:2px;width:66px;height:66px;opacity:.95}.wg-ring{fill:rgba(255,255,255,.03);stroke:rgba(255,255,255,.18);stroke-width:1.5}.wg-n{font-size:7px;fill:#9fb2d4;text-anchor:middle;font-weight:700}' +
     '.wg-needle{transition:transform .25s ease-out}.wg-arrow{fill:#ffc857}.wg-hub{fill:#0b1426;stroke:#ffc857;stroke-width:1}' +
     '.wg-busy{opacity:.35}.wg-detail{display:flex;flex-direction:column;gap:12px}' +
-    '.wg-hero{display:flex;align-items:center;gap:14px}.wg-compass-lg{position:static;width:110px;height:110px}' +
+    '.wg-hero{display:flex;align-items:center;gap:14px}.wg-compass-lg{position:static;width:170px;height:170px}' +
+    '.wg-hero-col{flex-direction:column;justify-content:center;gap:14px;padding:6px 0}.wg-kaaba{width:120px;height:auto;filter:drop-shadow(0 8px 16px rgba(0,0,0,.45))}' +
+    '.qibla-on .wg-arrow{fill:#3ddc97!important}.qibla-on .wg-compass{filter:drop-shadow(0 0 12px rgba(61,220,151,.6))}' +
+    '.wg-curpick{display:flex;gap:8px;overflow-x:auto;padding:2px 0 4px;scrollbar-width:none}.wg-curpick::-webkit-scrollbar{display:none}' +
+    '.wg-cp{flex:0 0 auto;padding:9px 12px;border-radius:14px!important;border:1px solid rgba(255,255,255,.12)!important;background:rgba(255,255,255,.05)!important;color:#dfe9ff!important;font:inherit;font-weight:700;font-size:13px;cursor:pointer;white-space:nowrap}.wg-cp small{color:#9fb2d4;font-size:10px;font-weight:600}' +
+    '.wg-cp.on{border-color:#3ddc97!important;background:rgba(61,220,151,.14)!important;color:#3ddc97!important}' +
     '.wg-next{display:flex;flex-direction:column;gap:2px;padding:12px;border-radius:16px;background:rgba(255,200,87,.08);border:1px solid rgba(255,200,87,.22)}' +
     '.wg-list{display:flex;flex-direction:column;border-radius:16px;overflow:hidden;border:1px solid rgba(255,255,255,.08)}' +
     '.wg-row{display:flex;justify-content:space-between;padding:10px 14px;border-bottom:1px solid rgba(255,255,255,.06);font-size:14px}.wg-row:last-child{border-bottom:0}.wg-row.on{background:rgba(255,200,87,.1);color:#ffc857;font-weight:700}' +
