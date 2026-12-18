@@ -164,18 +164,40 @@
   }
   addMessageIcon();
 
-  // Tile under the More tab, next to the stations tile.
-  function addTile() {
-    if (typeof tab === 'undefined' || tab !== 'more' || document.getElementById('tradestile')) return;
-    const main = document.getElementById('main');
-    if (!main) return;
-    const d = document.createElement('div');
-    d.id = 'tradestile';
-    d.innerHTML = `<div class="tile" role="button" tabindex="0" onclick="openTrades()"><b>${T('Crew trades', 'تريدات الطاقم')}</b><small>${T('Swap requests, relayed to eCrew', 'طلبات التبديل، توصل لـ eCrew')}</small></div>`;
-    main.appendChild(d);
+  // Crew tab: live trade requests (Swap) and your threads (Messages). Rendered into #trlive.
+  let lastMount = 0;
+  function listOf(mode) {
+    if (mode === 'chat') {
+      const rows = LIST.filter(involved).map(t => {
+        const last = t.msgs[t.msgs.length - 1], n = unreadOf(t);
+        return `<div class="tr-card" onclick="trOpenFromInbox('${t.id}')" role="button" tabindex="0">
+          <div class="tr-leg"><b>${esc(t.give.fn)}</b> · ${esc(t.give.dt)}${n ? ` <span class="tr-no">(${n})</span>` : ''}</div>
+          <div class="tr-note">${last ? esc(last.name) + ': ' + esc(last.text) : T('No replies yet', 'ما فيه ردود بعد')}</div></div>`;
+      }).join('');
+      return rows || `<p class="muted small">${T('No conversations yet.', 'ما فيه محادثات بعد.')}</p>`;
+    }
+    return `<div class="tr-acts"><button onclick="trNew()">${T('New request', 'طلب جديد')}</button></div>` + listHTML();
+  }
+  async function mountLive() {
+    const el = document.getElementById('trlive');
+    if (!el) return;
+    if (!(window.P && P.token)) { el.innerHTML = `<div class="notice info">${T('Sign in to CAE to see trade requests from other crew.', 'سجّل دخول CAE عشان تشوف طلبات التبديل من الزملاء.')}</div>`; return; }
+    if (Date.now() - lastMount < 3000 && el.dataset.loaded) return;
+    lastMount = Date.now();
+    const mode = el.dataset.mode || 'trade';
+    try {
+      const j = await api('/api/trades');
+      LIST = j.trades; MYRANK = j.myRank || '';
+      const cur = document.getElementById('trlive');
+      if (cur) { cur.innerHTML = listOf(mode); cur.dataset.loaded = '1'; }
+      paintBadge();
+    } catch (e) {
+      const cur = document.getElementById('trlive');
+      if (cur) cur.innerHTML = `<p class="tr-no">${esc(e.message)}</p>`;
+    }
   }
   if (typeof window.render === 'function') {
     const _r = window.render;
-    window.render = function () { _r.apply(this, arguments); try { addTile(); } catch (e) {} };
+    window.render = function () { _r.apply(this, arguments); try { mountLive(); } catch (e) {} };
   }
 })();
