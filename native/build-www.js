@@ -7,7 +7,7 @@ const cfg = JSON.parse(fs.readFileSync(path.join(__dirname, 'config.json'), 'utf
 if (!/^https:\/\//.test(cfg.apiBase) || cfg.apiBase.includes('REPLACE')) throw new Error('Set apiBase in native/config.json first');
 
 // Reviewed public app files.
-const ALLOW = ['portal.js', 'track.js', 'ui.js', 'trades.js', 'glass.js', 'lock.js', 'i18n.js',
+const ALLOW = ['portal.js', 'track.js', 'ui.js', 'trades.js', 'bids.js', 'glass.js', 'lock.js', 'i18n.js',
   'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 // Never bundled: company documents and data. ccom-rules.js is local only.
 // Not reviewed yet, left out until checked: places.js, plane.js.
