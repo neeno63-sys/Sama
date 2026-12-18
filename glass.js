@@ -26,7 +26,7 @@
   document.head.appendChild(noSel);
   // On-screen diagnostics (no Mac needed): shows whether the flight-panel code loaded and the first page error.
   const jsErr = [];
-  const showDiag = () => { tag.textContent = 'build v198 · panel ' + (typeof window.fleetHTML === 'function' ? 'ok' : 'MISSING') + ' · errors ' + jsErr.length + (jsErr[0] ? ' · ' + jsErr[0] : ''); };
+  const showDiag = () => { tag.textContent = 'build v199 · panel ' + (typeof window.fleetHTML === 'function' ? 'ok' : 'MISSING') + ' · errors ' + jsErr.length + (jsErr[0] ? ' · ' + jsErr[0] : ''); };
   window.addEventListener('error', e => { jsErr.push(String(e.message || 'error').slice(0, 70) + ' @' + String(e.filename || '').split('/').pop() + ':' + (e.lineno || 0)); showDiag(); });
   window.addEventListener('unhandledrejection', e => { jsErr.push('promise: ' + String((e.reason && e.reason.message) || e.reason).slice(0, 60)); showDiag(); });
   setTimeout(showDiag, 4000);

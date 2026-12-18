@@ -121,7 +121,9 @@
   /* Compact flight header chips: smaller type, smaller boxes */
   (function () { const st = document.createElement('style'); st.textContent = '.fd-head .fd-chip.wifi{font-size:9px;padding:2px 6px;border-radius:6px;line-height:1.2;white-space:nowrap}'; document.head.appendChild(st); })();
   /* Whole app slightly smaller (about 92%) */
-  (function () { const st = document.createElement('style'); st.textContent = 'html body{zoom:.92}'; document.head.appendChild(st); })();
+  (function () { const st = document.createElement('style'); st.textContent = 'html body{zoom:.92}' +
+    /* Keep the page slightly taller than the screen so it can scroll; WebKit then places the fixed bottom bar correctly. */
+    'html body .shell{min-height:calc(100dvh / .92 + 2px)}'; document.head.appendChild(st); })();
   /* High-speed Wi-Fi chip on flights whose tail is in the fleet list */
   (function () { const st = document.createElement('style'); st.textContent = '.fd-chip.wifi{background:#3ddc9726;color:#3ddc97;box-shadow:inset 0 0 0 1px #3ddc9766}';
     document.head.appendChild(st); })();
