@@ -607,7 +607,7 @@
   setTimeout(() => window.loadCrewInfo && loadCrewInfo(), 3000);
   /* ================= Swipe right from the left edge to go back ================= */
   const tabHist = [];
-  if (typeof go === 'function') { const _go = go; window.go = function (t) { try { if (typeof tab !== 'undefined' && tab && tab !== t) { tabHist.push(tab); if (tabHist.length > 20) tabHist.shift(); } if (t === 'calendar' && typeof tab !== 'undefined' && tab !== 'calendar') window._calGo = true; } catch (e) {} return _go.apply(this, arguments); }; }
+  if (typeof go === 'function') { const _go = go; window.go = function (t) { try { if (typeof tab !== 'undefined' && tab && tab !== t) { tabHist.push(tab); if (tabHist.length > 20) tabHist.shift(); } if (t === 'calendar' && typeof tab !== 'undefined' && tab !== 'calendar') window._calGo = true; if (t === 'calendar' && typeof tab !== 'undefined' && tab === 'calendar' && typeof window.goToday === 'function') { window.goToday(); return; } } catch (e) {} return _go.apply(this, arguments); }; }
   window.goBack = function () {
     const dlg = document.getElementById('dialog');
     if (dlg && dlg.open) { closeModal(); return true; }
