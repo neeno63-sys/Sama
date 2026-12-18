@@ -564,7 +564,7 @@
   const lineOf = p => [p.rank, p.name, p.id ? 'ID ' + p.id : '', p.sen ? 'SNO ' + p.sen : '', p.hire ? 'HIRE ' + p.hire : '', p.act ? 'ACT ' + p.act : '', p.ci ? 'CI' : ''].filter(Boolean).join(' · ');
   window.crew = function () {
     return '<div class="card stack"><h3>Search crew or flight</h3>' +
-      '<input id="csq" placeholder="Flight number (e.g. 1037) or crew name / staff ID" autocomplete="off" style="width:100%" onkeydown="if(event.key===\'Enter\')runCrewSearch()">' +
+      '<input id="csq" placeholder="Flight number (e.g. 1037) or crew name from your flights" autocomplete="off" style="width:100%" onkeydown="if(event.key===\'Enter\')runCrewSearch()">' +
       '<div class="row" style="gap:8px"><input id="csd" type="date" value="' + riyadhToday() + '" style="flex:1"><button class="btn primary" onclick="runCrewSearch()">Search</button></div>' +
       '<div id="csres" class="stack"></div></div>' + (_crewTab ? _crewTab() : '');
   };
