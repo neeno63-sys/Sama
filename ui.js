@@ -1647,10 +1647,15 @@
   const K = 'sama-look';
   const CSS = 'body.look-glass{background:radial-gradient(circle at 18% 8%,#2b5cff 0,transparent 42%),radial-gradient(circle at 90% 40%,#0f9d7a 0,transparent 38%),#05070d!important}' +
     'body.look-glass .card,body.look-glass .tile,body.look-glass .block{background:linear-gradient(160deg,rgba(255,255,255,.16),rgba(255,255,255,.05))!important;backdrop-filter:blur(22px) saturate(160%);-webkit-backdrop-filter:blur(22px) saturate(160%);border:1px solid rgba(255,255,255,.18)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 10px 30px rgba(0,0,0,.3)}' +
-    'body.look-glass nav,body.look-glass .tabbar{background:rgba(255,255,255,.08)!important;backdrop-filter:blur(24px) saturate(160%);-webkit-backdrop-filter:blur(24px) saturate(160%);border:1px solid rgba(255,255,255,.18)!important}';
+    'body.look-glass nav,body.look-glass .tabbar{background:rgba(255,255,255,.08)!important;backdrop-filter:blur(24px) saturate(160%);-webkit-backdrop-filter:blur(24px) saturate(160%);border:1px solid rgba(255,255,255,.18)!important}' +
+    'body.look-glass #dialog .modal{background:rgba(16,24,40,.78)!important;backdrop-filter:blur(28px) saturate(160%);-webkit-backdrop-filter:blur(28px) saturate(160%);border:1px solid rgba(255,255,255,.18)!important;border-radius:32px!important}' +
+    'body.look-glass #dialog input,body.look-glass #dialog select,body.look-glass #dialog textarea{background:rgba(255,255,255,.08)!important;border:1px solid rgba(255,255,255,.18)!important;border-radius:16px!important}' +
+    '#dialog input[type=datetime-local],#dialog input[type=number],#dialog input[type=text]{width:100%;min-width:0;box-sizing:border-box}';
   const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
-  const apply = () => { if (document.body) document.body.classList.toggle('look-glass', localStorage.getItem(K) === 'glass'); };
-  window.toggleLook = () => { const on = localStorage.getItem(K) !== 'glass'; try { localStorage.setItem(K, on ? 'glass' : 'classic'); } catch (e) {} apply(); if (typeof window.render === 'function') window.render(); };
+  // Glass is the default look now; 'classic' is saved only when the user switches back.
+  const isGlass = () => localStorage.getItem(K) !== 'classic';
+  const apply = () => { if (document.body) document.body.classList.toggle('look-glass', isGlass()); };
+  window.toggleLook = () => { const on = !isGlass(); try { localStorage.setItem(K, on ? 'glass' : 'classic'); } catch (e) {} apply(); if (typeof window.render === 'function') window.render(); };
   // Add the switch tile to the More page.
   const prev = window.render;
   window.render = function () {
@@ -1659,7 +1664,7 @@
       if (typeof tab !== 'undefined' && tab === 'more') {
         const g = document.querySelector('#main .grid2');
         if (g && !document.getElementById('looktile')) {
-          const on = localStorage.getItem(K) === 'glass';
+          const on = isGlass();
           const d = document.createElement('div'); d.id = 'looktile';
           d.innerHTML = tile('users', on ? 'Classic style' : 'Glass style', on ? 'Switch back to the current look' : 'Try the glass look', 'toggleLook()');
           g.prepend(d.firstElementChild);

@@ -109,17 +109,8 @@
     const typeOpts = ['<option value="">All types</option>'].concat(types.map(t => `<option value="${t}" ${F.type === t ? 'selected' : ''}>${t}</option>`)).join('');
 
     window.modal('Bid lines', `<div class="stack">
-      <div class="notice">Saved only on this device. Not uploaded.</div>
-      <details ${d.lines.length ? '' : 'open'}><summary>Import lines (${d.lines.length} loaded)</summary>
-        <div class="stack">
-          <input type="file" accept=".json,.csv,.txt" onchange="bidFile(this)">
-          <textarea id="bidText" rows="4" placeholder="Paste JSON or CSV rows: no,type,off,credit,block,co,legs,four,intl,lo"></textarea>
-          <div class="grid2"><button class="btn primary" onclick="bidImport(document.getElementById('bidText').value)">Import</button><button class="btn" onclick="bidClear()">Clear data</button></div>
-        </div>
-      </details>
       <div class="notice">${mine ? 'You should choose from: <b>' + mine + '</b>' : 'Type the line type from your eCrew message below.'}</div>
       <label class="small">Your line type<input id="bmType" type="text" maxlength="12" value="${mine}" placeholder="e.g. COCH" onchange="bidSetMyType()"></label>
-      <h3>Closing time</h3>
       <div class="grid2">
         <label class="small">Closes (Saudi time)<input id="bcTime" type="datetime-local" value="${d.closes || ''}" onchange="bidSetClose()"></label>
         <div class="small" style="align-self:end;color:#6ee7b7">${closeText(d.closes)}</div>
@@ -127,15 +118,22 @@
       <h3>Ranking (${rankedNos.length})</h3>
       <div class="grid2"><button class="btn primary" onclick="bidCopy()" ${rankedNos.length ? '' : 'disabled'}>Copy ranking</button><span class="small muted" style="align-self:center">One line number per line</span></div>
       <div class="stack">${ranked}</div>
-      <h3>Filters</h3>
+      <h3>Lines</h3>
       <div class="grid2">
         <label class="small">Min days off<input id="bfOff" type="number" min="0" value="${F.minOff || ''}" onchange="bidSetF()"></label>
         <label class="small">Min credit<input id="bfCr" type="number" min="0" step="0.5" value="${F.minCredit || ''}" onchange="bidSetF()"></label>
         <label class="small">Type<select id="bfType" onchange="bidSetF()">${typeOpts}</select></label>
         <label class="small" style="display:flex;align-items:center;gap:8px"><input id="bfCO" type="checkbox" ${F.hideCO ? 'checked' : ''} onchange="bidSetF()">Hide carry-over</label>
       </div>
-      <h3>Lines</h3>
       <div class="stack">${pool}</div>
+      <details ${d.lines.length ? '' : 'open'}><summary>Import lines (${d.lines.length} loaded)</summary>
+        <div class="stack">
+          <input type="file" accept=".json,.csv,.txt" onchange="bidFile(this)">
+          <textarea id="bidText" rows="4" placeholder="Paste JSON or CSV rows: no,type,off,credit,block,co,legs,four,intl,lo"></textarea>
+          <div class="grid2"><button class="btn primary" onclick="bidImport(document.getElementById('bidText').value)">Import</button><button class="btn" onclick="bidClear()">Clear data</button></div>
+        </div>
+      </details>
+      <div class="small muted">Saved only on this device. Not uploaded.</div>
     </div>`);
   };
 })();
