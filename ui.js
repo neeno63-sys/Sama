@@ -1649,11 +1649,12 @@
 /* Visual style switch: 'classic' (default) or 'glass'. Saved on this device only. */
 (() => {
   const K = 'sama-look';
-  const CSS = 'body.look-glass{background:radial-gradient(circle at 18% 8%,#2b5cff 0,transparent 42%),radial-gradient(circle at 90% 40%,#0f9d7a 0,transparent 38%),#05070d!important}' +
+  const CSS = 'body.look-glass{background:radial-gradient(circle at 18% 8%,#2a4a9e 0,transparent 42%),radial-gradient(circle at 90% 40%,#0f9d7a 0,transparent 38%),#05070d!important}' +
     'body.look-glass .card,body.look-glass .tile,body.look-glass .block{background:linear-gradient(160deg,rgba(255,255,255,.16),rgba(255,255,255,.05))!important;backdrop-filter:blur(22px) saturate(160%);-webkit-backdrop-filter:blur(22px) saturate(160%);border:1px solid rgba(255,255,255,.18)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 10px 30px rgba(0,0,0,.3)}' +
     'body.look-glass nav,body.look-glass .tabbar{background:rgba(255,255,255,.08)!important;backdrop-filter:blur(24px) saturate(160%);-webkit-backdrop-filter:blur(24px) saturate(160%);border:1px solid rgba(255,255,255,.18)!important}' +
     'body.look-glass #dialog .modal{background:rgba(16,24,40,.78)!important;backdrop-filter:blur(28px) saturate(160%);-webkit-backdrop-filter:blur(28px) saturate(160%);border:1px solid rgba(255,255,255,.18)!important;border-radius:32px!important}' +
     'body.look-glass .iconbtn{background:rgba(255,255,255,.12)!important;border:1px solid rgba(255,255,255,.2)!important;backdrop-filter:blur(18px) saturate(160%);-webkit-backdrop-filter:blur(18px) saturate(160%);box-shadow:inset 0 1px 0 rgba(255,255,255,.22)}' +
+    'body.look-glass input,body.look-glass select,body.look-glass textarea{background:rgba(255,255,255,.08)!important;border:1px solid rgba(255,255,255,.18)!important;border-radius:16px!important;color:inherit}' +
     'body.look-glass .tile svg{background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.2);border-radius:50%;padding:8px;box-sizing:content-box}' +
     'body.look-glass #dialog input,body.look-glass #dialog select,body.look-glass #dialog textarea{background:rgba(255,255,255,.08)!important;border:1px solid rgba(255,255,255,.18)!important;border-radius:16px!important}' +
     '#dialog input[type=datetime-local],#dialog input[type=number],#dialog input[type=text]{width:100%;min-width:0;box-sizing:border-box}';
