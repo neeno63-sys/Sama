@@ -978,7 +978,7 @@
   window.nextCard = function (d) {
     const lv = layoverNow(); let h = '';
     if (lv) { const i = STN[lv.at] || [lv.at]; h = '<button class="card lay-now" onclick="openStation(\'' + lv.at + '\')">' + ic('bed', 20) + '<div><b>' + T('On layover in ', 'مبيت في ') + esc(i[0]) + ' · ' + esc(lv.at) + '</b><small>' + dur(lv.until - Date.now()) + T(' until report', ' حتى التحضير') + ' · ' + esc(lv.next.no) + ' ' + T('report ', 'التحضير ') + esc(lv.next.report) + ' LT · 🕐 ' + hhmm(Date.now(), tz(lv.at)) + '</small></div></button>'; }
-    return h + _nextCard(d) + '<div class="wg-slot"><div class="wg-grid"><div class="wg-tile wg-busy"><small class="wg-label">الصلاة</small></div><div class="wg-tile wg-busy"><small class="wg-label">العملة</small></div></div></div>';
+    return h + _nextCard(d) + '<div class="wg-slot"><div class="wg-grid"><div class="wg-tile wg-busy"><small class="wg-label">Prayer</small></div><div class="wg-tile wg-busy"><small class="wg-label">Currency</small></div></div></div>';
   };
 
   /* ================= Calendar subscription (auto-updating) ================= */
@@ -1230,7 +1230,7 @@
   'use strict';
   const MAKKAH = { lat: 21.4225, lng: 39.8262 };
   const BASE_FALLBACK = { lat: 21.4858, lng: 39.1925, label: 'Jeddah (default)' };
-  const PRAYERS = [['Fajr', 'الفجر'], ['Dhuhr', 'الظهر'], ['Asr', 'العصر'], ['Maghrib', 'المغرب'], ['Isha', 'العشاء']];
+  const PRAYERS = [['Fajr', 'Fajr'], ['Dhuhr', 'Dhuhr'], ['Asr', 'Asr'], ['Maghrib', 'Maghrib'], ['Isha', 'Isha']];
   const KSA_CUR = 'SAR';
 
   const I = {
@@ -1241,7 +1241,7 @@
   const needleSvg = (q) => '<svg class="wg-compass" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="22" class="wg-ring"/><text x="24" y="9" class="wg-n">N</text><g class="wg-needle" data-q="' + q.toFixed(1) + '" style="transform-origin:24px 24px;transform:rotate(' + q.toFixed(1) + 'deg)"><path d="M24 7 L30 25 L24 22 L18 25 Z" class="wg-arrow"/><circle cx="24" cy="24" r="2.2" class="wg-hub"/></g></svg>';
 
   // Kaaba drawn as an icon (black cube, gold kiswa band, door)
-  const KAABA_SVG = '<svg class="wg-kaaba" viewBox="0 0 120 110" aria-label="الكعبة" role="img">' +
+  const KAABA_SVG = '<svg class="wg-kaaba" viewBox="0 0 120 110" aria-label="Kaaba" role="img">' +
     '<polygon points="22,34 60,12 98,34 60,56" fill="#2b3442"/>' +
     '<polygon points="22,34 60,56 60,104 22,82" fill="#0b0f14" stroke="#2b3442" stroke-width="1.5"/>' +
     '<polygon points="60,56 98,34 98,82 60,104" fill="#12171f" stroke="#2b3442" stroke-width="1.5"/>' +
@@ -1295,7 +1295,7 @@
       const [h, m] = times[k].split(':').map(Number);
       if (h * 60 + m > mins) return { k, ar, dayAfter: false, time: times[k] };
     }
-    return { k: 'Fajr', ar: 'الفجر', dayAfter: true, time: times.Fajr };
+    return { k: 'Fajr', ar: 'Fajr', dayAfter: true, time: times.Fajr };
   }
 
   // Currency: station you stay at overnight now, or the next overnight, else next flight. KSA needs no conversion.
@@ -1337,12 +1337,12 @@
   window.enableCompass = async function (btn) {
     try {
       if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
-        const r = await DeviceOrientationEvent.requestPermission(); if (r !== 'granted') { btn.textContent = 'البوصلة مرفوضة'; return; }
+        const r = await DeviceOrientationEvent.requestPermission(); if (r !== 'granted') { btn.textContent = 'Compass denied'; return; }
       }
       window.addEventListener('deviceorientationabsolute', onOrient, true);
       window.addEventListener('deviceorientation', onOrient, true);
-      btn.textContent = 'البوصلة مفعّلة';
-    } catch (e) { btn.textContent = 'البوصلة غير متاحة'; }
+      btn.textContent = 'Compass on';
+    } catch (e) { btn.textContent = 'Compass unavailable'; }
   };
 
   function tile(cls, icon, label, big, sub, action, extra) {
@@ -1357,11 +1357,11 @@
   async function prayerTile(l) {
     try {
       const times = await getTimes(l), np = nextPrayer(times), q = qiblaDeg(l.lat, l.lng);
-      return tile('wg-pray', I.moon, np.dayAfter ? 'الفجر بكرة' : 'الصلاة الجاية', np.ar + ' · ' + np.time, 'القبلة ' + Math.round(q) + '°', 'openPrayerDetail()', needleSvg(q));
-    } catch (e) { return tile('wg-pray', I.moon, 'الصلاة', 'تعذّر التحميل', 'تحقق من الاتصال', 'openPrayerDetail()', ''); }
+      return tile('wg-pray', I.moon, np.dayAfter ? 'Fajr tomorrow' : 'Next prayer', np.ar + ' · ' + np.time, 'Qibla ' + Math.round(q) + '°', 'openPrayerDetail()', needleSvg(q));
+    } catch (e) { return tile('wg-pray', I.moon, 'Prayer', 'Failed to load', 'Check connection', 'openPrayerDetail()', ''); }
   }
   // Currency code → country (for flags). EUR shows the EU flag.
-  const CUR_CC = { AED:'AE',AFN:'AF',AZN:'AZ',BAM:'BA',BDT:'BD',BHD:'BH',CAD:'CA',CHF:'CH',CNY:'CN',DZD:'DZ',EGP:'EG',ETB:'ET',EUR:'EU',GBP:'GB',GEL:'GE',IDR:'ID',INR:'IN',JOD:'JO',JPY:'JP',KES:'KE',KRW:'KR',KWD:'KW',KZT:'KZ',LBP:'LB',LKR:'LK',MAD:'MA',MVR:'MV',MYR:'MY',NGN:'NG',NPR:'NP',OMR:'OM',PHP:'PH',PKR:'PK',QAR:'QA',SAR:'SA',SDG:'SD',SGD:'SG',THB:'TH',TND:'TN',TRY:'TR',USD:'US',UZS:'UZ',XOF:'SN',ZAR:'ZA' };
+  const CUR_CC = { AED:'AE',AFN:'AF',AZN:'AZ',BAM:'BA',BDT:'BD',BHD:'BH',CAD:'CA',CHF:'CH',CNY:'CN',DZD:'DZ',EGP:'EG',ETB:'ET',EUR:'EU',GBP:'GB',GEL:'GE',IDR:'ID',INR:'IN',JOD:'JO',JPY:'JP',KES:'KE',KRW:'KR',KWD:'KW',KZT:'KZ',LBP:'LB',LKR:'LK',MAD:'MA',MVR:'MV',MYR:'MY',NGN:'NG',NPR:'NP',OMR:'OM',PHP:'PH',PKR:'PK',QAR:'QA',SAR:'SA',SDG:'SD',SGD:'SG',THB:'TH',TND:'TN',TRY:'TR',USD:'US',UZS:'UZ',XOF:'SN',ZAR:'ZA',ARS:'AR',BRL:'BR',MXN:'MX',CLP:'CL',COP:'CO',PEN:'PE',RUB:'RU',UAH:'UA',PLN:'PL',CZK:'CZ',HUF:'HU',RON:'RO',BGN:'BG',SEK:'SE',NOK:'NO',DKK:'DK',ISK:'IS',NZD:'NZ',AUD:'AU',HKD:'HK',TWD:'TW',VND:'VN',BND:'BN',KHR:'KH',LAK:'LA',MMK:'MM',ILS:'IL',IQD:'IQ',IRR:'IR',SYP:'SY',YER:'YE',LYD:'LY',MRU:'MR',MUR:'MU',SCR:'SC',TZS:'TZ',UGX:'UG',RWF:'RW',GHS:'GH',XAF:'CM',MZN:'MZ',AOA:'AO',ZMW:'ZM',BWP:'BW',NAD:'NA',MWK:'MW',KGS:'KG',TJS:'TJ',TMT:'TM',AMD:'AM',BYN:'BY',MDL:'MD',ALL:'AL',MKD:'MK',RSD:'RS',GTQ:'GT',HNL:'HN',NIO:'NI',CRC:'CR',PAB:'PA',DOP:'DO',JMD:'JM',TTD:'TT',BSD:'BS',UYU:'UY',PYG:'PY',BOB:'BO',VES:'VE',FJD:'FJ',PGK:'PG',MOP:'MO',BIF:'BI',DJF:'DJ',ERN:'ER',SOS:'SO',KMF:'KM',GMD:'GM',SLE:'SL',LRD:'LR',GNF:'GN',XPF:'PF',CVE:'CV',STN:'ST',MGA:'MG',BTN:'BT',MNT:'MN',KPW:'KP',CUP:'CU',HTG:'HT',ANG:'CW',AWG:'AW',XCD:'AG',KZT:'KZ' };
   const flagOf = c => { const cc = CUR_CC[c]; if (!cc) return '🏳️'; return String.fromCodePoint(...[...cc].map(ch => 0x1F1E6 + ch.charCodeAt(0) - 65)); };
   async function currencyTile() {
     try {
@@ -1369,8 +1369,8 @@
       const cur = stn[2];
       if (!cur || st === 'JED' || cur === KSA_CUR) return '';
       const rates = await getRates(), rate = rates[cur];
-      return tile('wg-cur', I.exchange, stn[0] || st, '1 SAR = ' + (rate ? rate.toFixed(2) : '—') + ' ' + cur, flagOf('SAR') + ' → ' + flagOf(cur) + ' · اضغط للتحويل', 'openCurrencyDetail()', '');
-    } catch (e) { return tile('wg-cur', I.exchange, 'العملة', 'تعذّر التحميل', 'تحقق من الاتصال', 'openCurrencyDetail()', ''); }
+      return tile('wg-cur', I.exchange, stn[0] || st, '1 SAR = ' + (rate ? rate.toFixed(2) : '—') + ' ' + cur, flagOf('SAR') + ' → ' + flagOf(cur) + ' · tap to convert', 'openCurrencyDetail()', '');
+    } catch (e) { return tile('wg-cur', I.exchange, 'Currency', 'Failed to load', 'Check connection', 'openCurrencyDetail()', ''); }
   }
 
   window.openPrayerDetail = async function () {
@@ -1378,60 +1378,72 @@
     try {
       const times = await getTimes(l), np = nextPrayer(times), q = qiblaDeg(l.lat, l.lng), km = Math.round(kmToMakkah(l.lat, l.lng));
       const rows = PRAYERS.map(([k, ar]) => '<div class="wg-row' + (np.k === k ? ' on' : '') + '"><span>' + ar + '</span><b>' + times[k] + '</b></div>').join('');
-      modal('الصلاة والقبلة',
+      modal('Prayer & Qibla',
         '<div class="wg-detail">' +
           '<div class="wg-hero wg-hero-col">' + KAABA_SVG + needleSvg(q).replace('class="wg-compass"', 'class="wg-compass wg-compass-lg"') + '</div>' +
-          '<div class="wg-next"><small class="wg-label">' + (np.dayAfter ? 'الفجر بكرة' : 'الصلاة الجاية') + '</small><b>' + np.ar + '</b><span class="wg-big">' + np.time + '</span></div>' +
+          '<div class="wg-next"><small class="wg-label">' + (np.dayAfter ? 'Fajr tomorrow' : 'Next prayer') + '</small><b>' + np.ar + '</b><span class="wg-big">' + np.time + '</span></div>' +
           '<div class="wg-list">' + rows + '</div>' +
-          '<button class="wg-btn" onclick="enableCompass(this)">تفعيل البوصلة (تدور الإبرة مع الجهاز)</button>' +
-          '<small class="muted">الموقع: ' + l.lat.toFixed(3) + ', ' + l.lng.toFixed(3) + (l.src === 'gps' ? ' · GPS' : ' · جدة افتراضياً') + '</small>' +
-          '<small class="muted">أوقات الصلاة من aladhan.com بطريقة أم القرى. قارنها مع الأوقات الرسمية.</small>' +
+          '<button class="wg-btn" onclick="enableCompass(this)">Enable compass (needle turns with the device)</button>' +
+          '<small class="muted">Location: ' + l.lat.toFixed(3) + ', ' + l.lng.toFixed(3) + (l.src === 'gps' ? ' · GPS' : ' · Jeddah by default') + '</small>' +
+          '<small class="muted">Prayer times from aladhan.com, Umm al-Qura method. Compare with official times.</small>' +
         '</div>');
       updateNeedles();
-    } catch (e) { modal('الصلاة والقبلة', '<div class="notice">تعذّر تحميل أوقات الصلاة. تأكد من الاتصال.</div>'); }
+    } catch (e) { modal('Prayer & Qibla', '<div class="notice">Could not load prayer times. Check your connection.</div>'); }
   };
   window.openCurrencyDetail = async function () {
     const st = targetStation(), stn = (window.STN || {})[st] || [];
     const layCur = stn[2];
-    if (!layCur || layCur === KSA_CUR) return modal('العملة', '<div class="notice">لا يحتاج تحويل في هذه المحطة.</div>');
+    if (!layCur || layCur === KSA_CUR) return modal('Currency', '<div class="notice">No conversion needed at this station.</div>');
     try {
       const rates = await getRates();
       if (!rates[layCur]) throw new Error('no rate');
-      // First choice: currency of the overnight layover station now. Then common ones for crew.
+      let dn = null; try { dn = new Intl.DisplayNames(['en'], { type: 'currency' }); } catch (e) {}
+      const nameOf = c => { try { return (dn && dn.of(c)) || c; } catch (e) { return c; } };
       const COMMON = ['USD', 'EUR', 'GBP', 'TRY', 'EGP', 'INR', 'PKR', 'AED', 'THB', 'MYR', 'IDR', 'PHP', 'JPY', 'CNY'];
-      const list = [layCur].concat(COMMON).filter((c, i, a) => a.indexOf(c) === i && c !== 'SAR' && rates[c]);
-      // rev false: SAR → cur. rev true: cur → SAR. Swap keeps the same amount of money, just flips the direction.
-      const s = { cur: layCur, rev: false, amt: 100, turn: 0 };
-      const outOf = () => (s.rev ? s.amt / rates[s.cur] : s.amt * rates[s.cur]);
+      // Overnight currency first, then common ones for crew, then every other currency A-Z.
+      const order = [layCur].concat(COMMON, Object.keys(rates).sort()).filter((c, i, arr) => arr.indexOf(c) === i && c !== 'SAR' && rates[c]);
+      // rev false: SAR to currency. rev true: currency to SAR. Swap keeps the same money and flips the direction.
+      const s = { cur: layCur, rev: false, amt: 100, turn: 0, open: false, q: '' };
+      const rate = () => rates[s.cur];
+      const outOf = () => (s.rev ? s.amt / rate() : s.amt * rate());
+      const listHTML = () => {
+        const q = s.q.trim().toLowerCase();
+        const items = order.filter(c => !q || c.toLowerCase().includes(q) || nameOf(c).toLowerCase().includes(q));
+        if (!items.length) return '<div class="muted small">No match</div>';
+        return items.map(c => '<button class="wg-cp' + (c === s.cur ? ' on' : '') + '" data-c="' + c + '">' + flagOf(c) + ' <b>' + c + '</b> <small>' + esc(nameOf(c)) + '</small>' + (c === layCur ? ' <i>Overnight</i>' : '') + '</button>').join('');
+      };
       const paint = () => {
         const body = document.getElementById('wgFxBody'); if (!body) return;
-        const cur = s.cur, rate = rates[cur];
+        const cur = s.cur, rt = rate();
         const from = s.rev ? cur : 'SAR', to = s.rev ? 'SAR' : cur;
-        const unit = s.rev ? 1 / rate : rate;
-        const picker = '<div class="wg-curpick">' + list.map(c => '<button class="wg-cp' + (c === cur ? ' on' : '') + '" data-c="' + c + '">' + flagOf(c) + ' ' + c + (c === layCur ? ' <small>المبيت</small>' : '') + '</button>').join('') + '</div>';
+        const unit = s.rev ? 1 / rt : rt;
         body.innerHTML =
-          '<div class="wg-next"><small class="wg-label">' + (cur === layCur ? esc(stn[0] || st) + ' · المبيت' : 'عملة أخرى') + '</small></div>' +
-          picker +
+          '<div class="wg-next"><small class="wg-label">' + (cur === layCur ? esc(stn[0] || st) + ' · Overnight' : 'Other currency') + '</small></div>' +
+          '<button class="wg-selcur" id="wgSel">' + flagOf(cur) + ' <b>' + cur + '</b> <small>' + esc(nameOf(cur)) + '</small><span>' + (s.open ? '▴' : '▾') + '</span></button>' +
+          (s.open ? '<input id="wgQ" class="wg-q" type="search" placeholder="Search currency" value="' + esc(s.q) + '"><div class="wg-cpl" id="wgList">' + listHTML() + '</div>' : '') +
           '<div class="wg-pair">' +
             '<div class="wg-cc"><span class="wg-flag">' + flagOf(from) + '</span><small>' + from + '</small></div>' +
-            '<button class="wg-swap" id="wgSwap" aria-label="عكس التحويل" style="transform:rotate(' + s.turn + 'deg)">⇄</button>' +
+            '<button class="wg-swap" id="wgSwap" aria-label="Swap" style="transform:rotate(' + s.turn + 'deg)">⇄</button>' +
             '<div class="wg-cc"><span class="wg-flag">' + flagOf(to) + '</span><small>' + to + '</small></div>' +
           '</div>' +
           '<div class="wg-chips">' + [100, 500, 1000].map(v => '<button class="wg-chip" data-v="' + v + '">' + v + ' ' + from + '</button>').join('') + '</div>' +
           '<label class="wg-input"><input id="wgAmt" type="number" inputmode="decimal" min="0" value="' + s.amt + '"><span>' + from + '</span></label>' +
           '<div class="wg-out"><span>=</span><b id="wgOut">' + outOf().toFixed(2) + '</b><span>' + to + '</span></div>' +
-          '<small class="muted">1 ' + from + ' = ' + unit.toFixed(2) + ' ' + to + ' · أسعار من open.er-api.com. مرجع تقريبي وليست أسعار البنك.</small>';
-        const el = document.getElementById('wgAmt');
-        el.oninput = () => { s.amt = +el.value || 0; document.getElementById('wgOut').textContent = outOf().toFixed(2); };
-        body.querySelectorAll('.wg-cp').forEach(b => b.onclick = () => { s.cur = b.dataset.c; paint(); });
+          '<small class="muted">1 ' + from + ' = ' + unit.toFixed(2) + ' ' + to + ' · Rates from open.er-api.com. Approximate, not bank rates.</small>';
+        document.getElementById('wgSel').onclick = () => { s.open = !s.open; s.q = ''; paint(); };
+        if (s.open) {
+          const q = document.getElementById('wgQ');
+          q.oninput = () => { s.q = q.value; document.getElementById('wgList').innerHTML = listHTML(); wireList(); };
+          wireList();
+        }
+        document.getElementById('wgAmt').oninput = e => { s.amt = +e.target.value || 0; document.getElementById('wgOut').textContent = outOf().toFixed(2); };
         body.querySelectorAll('.wg-chip').forEach(b => b.onclick = () => { s.amt = +b.dataset.v; paint(); });
-        document.getElementById('wgSwap').onclick = () => {
-          s.amt = Math.round(outOf() * 100) / 100; s.rev = !s.rev; s.turn += 180; paint();
-        };
+        document.getElementById('wgSwap').onclick = () => { s.amt = Math.round(outOf() * 100) / 100; s.rev = !s.rev; s.turn += 180; paint(); };
       };
-      modal('تحويل العملة', '<div class="wg-detail" id="wgFxBody"></div>');
+      const wireList = () => document.querySelectorAll('#wgList .wg-cp').forEach(b => b.onclick = () => { s.cur = b.dataset.c; s.open = false; s.q = ''; paint(); });
+      modal('Currency converter', '<div class="wg-detail" id="wgFxBody"></div>');
       setTimeout(paint, 0);
-    } catch (e) { modal('تحويل العملة', '<div class="notice">تعذّر تحميل أسعار الصرف.</div>'); }
+    } catch (e) { modal('Currency converter', '<div class="notice">Could not load exchange rates.</div>'); }
   };
 
   // Fill every home slot once. The slot is part of the home markup, so it exists after each render.
@@ -1474,6 +1486,9 @@
     '.qibla-on .wg-arrow{fill:#3ddc97!important}.qibla-on .wg-compass{filter:drop-shadow(0 0 12px rgba(61,220,151,.6))}' +
     '.wg-curpick{display:flex;gap:8px;overflow-x:auto;padding:2px 0 4px;scrollbar-width:none}.wg-curpick::-webkit-scrollbar{display:none}' +
     '.wg-cp{flex:0 0 auto;padding:9px 12px;border-radius:14px!important;border:1px solid rgba(255,255,255,.12)!important;background:rgba(255,255,255,.05)!important;color:#dfe9ff!important;font:inherit;font-weight:700;font-size:13px;cursor:pointer;white-space:nowrap}.wg-cp small{color:#9fb2d4;font-size:10px;font-weight:600}' +
+    '.wg-selcur{display:flex;align-items:center;gap:8px;width:100%;padding:12px 14px;border-radius:16px!important;border:1px solid rgba(255,255,255,.12)!important;background:rgba(255,255,255,.05)!important;color:#f5f8ff!important;font:inherit;font-size:14px;cursor:pointer;text-align:start}.wg-selcur b{font-size:15px}.wg-selcur small{color:#9fb2d4;flex:1}.wg-selcur span{color:#9fb2d4}' +
+    '.wg-q{width:100%;padding:11px 14px;border-radius:14px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.05);color:inherit;font:inherit;font-size:15px;outline:none;box-sizing:border-box}' +
+    '.wg-cpl{display:flex;flex-direction:column;gap:6px;max-height:300px;overflow-y:auto;-webkit-overflow-scrolling:touch}.wg-cpl .wg-cp{flex:0 0 auto;width:100%;display:flex;align-items:center;gap:8px;text-align:start;padding:10px 12px}.wg-cpl .wg-cp small{flex:1;color:#9fb2d4;font-size:12px;font-weight:600}.wg-cpl .wg-cp i{font-style:normal;color:#3ddc97;font-size:11px}' +
     '.wg-cp.on{border-color:#3ddc97!important;background:rgba(61,220,151,.14)!important;color:#3ddc97!important}' +
     '.wg-next{display:flex;flex-direction:column;gap:2px;padding:12px;border-radius:16px;background:rgba(255,200,87,.08);border:1px solid rgba(255,200,87,.22)}' +
     '.wg-list{display:flex;flex-direction:column;border-radius:16px;overflow:hidden;border:1px solid rgba(255,255,255,.08)}' +
