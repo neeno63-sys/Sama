@@ -166,6 +166,7 @@
   function fr24(m) {
     const reg = m.reg || (m.p.kind === 'reg' ? m.p.value : '') || (m.duty ? regOf(m.duty) : '');
     const url = reg ? 'https://www.flightradar24.com/data/aircraft/' + reg.toLowerCase() : 'https://www.flightradar24.com/data/flights/' + String((m.duty && m.duty.no) || m.p.label).toLowerCase();
+    if (TR.target === 'nxlive') return '<a class="pl-mini" href="' + url + '" target="_blank" rel="noopener">Flightradar24 ↗</a>';
     return '<a class="btn fr24" href="' + url + '" target="_blank" rel="noopener">' + T('Open in Flightradar24 ↗', 'افتح في Flightradar24 ↗') + '</a>';
   }
   function diag(m) {
@@ -274,7 +275,7 @@
   }
   function compactHTML() {
     const m = TR.res, pill = (t, c) => '<span class="pill ' + (c || '') + '">' + t + '</span>';
-    const btn = '<button class="btn primary wimp" onclick="trackOpen(\'' + esc(TR.q) + '\',\'' + esc(TR.duty ? TR.duty.id : '') + '\')">' + T('◎ Where is my plane?', '◎ وين طيارتي؟') + '</button>';
+    const btn = TR.target === 'nxlive' ? '<button class="pl-mini" onclick="trackRefreshHome()">⟳ Refresh</button>' : '<button class="btn primary wimp" onclick="trackOpen(\'' + esc(TR.q) + '\',\'' + esc(TR.duty ? TR.duty.id : '') + '\')">' + T('◎ Where is my plane?', '◎ وين طيارتي؟') + '</button>';
     if (TR.busy && !m) return '<div class="row"><span class="muted small">' + T('Checking live data…', 'جاري جلب البيانات المباشرة…') + '</span></div>' + btn;
     if (TR.err) return '<div class="muted small">' + esc(TR.err) + '</div>' + btn;
     if (!m) return btn;
@@ -327,6 +328,8 @@
     if (!q) { $('trres').innerHTML = '<div class="muted small">' + T('No aircraft registration or flight number for this duty.', 'لا يوجد تسجيل طائرة أو رقم رحلة لهذه المناوبة.') + '</div>'; return; }
     window.trackGo(q, true);
   };
+  window.trackRefreshHome = function () { if (TR.q) window.trackGo(TR.q, true); };
+  (function () { const st = document.createElement('style'); st.textContent = '.pl-mini{display:inline-block;margin:6px 6px 0 0;padding:6px 12px;border-radius:999px!important;border:1px solid rgba(255,255,255,.22)!important;background:rgba(255,255,255,.07)!important;color:#eef6ff!important;font-size:12px;font-weight:700;text-decoration:none;cursor:pointer;box-shadow:none!important;min-height:0!important}'; document.head.appendChild(st); })();
   // Next flight on Home: live status by itself, refreshed while the card is on screen
   window.trackHome = function (d) {
     if (!d || !['FLT', 'LAY'].includes(d.type) || !$('nxlive')) return;

@@ -42,19 +42,22 @@
     const el = ensure(), dlg = document.getElementById('dialog');
     if (!inFlight()) { el.remove(); lastHTML = ''; return; }
     if (el.parentElement !== dlg) dlg.appendChild(el);
-    const p = pick();
-    if (!p) { el.innerHTML = ''; lastHTML = ''; return; }
-    const now = Date.now(), d = p.d, late = (+d.delay || 0) > 0 ? ' late' : '';
+    // Follow the flight that is open (its live tracker sets TR.duty); otherwise the active/next flight
+    const now = Date.now(), cur = document.getElementById('trres') && window.TR && window.TR.duty;
+    let d, st;
+    if (cur && isFlight(cur)) { d = cur; st = now < departure(d) ? 'soon' : now > end(d) ? 'landed' : 'air'; }
+    else { const p = pick(); if (!p) { el.innerHTML = ''; lastHTML = ''; return; } d = p.d; st = p.s; }
+    const late = (+d.delay || 0) > 0 ? ' late' : '';
     let tag;
-    if (p.s === 'air') tag = '<span class="pf-tag' + late + '" onclick="planeOpen()">Arrives in <b>' + left(end(d) - now) + '</b><small>' + ksa(end(d)) + ' KSA</small></span>';
-    else if (p.s === 'landed') tag = '<span class="pf-tag landed" onclick="planeOpen()">Landed ' + (d.dest || '') + '<small>' + ksa(end(d)) + ' KSA</small></span>';
+    if (st === 'air') tag = '<span class="pf-tag' + late + '" onclick="planeOpen()">Arrives in <b>' + left(end(d) - now) + '</b><small>' + ksa(end(d)) + ' KSA</small></span>';
+    else if (st === 'landed') tag = '<span class="pf-tag landed" onclick="planeOpen()">Landed ' + (d.dest || '') + '<small>' + ksa(end(d)) + ' KSA</small></span>';
     else tag = '<span class="pf-tag' + late + '" onclick="planeOpen()">Departs in <b>' + left(departure(d) - now) + '</b></span>';
     const html = tag + '<button class="pf-btn" aria-label="Where is my plane" onclick="planeOpen()">✈</button>';
     if (html !== lastHTML) { el.innerHTML = html; lastHTML = html; }
   }
 
   window.planeOpen = function () {
-    const p = pick(); if (!p) return;
+    const cur = window.TR && window.TR.duty, p = cur ? { d: cur } : pick(); if (!p) return;
     if (typeof trackOpen === 'function') trackOpen(String(p.d.no || '').replace(/\s+/g, ''));
     else detail(p.d.id);
   };
