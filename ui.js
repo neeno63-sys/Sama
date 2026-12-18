@@ -164,7 +164,7 @@
       const strip = '<div class="row small" style="justify-content:space-around;margin:6px 0 12px"><span><b class="ltr">' + hm(a.minutes) + '</b> <span class="muted">block</span></span><span><b>' + a.flights + '</b> <span class="muted">flights</span></span><span><b>' + a.off + '</b> <span class="muted">days off</span></span></div>';
       const nav = '<div class="row small"><button class="btn" onclick="goToday()">اليوم</button></div>';
       const sel = selected ? '<div class="row"><h2>' + esc(selected) + '</h2></div>' + (dayGroups(S.duties.filter(d => d.date === selected)) || '') : '';
-      return '<div class="cal-top">' + head + strip + '</div><div class="cal-spacer"></div>' + blocks + LEGEND + sel + '<button class="btn cal-today" onclick="goToday()">Today</button>';
+      return '<div class="cal-top">' + head + '</div><div class="cal-spacer"></div>' + blocks + LEGEND + sel + '<button class="btn cal-today" onclick="goToday()">Today</button>';
     };
   })();
   /* ================= Sync button: visible progress, then a quiet confirmation ================= */
@@ -1645,6 +1645,13 @@
     '@keyframes tabIn{from{opacity:0;transform:translate3d(0,6px,0)}to{opacity:1;transform:none}}' +
     '@media (prefers-reduced-motion:reduce){#main.tab-in{animation:none}}' +
     '';
+  document.head.appendChild(st);
+})();
+
+/* Roster: a soft red circle behind today's date. */
+(function () {
+  const st = document.createElement('style');
+  st.textContent = '.cd.td b{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:rgba(255,70,70,.22);box-shadow:0 0 0 1px rgba(255,90,90,.35)}';
   document.head.appendChild(st);
 })();
 
