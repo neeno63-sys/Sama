@@ -190,6 +190,12 @@
     'html body .dm-ic.rec{background:#c0392b!important;color:#fff!important}' +
     'html body .dm-send{background:#1fbf7a!important;color:#fff!important}' +
     '.dm-pend{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:6px;font-size:12px}.dm-pend span{padding:3px 9px;border-radius:999px;background:#ffffff14}' +
+    '.dm-full{position:fixed;inset:0;z-index:60;background:#070d18;display:flex;flex-direction:column}' +
+    '.dm-head{display:flex;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top)) 14px 10px;border-bottom:1px solid rgba(120,200,255,.15)}' +
+    'html body .dm-back{background:none!important;border:0!important;font-size:30px;line-height:1;padding:0 6px!important;color:inherit!important;box-shadow:none!important;min-height:0!important;border-radius:0!important}' +
+    '.dm-full .dm-wrap{flex:1;max-height:none;padding:12px 12px 6px}' +
+    '.dm-full .dm-bar{margin:0;padding:10px 12px calc(10px + env(safe-area-inset-bottom));border-top:1px solid rgba(120,200,255,.15);align-items:center}' +
+    '.dm-full .dm-bar textarea{min-height:40px}' +
     '.dm-row{display:block;padding:10px 12px;border-radius:14px;background:#ffffff08;border:1px solid rgba(120,200,255,.14);margin:6px 0;cursor:pointer}';
   document.head.appendChild(dmCss);
 
@@ -256,27 +262,50 @@
       DMPEND.push({ img: out }); dmShowPend();
     } catch (e) { alert(T('Could not read this photo', 'ما قدرت أقرأ الصورة')); }
   }
-  window.dmRecToggle = async btn => {
-    if (DMREC) { DMREC.stop(); return; }
-    if (DMPEND.length >= DM_MAX) { alert(T('Up to 5 attachments per message', 'الحد 5 مرفقات بالرسالة')); return; }
+  // Hold the mic to record. Release sends. Swipe up to lock (hands free), then tap send. Trash cancels. Max 60 s.
+  let DMHOLD = null, DMLOCK = false, DMCANCEL = false, DMRECT0 = 0, DMRECT = null;
+  const dmSet = (id, show) => { const el = document.getElementById(id); if (el) el.style.display = show ? '' : 'none'; };
+  function dmRecUI(on) {
+    // The mic stays in place while recording: it holds the pointer capture, and hiding it would cancel the recording.
+    dmSet('dmReply', !on); dmSet('dmPhoto', !on); dmSet('dmMic', on || (!dmv('dmReply').trim() && !DMPEND.length)); dmSet('dmSendBtn', !on && (!!dmv('dmReply').trim() || DMPEND.length > 0));
+    dmSet('dmRecUI', on);
+  }
+  function dmTick() { const s = Math.floor((Date.now() - DMRECT0) / 1000); const el = document.getElementById('dmRecT'); if (el) el.textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+  window.dmStopRec = send => { if (DMREC) { DMCANCEL = !send; DMREC.stop(); } };
+  async function dmStartRec() {
+    if (DMREC) return;
+    if (DMPEND.length && DMPEND.length >= DM_MAX) { alert(T('Up to 5 attachments per message', 'الحد 5 مرفقات بالرسالة')); return; }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const chunks = [], rec = new MediaRecorder(stream, MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? { mimeType: 'audio/webm;codecs=opus', audioBitsPerSecond: 16000 } : undefined);
       rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
       rec.onstop = async () => {
-        clearTimeout(DMREC_T); DMREC = null; stream.getTracks().forEach(x => x.stop());
-        if (btn) { btn.classList.remove('rec'); btn.textContent = '🎤'; }
+        clearTimeout(DMREC_T); clearInterval(DMRECT); DMREC = null; DMLOCK = false; stream.getTracks().forEach(x => x.stop());
+        dmRecUI(false);
+        if (DMCANCEL) return;
         const blob = new Blob(chunks, { type: rec.mimeType || 'audio/webm' });
         if (!blob.size) return;
         const data = await blobToDataURL(blob);
         if (data.length > 300000) { alert(T('Voice note is too long', 'الرسالة الصوتية طويلة')); return; }
-        DMPEND.push({ audio: data }); dmShowPend();
+        try { await api('/api/dm/send', { to: DMPEER, audio: data }); await window.dmRefresh(); } catch (e) { alert(e.message); }
       };
-      DMREC = rec; rec.start();
-      if (btn) { btn.classList.add('rec'); btn.textContent = '⏹'; }
-      DMREC_T = setTimeout(() => { if (DMREC) DMREC.stop(); }, DM_VOICE_MS);
+      DMREC = rec; DMRECT0 = Date.now(); rec.start();
+      dmRecUI(true); dmTick(); DMRECT = setInterval(dmTick, 500);
+      DMREC_T = setTimeout(() => { if (DMREC) dmStopRec(true); }, DM_VOICE_MS);
+      // The finger may have been lifted while the microphone was opening: then stop at once and send.
+      if (!DMHOLD && !DMLOCK) dmStopRec(true);
     } catch (e) { alert(T('Microphone is not available', 'الميكروفون مو متاح')); }
-  };
+  }
+  function micBind(btn) {
+    btn.addEventListener('pointerdown', e => { e.preventDefault(); try { btn.setPointerCapture(e.pointerId); } catch (x) {} DMHOLD = { y: e.clientY }; DMLOCK = false; dmStartRec(); });
+    btn.addEventListener('pointermove', e => {
+      if (!DMHOLD || DMLOCK || !DMREC) return;
+      if (DMHOLD.y - e.clientY > 70) { DMLOCK = true; const lk = document.getElementById('dmLock'); if (lk) lk.style.display = ''; }
+    });
+    const up = () => { if (!DMHOLD) return; const locked = DMLOCK; DMHOLD = null; if (!locked) dmStopRec(true); };
+    btn.addEventListener('pointerup', up);
+    btn.addEventListener('pointercancel', () => { if (!DMHOLD) return; DMHOLD = null; if (!DMLOCK) dmStopRec(false); });
+  }
 
   // Media loads when a bubble scrolls into view, so the thread opens fast.
   function dmWatchMedia() {
@@ -295,25 +324,63 @@
     els.forEach(el => io.observe(el));
   }
 
+  // Full-screen conversation. Swipe right from the left edge to go back.
+  function dmBubbles(peer) {
+    const th = dmThreads().find(x => x.peer === peer);
+    return (th ? th.ms : []).map(m => `<div class="dm-b ${m.mine ? 'me' : 'them'}">${m.text ? esc(m.text) : ''}${(m.hasAudio || m.hasImg) ? `<div class="dm-media" data-id="${m.id}" data-kind="${m.hasAudio ? 'a' : 'i'}"></div>` : ''}<div class="dm-meta">${dmTime(m.t)}${m.mine ? (m.readAt ? ' · ✓✓' : ' · ✓') : ''}</div></div>`).join('') ||
+      `<p class="muted small" style="text-align:center">${T('No messages yet.', 'ما فيه رسائل بعد.')}</p>`;
+  }
+  function dmPaintThread() {
+    const w = document.getElementById('dmWrap'); if (!w) return;
+    const near = w.scrollHeight - w.scrollTop - w.clientHeight < 80;
+    w.innerHTML = dmBubbles(DMPEER);
+    if (near || !w.dataset.init) { w.scrollTop = w.scrollHeight; w.dataset.init = '1'; }
+    dmWatchMedia();
+  }
+  window.dmRefresh = async () => { await refreshDM(); if (document.getElementById('dmFull')) dmPaintThread(); };
+  window.dmClose = () => {
+    if (DMREC) dmStopRec(false);
+    const el = document.getElementById('dmFull'); if (el) el.remove();
+    paintBadge(); mountLive();
+  };
   window.dmOpen = async peer => {
     DMPEER = peer; DMPEND = [];
+    if (!document.getElementById('dmFull')) {
+      const el = document.createElement('div');
+      el.id = 'dmFull'; el.className = 'dm-full';
+      el.innerHTML = `<div class="dm-head"><button class="dm-back" onclick="dmClose()" aria-label="${T('Back', 'رجوع')}">‹</button><b id="dmTitle"></b></div>
+        <div class="dm-wrap" id="dmWrap"></div>
+        <div id="dmPend" style="padding:0 12px"></div>
+        <div class="dm-bar">
+          <button class="dm-ic" id="dmPhoto" onclick="dmPick()" aria-label="${T('Photo', 'صورة')}">🖼</button>
+          <textarea id="dmReply" rows="1" maxlength="300" placeholder="${T('Message', 'رسالة')}" oninput="dmRecUI(false)"></textarea>
+          <div id="dmRecUI" style="display:none;flex:1;align-items:center;gap:8px">
+            <button class="dm-ic" onclick="dmStopRec(false)" aria-label="${T('Delete', 'حذف')}">🗑</button>
+            <span style="flex:1;font-size:14px">● <span id="dmRecT">0:00</span> <span id="dmLock" style="display:none;opacity:.7">🔒</span></span>
+            <button class="dm-send" onclick="dmStopRec(true)" aria-label="${T('Send', 'إرسال')}">➤</button>
+          </div>
+          <button class="dm-ic" id="dmMic" aria-label="${T('Hold to record', 'اضغط مطولاً للتسجيل')}">🎤</button>
+          <button class="dm-send" id="dmSendBtn" onclick="dmReply()" style="display:none" aria-label="${T('Send', 'إرسال')}">➤</button>
+          <input id="dmFile" type="file" accept="image/*" multiple hidden onchange="dmFile(this)">
+        </div>`;
+      document.body.appendChild(el);
+      micBind(document.getElementById('dmMic'));
+      el.addEventListener('touchstart', e => { el._sx = e.touches[0].clientX; el._sy = e.touches[0].clientY; }, { passive: true });
+      el.addEventListener('touchend', e => {
+        const x = e.changedTouches[0].clientX, y = e.changedTouches[0].clientY;
+        if (el._sx <= 28 && x - el._sx > 90 && Math.abs(y - el._sy) < 60) window.dmClose();
+      }, { passive: true });
+      const ta = document.getElementById('dmReply');
+      ta.addEventListener('input', () => dmRecUI(false));
+    }
+    dmRecUI(!!DMREC);
+    document.getElementById('dmTitle').textContent = 'PRN ' + peer;
+    dmPendHTMLUpdate();
     await refreshDM();
-    const th = dmThreads().find(x => x.peer === peer);
-    const bubbles = (th ? th.ms : []).map(m => `<div class="dm-b ${m.mine ? 'me' : 'them'}">${m.text ? esc(m.text) : ''}${(m.hasAudio || m.hasImg) ? `<div class="dm-media" data-id="${m.id}" data-kind="${m.hasAudio ? 'a' : 'i'}"></div>` : ''}<div class="dm-meta">${dmTime(m.t)}${m.mine ? (m.readAt ? ' · ✓✓' : ' · ✓') : ''}</div></div>`).join('');
-    modal('PRN ' + esc(peer),
-      `<div class="dm-wrap" id="dmWrap">${bubbles || `<p class="muted small">${T('No messages yet.', 'ما فيه رسائل بعد.')}</p>`}</div>
-       <div id="dmPend"></div>
-       <div class="dm-bar">
-         <button class="dm-ic" onclick="dmPick()" aria-label="${T('Photo', 'صورة')}">🖼</button>
-         <button class="dm-ic" id="dmMic" onclick="dmRecToggle(this)" aria-label="${T('Voice note', 'رسالة صوتية')}">🎤</button>
-         <textarea id="dmReply" rows="1" maxlength="300" placeholder="${T('Message', 'رسالة')}"></textarea>
-         <button class="dm-send" onclick="dmReply()" aria-label="${T('Send', 'إرسال')}">➤</button>
-         <input id="dmFile" type="file" accept="image/*" multiple hidden onchange="dmFile(this)">
-       </div>`);
-    const wrap = document.getElementById('dmWrap'); if (wrap) wrap.scrollTop = wrap.scrollHeight;
-    dmWatchMedia();
-    try { await api('/api/dm/read', { peer }); await refreshDM(); paintBadge(); } catch (e) {}
+    dmPaintThread();
+    try { await api('/api/dm/read', { peer }); await refreshDM(); dmPaintThread(); paintBadge(); } catch (e) {}
   };
+  function dmPendHTMLUpdate() { dmShowPend(); }
   window.dmReply = async () => {
     const peer = DMPEER, text = dmv('dmReply').trim();
     if (!peer || (!text && !DMPEND.length)) return;
@@ -321,7 +388,9 @@
       // Each attachment is its own message; the text goes with the first one.
       const items = DMPEND.length ? DMPEND : [{}];
       for (let i = 0; i < items.length; i++) await api('/api/dm/send', Object.assign({ to: peer, text: i === 0 ? text : '' }, items[i]));
-      DMPEND = []; await window.dmOpen(peer);
+      DMPEND = []; const ta = document.getElementById('dmReply'); if (ta) ta.value = '';
+      dmShowPend(); dmRecUI(false);
+      await window.dmRefresh();
     } catch (e) { alert(e.message); }
   };
 
