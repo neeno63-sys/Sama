@@ -1236,6 +1236,7 @@
   const I = {
     moon: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>',
     exchange: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h13l-3-3M20 16H7l3 3"/></svg>',
+    passport: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18" rx="2"/><circle cx="12" cy="11" r="3.2"/><path d="M9 17h6"/></svg>',
     chevron: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg>'
   };
   const needleSvg = (q) => '<svg class="wg-compass" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="22" class="wg-ring"/><text x="24" y="9" class="wg-n">N</text><g class="wg-needle" data-q="' + q.toFixed(1) + '" style="transform-origin:24px 24px;transform:rotate(' + q.toFixed(1) + 'deg)"><path d="M24 7 L30 25 L24 22 L18 25 Z" class="wg-arrow"/><circle cx="24" cy="24" r="2.2" class="wg-hub"/></g></svg>';
@@ -1446,13 +1447,101 @@
     } catch (e) { modal('Currency converter', '<div class="notice">Could not load exchange rates.</div>'); }
   };
 
+  /* ================= Crew passport ================= */
+  // Airport code → ISO country (geography only)
+  const COUNTRY_OF = {JED:'SA',RUH:'SA',DMM:'SA',MED:'SA',ELQ:'SA',TIF:'SA',GIZ:'SA',AHB:'SA',TUU:'SA',YNB:'SA',ABT:'SA',HAS:'SA',EAM:'SA',AJF:'SA',BHH:'SA',DWD:'SA',RAE:'SA',URY:'SA',TUI:'SA',ULH:'SA',AQI:'SA',HOF:'SA',RSI:'SA',NUM:'SA',EJH:'SA',
+    CAI:'EG',HBE:'EG',SSH:'EG',HRG:'EG',LXR:'EG',SPX:'EG',IST:'TR',SAW:'TR',ESB:'TR',ADB:'TR',AYT:'TR',TZX:'TR',DXB:'AE',AUH:'AE',DOH:'QA',BAH:'BH',KWI:'KW',MCT:'OM',AMM:'JO',BEY:'LB',CMN:'MA',RBA:'MA',
+    ATH:'GR',FRA:'DE',MUC:'DE',CDG:'FR',NCE:'FR',FCO:'IT',MXP:'IT',MAD:'ES',BCN:'ES',VIE:'AT',DKR:'SN',LHR:'GB',MAN:'GB',GVA:'CH',ZRH:'CH',SJJ:'BA',
+    DEL:'IN',BOM:'IN',HYD:'IN',BLR:'IN',MAA:'IN',COK:'IN',CCJ:'IN',TRV:'IN',LKO:'IN',AMD:'IN',CCU:'IN',KHI:'PK',ISB:'PK',LHE:'PK',PEW:'PK',MUX:'PK',SKT:'PK',DAC:'BD',CMB:'LK',MLE:'MV',KTM:'NP',KBL:'AF',
+    KUL:'MY',CGK:'ID',BKK:'TH',HKT:'TH',MNL:'PH',SIN:'SG',CAN:'CN',PEK:'CN',PVG:'CN',NRT:'JP',ICN:'KR',TUN:'TN',ALG:'DZ',ADD:'ET',NBO:'KE',JNB:'ZA',KRT:'SD',PZU:'SD',LOS:'NG',KAN:'NG',
+    JFK:'US',IAD:'US',LAX:'US',YYZ:'CA',TAS:'UZ',ALA:'KZ',GYD:'AZ',TBS:'GE' };
+  const isoFlag = cc => (cc && cc.length === 2) ? String.fromCodePoint(...[...cc].map(ch => 0x1F1E6 + ch.charCodeAt(0) - 65)) : '🏳️';
+  const coordsOf = () => window.AP_COORDS || {};
+  const hav = (a, b) => { const dLat = rad(b[0] - a[0]), dLng = rad(b[1] - a[1]); const x = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a[0])) * Math.cos(rad(b[0])) * Math.sin(dLng / 2) ** 2; return 2 * 6371 * Math.asin(Math.sqrt(x)); };
+  let regionNames = null; try { regionNames = new Intl.DisplayNames(['en'], { type: 'region' }); } catch (e) {}
+  const countryName = cc => { try { return (regionNames && regionNames.of(cc)) || cc; } catch (e) { return cc; } };
+
+  // Everything from completed flights in the roster
+  function passportData() {
+    const AP = coordsOf(), today0 = today();
+    const flights = (S.duties || []).filter(d => isFlight(d) && d.date && d.date < today0 && d.origin && d.dest);
+    const codes = {}, countries = {}, landings = {}, routes = {}, touched = new Set();
+    let km = 0, missing = 0, mins = 0;
+    flights.forEach(d => {
+      mins += d.minutes || 0;
+      [d.origin, d.dest].forEach(c => { codes[c] = (codes[c] || 0) + 1; touched.add(c); });
+      const cc = COUNTRY_OF[d.dest]; if (cc) landings[cc] = (landings[cc] || 0) + 1;
+      const key = d.origin + '-' + d.dest; routes[key] = { o: d.origin, t: d.dest, n: (routes[key] ? routes[key].n : 0) + 1 };
+      const a = AP[d.origin], b = AP[d.dest];
+      if (a && b) km += hav(a, b); else missing++;
+    });
+    touched.forEach(c => { const cc = COUNTRY_OF[c]; if (cc) countries[cc] = (countries[cc] || 0) + 1; });
+    const nights = (S.duties || []).filter(d => d.type === 'LAY' && d.date && d.date < today0).reduce((s, d) => s + (d.nights || 0), 0);
+    return { flights: flights.length, codes, landings, countries, routes, km: Math.round(km), missing, mins, nights, touched: [...touched] };
+  }
+
+  let leafletP = null;
+  function loadLeaflet() {
+    if (leafletP) return leafletP;
+    leafletP = new Promise((res, rej) => {
+      const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css'; document.head.appendChild(css);
+      const sc = document.createElement('script'); sc.src = 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js';
+      // Leaflet takes the global L, which the app already uses: noConflict gives it back
+      sc.onload = () => { try { res(window.L.noConflict()); } catch (e) { rej(e); } };
+      sc.onerror = () => rej(new Error('leaflet'));
+      document.head.appendChild(sc);
+    });
+    return leafletP;
+  }
+  async function drawPassportMap(el, pp) {
+    const LF = await loadLeaflet(), AP = coordsOf();
+    const map = LF.map(el, { zoomControl: false, attributionControl: true, worldCopyJump: true });
+    LF.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { subdomains: 'abcd', maxZoom: 6, attribution: '&copy; OpenStreetMap &copy; CARTO' }).addTo(map);
+    Object.values(pp.routes).forEach(r => { const a = AP[r.o], b = AP[r.t]; if (a && b) LF.polyline([a, b], { color: '#3ddc97', weight: 1.2 + Math.min(r.n, 6) * 0.4, opacity: 0.75 }).addTo(map); });
+    const pts = [];
+    pp.touched.forEach(c => { const p = AP[c]; if (!p) return; pts.push(p); LF.circleMarker(p, { radius: 4, color: '#ffc857', fillColor: '#ffc857', fillOpacity: 1, weight: 0 }).bindTooltip(c).addTo(map); });
+    if (pts.length) map.fitBounds(pts, { padding: [20, 20] }); else map.setView([24, 45], 3);
+    setTimeout(() => map.invalidateSize(), 150);
+  }
+
+  function passTile(pp) {
+    return tile('wg-pass wg-full', I.passport, 'Crew passport', Object.keys(pp.countries).length + ' countries', pp.touched.length + ' airports · ' + pp.km.toLocaleString('en') + ' km', 'openPassport()', '');
+  }
+  window.openPassport = function () {
+    const pp = passportData();
+    const stat = (v, l) => '<div class="pp-stat"><b>' + v + '</b><small>' + l + '</small></div>';
+    const cRows = Object.entries(pp.landings).sort((a, b) => b[1] - a[1]);
+    const cMax = cRows[0] ? cRows[0][1] : 1;
+    const countryRows = Object.keys(pp.countries).map(cc => [cc, pp.landings[cc] || 0]).sort((a, b) => b[1] - a[1] || countryName(a[0]).localeCompare(countryName(b[0])));
+    const crow = ([cc, n]) => '<div class="pp-row"><span class="pp-flag">' + isoFlag(cc) + '</span><span>' + esc(countryName(cc)) + '</span><div class="pp-bar"><i style="width:' + Math.max(6, Math.round(n / cMax * 100)) + '%"></i></div><b>' + n + '</b></div>';
+    const airRows = pp.touched.map(c => [c, pp.codes[c] || 0]).sort((a, b) => b[1] - a[1]);
+    const aMax = airRows[0] ? airRows[0][1] : 1;
+    const arow = ([c, n]) => { const stn = (window.STN || {})[c] || [c]; return '<div class="pp-row"><span class="pp-flag">' + isoFlag(COUNTRY_OF[c]) + '</span><span><b class="ltr">' + esc(c) + '</b> <small class="muted">' + esc(stn[0]) + '</small></span><div class="pp-bar"><i style="width:' + Math.max(6, Math.round(n / aMax * 100)) + '%"></i></div><b>' + n + '</b></div>'; };
+    const empty = '<div class="empty">Completed flights from your roster appear here.</div>';
+    modal('Crew passport',
+      '<div class="pp-grid">' +
+        stat(Object.keys(pp.countries).length, 'Countries') + stat(pp.touched.length, 'Airports') + stat(pp.flights, 'Flights') +
+        stat(pp.km.toLocaleString('en'), 'km flown') + stat(Math.floor(pp.mins / 60) + 'h', 'Block') + stat(pp.nights, 'Layover nights') +
+      '</div>' +
+      (pp.flights ? '<div id="ppMap" class="pp-map"></div>' : '') +
+      (pp.flights ? '<div class="card stack"><h3>Most visited countries</h3>' + (countryRows.length ? countryRows.sort((a, b) => (pp.landings[b[0]] || 0) - (pp.landings[a[0]] || 0)).map(crow).join('') : '<div class="muted small">—</div>') + '</div>' +
+        '<div class="card stack"><h3>Airports</h3>' + airRows.map(arow).join('') + '</div>' +
+        '<small class="muted">Distance = great-circle distance between airports. Landings count flights arriving in that country.' + (pp.missing ? ' ' + pp.missing + ' flight(s) skipped, no airport coordinates.' : '') + '</small>'
+        : empty));
+    if (pp.flights) setTimeout(() => {
+      const el = document.getElementById('ppMap');
+      if (el) drawPassportMap(el, pp).catch(() => { el.innerHTML = '<div class="notice">The map needs an internet connection.</div>'; });
+    }, 0);
+  };
+
   // Fill every home slot once. The slot is part of the home markup, so it exists after each render.
   async function fillSlot(slot) {
     slot.innerHTML = '<div class="wg-wrap"><div class="wg-grid"><div class="wg-tile wg-busy"></div><div class="wg-tile wg-busy"></div></div></div>';
     let p = '', c = '';
     try { const l = await getLoc(); [p, c] = await Promise.all([prayerTile(l), currencyTile()]); } catch (e) { console.error('[widgets]', e); }
     if (!slot.isConnected) return;
-    slot.innerHTML = '<div class="wg-wrap"><div class="wg-grid' + (c ? '' : ' wg-one') + '">' + p + c + '</div></div>';
+    let pass = ''; try { pass = passTile(passportData()); } catch (e) { console.error('[passport]', e); }
+    slot.innerHTML = '<div class="wg-wrap"><div class="wg-grid' + (c ? '' : ' wg-one') + '">' + p + c + pass + '</div></div>';
     updateNeedles();
   }
   window.placeWidgetsRow = function () {
@@ -1489,6 +1578,10 @@
     '.wg-selcur{display:flex;align-items:center;gap:8px;width:100%;padding:12px 14px;border-radius:16px!important;border:1px solid rgba(255,255,255,.12)!important;background:rgba(255,255,255,.05)!important;color:#f5f8ff!important;font:inherit;font-size:14px;cursor:pointer;text-align:start}.wg-selcur b{font-size:15px}.wg-selcur small{color:#9fb2d4;flex:1}.wg-selcur span{color:#9fb2d4}' +
     '.wg-q{width:100%;padding:11px 14px;border-radius:14px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.05);color:inherit;font:inherit;font-size:15px;outline:none;box-sizing:border-box}' +
     '.wg-cpl{display:flex;flex-direction:column;gap:6px;max-height:300px;overflow-y:auto;-webkit-overflow-scrolling:touch}.wg-cpl .wg-cp{flex:0 0 auto;width:100%;display:flex;align-items:center;gap:8px;text-align:start;padding:10px 12px}.wg-cpl .wg-cp small{flex:1;color:#9fb2d4;font-size:12px;font-weight:600}.wg-cpl .wg-cp i{font-style:normal;color:#3ddc97;font-size:11px}' +
+    '.wg-full{grid-column:1/-1}' +
+    '.pp-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}.pp-stat{padding:12px 8px;border-radius:14px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);text-align:center}.pp-stat b{display:block;font-size:18px;color:#f5f8ff}.pp-stat small{font-size:11px;color:#9fb2d4}' +
+    '.pp-map{height:260px;border-radius:18px;overflow:hidden;border:1px solid rgba(255,255,255,.1);margin-bottom:10px;background:#0b1426}' +
+    '.pp-row{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid rgba(255,255,255,.06)}.pp-row:last-child{border-bottom:0}.pp-flag{font-size:22px;line-height:1}.pp-row>span:nth-child(2){flex:1;font-size:14px;min-width:0}.pp-row b{font-size:14px}.pp-bar{height:6px;border-radius:4px;background:rgba(255,255,255,.08);overflow:hidden;flex:0 0 35%}.pp-bar i{display:block;height:100%;background:linear-gradient(90deg,#3ddc97,#ffc857)}' +
     '.wg-cp.on{border-color:#3ddc97!important;background:rgba(61,220,151,.14)!important;color:#3ddc97!important}' +
     '.wg-next{display:flex;flex-direction:column;gap:2px;padding:12px;border-radius:16px;background:rgba(255,200,87,.08);border:1px solid rgba(255,200,87,.22)}' +
     '.wg-list{display:flex;flex-direction:column;border-radius:16px;overflow:hidden;border:1px solid rgba(255,255,255,.08)}' +
