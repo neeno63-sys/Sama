@@ -1025,9 +1025,9 @@
     const j = cachedLoad(d); if (!j || !j.cabins || !j.cabins.length) return '';
     const name = c => ({ J: 'BC', Y: 'YC', F: 'FC', P: 'PC' })[String(c.cls || '').toUpperCase()] || esc(c.cls || '');
     const tone = pct => pct >= 90 ? '#ff6b6b' : pct >= 60 ? '#ffb347' : '3ddc97';
-    return '<div class="nx-cab" style="display:flex;gap:14px;margin-top:10px">' + j.cabins.map(c => {
+    return '<div class="nx-cab" style="display:flex;gap:16px;margin-top:12px">' + j.cabins.map(c => {
       const cap = c.cap || 0, bk = c.booked || 0, pct = cap ? Math.min(100, Math.round(100 * bk / cap)) : 0, over = cap ? Math.max(0, bk - cap) : 0, col = tone(cap ? 100 * bk / cap : 0);
-      return '<span class="nx-cb" style="flex:1;display:flex;flex-direction:column;gap:4px;font-size:11px;direction:ltr"><span style="display:flex;justify-content:space-between;align-items:baseline"><b style="font-weight:700;color:#cfe0ff">' + name(c) + '</b><b style="font-weight:800;color:' + col + '">' + bk + '<small style="opacity:.6;font-weight:600">/' + cap + '</small>' + (over ? ' <small style="color:#ff6b6b">+' + over + '</small>' : '') + '</b></span><span style="display:block;height:4px;border-radius:4px;background:rgba(255,255,255,.1);overflow:hidden"><u style="display:block;height:100%;width:' + pct + '%;background:' + col + ';border-radius:4px"></u></span></span>';
+      return '<span class="nx-cb" style="flex:1;display:flex;flex-direction:column;gap:6px;font-size:14px;direction:ltr"><span style="display:flex;justify-content:space-between;align-items:baseline"><b style="font-weight:800;font-size:14px;color:#cfe0ff">' + name(c) + '</b><b style="font-weight:900;font-size:16px;color:' + col + '">' + bk + '<small style="opacity:.6;font-weight:700;font-size:13px">/' + cap + '</small>' + (over ? ' <small style="color:#ff6b6b">+' + over + '</small>' : '') + '</b></span><span style="display:block;height:5px;border-radius:5px;background:rgba(255,255,255,.12);overflow:hidden;display:block"><u style="display:block;height:100%;width:' + pct + '%;background:' + col + ';border-radius:4px"></u></span></span>';
     }).join('') + '</div>';
   }
   function placeNextStrip() {

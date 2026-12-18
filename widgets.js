@@ -173,8 +173,8 @@
     wrap.innerHTML = '<div class="wg-grid"><div class="wg-tile wg-busy"></div><div class="wg-tile wg-busy"></div></div>';
     const hero = main.querySelector('.hero, .nx-wrap');
     if (hero) hero.insertAdjacentElement('afterend', wrap); else main.prepend(wrap);
-    const l = await getLoc();
-    const [p, c] = await Promise.all([prayerTile(l), currencyTile()]);
+    let l, p, c;
+    try { l = await getLoc(); [p, c] = await Promise.all([prayerTile(l), currencyTile()]); } catch (e) { console.error('[widgets]', e); p = ''; c = ''; }
     if (!wrap.isConnected) return;
     wrap.innerHTML = '<div class="wg-grid' + (c ? '' : ' wg-one') + '">' + p + c + '</div>';
     updateNeedles();
@@ -200,6 +200,8 @@
     '.wg-input{display:flex;align-items:center;gap:8px;padding:10px 14px;border-radius:14px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1)}.wg-input input{flex:1;background:none;border:0;color:inherit;font:inherit;font-size:22px;font-weight:700;direction:ltr;outline:none}.wg-input span{color:#9fb2d4;font-size:13px}' +
     '.wg-out{display:flex;align-items:baseline;gap:8px;justify-content:center;padding:10px;color:#9fb2d4}.wg-out b{font-size:30px;color:#3ddc97;direction:ltr}';
   document.head.appendChild(st);
+  // Keep the widget row present while on home (a render can finish before this file loads, or replace the page).
+  setInterval(() => { try { if (typeof tab !== 'undefined' && tab === 'home' && document.getElementById('main') && !document.querySelector('.wg-wrap')) window.placeWidgetsRow(); } catch (e) { console.error('[widgets]', e); } }, 1500);
   // The first render can run before this file loads, so draw the row once now when on home
   if (document.getElementById('main') && typeof tab !== 'undefined' && tab === 'home') window.placeWidgetsRow();
 })();
