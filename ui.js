@@ -978,7 +978,7 @@
   window.nextCard = function (d) {
     const lv = layoverNow(); let h = '';
     if (lv) { const i = STN[lv.at] || [lv.at]; h = '<button class="card lay-now" onclick="openStation(\'' + lv.at + '\')">' + ic('bed', 20) + '<div><b>' + T('On layover in ', 'مبيت في ') + esc(i[0]) + ' · ' + esc(lv.at) + '</b><small>' + dur(lv.until - Date.now()) + T(' until report', ' حتى التحضير') + ' · ' + esc(lv.next.no) + ' ' + T('report ', 'التحضير ') + esc(lv.next.report) + ' LT · 🕐 ' + hhmm(Date.now(), tz(lv.at)) + '</small></div></button>'; }
-    return h + _nextCard(d) + '<div class="wg-slot"><div class="wg-grid"><div class="wg-tile wg-busy"><small class="wg-label">Prayer</small></div><div class="wg-tile wg-busy"><small class="wg-label">Currency</small></div></div></div>';
+    return h + _nextCard(d) + (d && ['FLT', 'LAY'].includes(d.type) ? '<div id="nxlive" class="nx-live"></div>' : '') + '<div class="wg-slot"><div class="wg-grid"><div class="wg-tile wg-busy"><small class="wg-label">Prayer</small></div><div class="wg-tile wg-busy"><small class="wg-label">Currency</small></div></div></div>';
   };
 
   /* ================= Calendar subscription (auto-updating) ================= */
@@ -1546,6 +1546,8 @@
   }
   window.placeWidgetsRow = function () {
     document.querySelectorAll('.wg-slot').forEach(s => { if (s.dataset.wg) return; s.dataset.wg = '1'; fillSlot(s); });
+    const nx = document.getElementById('nxlive');
+    if (nx && !nx.dataset.l && window.trackHome && typeof nextDuty === 'function') { nx.dataset.l = '1'; try { window.trackHome(nextDuty()); } catch (e) { console.error('[nxlive]', e); } }
   };
   // Re-check after every change in the page (renders replace the home markup)
   (function () {

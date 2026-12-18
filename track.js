@@ -256,6 +256,22 @@
     return h;
   }
 
+  // Small plane badge: time left to landing (red if the flight is late), and where it is now
+  function chipHTML(m) {
+    const late = m.duty && (+m.duty.delay || 0) > 0;
+    let when = '', where = '';
+    if (m.ground) when = 'On ground';
+    else if (m.minLeft != null) when = 'Lands in ' + '<b class="ltr" style="color:' + (late ? '#ff5c5c' : 'var(--mint)') + '">' + dur(Math.max(0, m.minLeft)) + '</b>';
+    if (m.ground && m.at) where = 'at ' + esc(cityOf(m.at) || m.at) + ' (' + esc(m.at) + ')';
+    else if (!m.ground && m.pos) { const c = nearestAirport(m.pos); where = c ? 'near ' + esc(c) : 'en route'; }
+    const hdg = m.hdg != null ? Math.round(m.hdg) : (m.ac && m.ac.track != null ? Math.round(m.ac.track) : 0);
+    return '<div style="display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:16px;background:rgba(76,194,255,.08);border:1px solid rgba(76,194,255,.25);margin-bottom:8px">' +
+      '<span style="width:40px;height:40px;flex:0 0 40px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(135deg,#4cc2ff,#8a8cff);color:#06101a">' +
+        '<svg viewBox="0 0 24 24" width="22" height="22" style="transform:rotate(' + hdg + 'deg)"><path fill="currentColor" d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg></span>' +
+      '<div style="min-width:0"><div style="font-size:15px">' + when + '</div>' + (where ? '<small class="muted">' + where + '</small>' : '') + '</div>' +
+      (late ? '<span class="pill" style="margin-inline-start:auto;color:#ff5c5c;border-color:#ff5c5c">' + 'Late' + '</span>' : '') +
+    '</div>';
+  }
   function compactHTML() {
     const m = TR.res, pill = (t, c) => '<span class="pill ' + (c || '') + '">' + t + '</span>';
     const btn = '<button class="btn primary wimp" onclick="trackOpen(\'' + esc(TR.q) + '\',\'' + esc(TR.duty ? TR.duty.id : '') + '\')">' + T('◎ Where is my plane?', '◎ وين طيارتي؟') + '</button>';
@@ -270,7 +286,7 @@
       if (m.p.kind === 'reg' && !past) h += diag(m);
       return h + btn + (past ? '' : fr24(m));
     }
-    h += '<div class="row"><b class="ltr">' + esc(m.call) + ' <span class="muted small">' + esc([m.reg, m.type].filter(Boolean).join(' · ')) + '</span></b>' + pill(m.est ? T('Estimated', 'تقديري') : m.ground ? T('Landed', 'هبطت') : T('In flight', 'في الجو'), m.ground ? 'OFF' : 'FLT') + '</div>' + (m.ground && landedLine(m) ? '<div class="landed">✓ ' + landedLine(m) + '</div>' : '');
+    h += chipHTML(m) + '<div class="row"><b class="ltr">' + esc(m.call) + ' <span class="muted small">' + esc([m.reg, m.type].filter(Boolean).join(' · ')) + '</span></b>' + pill(m.est ? T('Estimated', 'تقديري') : m.ground ? T('Landed', 'هبطت') : T('In flight', 'في الجو'), m.ground ? 'OFF' : 'FLT') + '</div>' + (m.ground && landedLine(m) ? '<div class="landed">✓ ' + landedLine(m) + '</div>' : '');
     if (m.duty && m.p.kind === 'reg' && m.call && callsignOf(m.duty.no) !== m.call) h += '<div class="small" style="color:var(--gold)">' + T('Your aircraft is now operating ' + esc(m.call) + (m.oc ? ' ' + esc(m.oc) + '→' + esc(m.dc) : '') + '.', 'طائرتك تشغّل الآن ' + esc(m.call) + (m.oc ? ' ' + esc(m.oc) + '→' + esc(m.dc) : '') + '.') + '</div>';
     if (m.prog != null) h += '<div class="trbar"><i style="width:' + Math.round(m.prog * 100) + '%"></i></div>';
     if (m.minLeft != null) h += '<div class="row small"><span class="muted">' + T('Remaining', 'المتبقي') + ' <b class="ltr" style="color:var(--mint)">' + dur(m.minLeft) + '</b></span><span class="muted ltr">ETA ' + fmtT(m.eta, tzOf(m.dc)) + ' LT</span></div>';
@@ -283,9 +299,10 @@
 
   /* ---------- screens ---------- */
   const title = () => T('Track flight', 'تتبع رحلة');
-  const open = () => $('dialog').open && !!$('trres');
+  // TR.target: where the result goes. Empty = the flight dialog; 'nxlive' = the next-flight card on Home.
+  const open = () => (TR.target ? !!$(TR.target) : ($('dialog').open && !!$('trres')));
   function paint() {
-    const el = $('trres'); if (el) { el.innerHTML = resultHTML(); if (window.applyLang) applyLang(); }
+    const el = $(TR.target || 'trres'); if (el) { el.innerHTML = resultHTML(); if (window.applyLang) applyLang(); }
   }
   function formHTML() {
     const rc = recent();
@@ -305,9 +322,18 @@
   window.trackEmbed = function (d, compact) {
     if (!$('trres')) return;
     const reg = regOf(d), q = reg || String(d.no || '').replace(/\s+/g, '');
-    TR.from = ''; TR.compact = !!compact; TR.duty = d; TR.res = null; TR.err = '';
+    TR.target = ''; TR.from = ''; TR.compact = !!compact; TR.duty = d; TR.res = null; TR.err = '';
     TR.q = q;
     if (!q) { $('trres').innerHTML = '<div class="muted small">' + T('No aircraft registration or flight number for this duty.', 'لا يوجد تسجيل طائرة أو رقم رحلة لهذه المناوبة.') + '</div>'; return; }
+    window.trackGo(q, true);
+  };
+  // Next flight on Home: live status by itself, refreshed while the card is on screen
+  window.trackHome = function (d) {
+    if (!d || !['FLT', 'LAY'].includes(d.type) || !$('nxlive')) return;
+    const reg = regOf(d), q = reg || String(d.no || '').replace(/\s+/g, '');
+    if (!q) return;
+    if (TR.target === 'nxlive' && TR.q === q && TR.res) { paint(); return; }
+    TR.target = 'nxlive'; TR.compact = true; TR.duty = d; TR.res = null; TR.err = ''; TR.q = q;
     window.trackGo(q, true);
   };
   const _detail = window.detail;

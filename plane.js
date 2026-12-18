@@ -7,7 +7,7 @@
     '#plane-fab button{pointer-events:auto}' +
     '.pf-btn{width:52px;height:52px;border-radius:50%;border:0;background:linear-gradient(135deg,#4cc2ff,#8a8cff);color:#06101a;display:grid;place-items:center;box-shadow:0 8px 24px #0008;cursor:pointer;font-size:22px}' +
     '.pf-tag{font-size:12px;font-weight:700;background:#0b1118ee;border:1px solid #1f2a37;border-radius:999px;padding:4px 10px;color:#e7edf5;white-space:nowrap;cursor:pointer}' +
-    '.pf-tag.landed{color:#3ddc97}.pf-tag small{color:#8b98a9;font-weight:500;margin-inline-start:4px}';
+    '.pf-tag.landed{color:#3ddc97}.pf-tag small{color:#8b98a9;font-weight:500;margin-inline-start:4px}.pf-tag.late b{color:#ff5c5c}';
   document.head.appendChild(st);
 
   const ksa = t => new Date(t).toLocaleTimeString('en-GB', { timeZone: 'Asia/Riyadh', hour: '2-digit', minute: '2-digit', hour12: false });
@@ -33,15 +33,14 @@
   }
 
   function update() {
-    // The plane button now lives inside each flight (Track plane), not on Home.
-    const el = ensure(); el.innerHTML = ''; return;
+    const el = ensure();
     const p = pick();
     if (!p) { el.innerHTML = ''; return; }
-    const now = Date.now(), d = p.d;
+    const now = Date.now(), d = p.d, late = (+d.delay || 0) > 0 ? ' late' : '';
     let tag;
-    if (p.s === 'air') tag = '<span class="pf-tag" onclick="planeOpen()">Arrives in <b>' + left(end(d) - now) + '</b><small>' + ksa(end(d)) + ' KSA</small></span>';
+    if (p.s === 'air') tag = '<span class="pf-tag' + late + '" onclick="planeOpen()">Arrives in <b>' + left(end(d) - now) + '</b><small>' + ksa(end(d)) + ' KSA</small></span>';
     else if (p.s === 'landed') tag = '<span class="pf-tag landed" onclick="planeOpen()">Landed ' + (d.dest || '') + '<small>' + ksa(end(d)) + ' KSA</small></span>';
-    else tag = '<span class="pf-tag" onclick="planeOpen()">Departs in <b>' + left(departure(d) - now) + '</b></span>';
+    else tag = '<span class="pf-tag' + late + '" onclick="planeOpen()">Departs in <b>' + left(departure(d) - now) + '</b></span>';
     el.innerHTML = tag + '<button class="pf-btn" aria-label="Where is my plane" onclick="planeOpen()">✈</button>';
   }
 
