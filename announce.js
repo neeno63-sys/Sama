@@ -85,7 +85,7 @@
     '.an-facts{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px;margin:6px 0 10px}.an-facts div{display:grid;gap:1px}' +
     '.an-list details{border-top:1px solid rgba(255,255,255,.07);padding:8px 0}.an-list summary{cursor:pointer;list-style:none;display:grid;gap:2px}' +
     '.an-list summary::-webkit-details-marker{display:none}.an-ar{direction:rtl;text-align:right;color:var(--muted);font-size:13px}' +
-    '.an-tag{font-size:11px;color:#8e8e98}.an-txt{font-size:14px;line-height:1.5;margin-top:6px}.an-h{font-size:12px;letter-spacing:1.5px;color:#8e8e98;margin:14px 0 2px}' +
+    '.an-tag{font-size:11px;color:#8e8e98}.an-tag.an-cc,.an-dest summary .an-tag.an-cc{color:#f2b84b!important;font-weight:700}.an-txt{font-size:14px;line-height:1.5;margin-top:6px}.an-h{font-size:12px;letter-spacing:1.5px;color:#8e8e98;margin:14px 0 2px}' +
     '.an-bar{display:flex;justify-content:flex-end;margin:0 0 10px}.an-mini{padding:4px 10px!important;font-size:12px!important;opacity:.9}' +
     '.an-note{color:#8fa3c2;font-size:13px}.an-ar-body p,.an-txt p{margin:0 0 8px}.an-ar-body{direction:rtl;text-align:right;font-size:15px;line-height:1.9;margin-top:10px;padding-top:10px;border-top:1px solid rgba(255,255,255,.08);color:#dfe7f3}' +
     '.an-dest summary{display:block;line-height:1.4}.an-dest summary>b{display:block;font-size:16px;font-weight:700;color:#f2f6fc}.an-dest summary .an-ar{display:block;direction:rtl;text-align:right;font-size:15px;margin-top:4px;color:#b9c8dd}.an-dest summary .an-tag{display:block;margin-top:6px;font-size:12px;color:#8fa3c2}.an-dest .an-txt{font-size:14px;line-height:1.5;margin-top:8px}' +
@@ -177,7 +177,7 @@
   function listFor(d) {
     return (window.ANN_SECTIONS || []).map(sec => sec[1].filter(KEEP).length ? '<div class="an-h">' + esc2(sec[0]).toUpperCase() + '</div><div class="an-list">' +
       sec[1].filter(KEEP).map(it => '<details><summary><b>' + esc2(it.en) + '</b><span class="an-ar">' + esc2(it.ar) + '</span>' +
-        '<span class="an-tag">' + esc2(annTag(it)) + ' · ' + whenHL(it.when) + '</span></summary>' +
+        '<span class="an-tag' + (it.t === 'CC' ? ' an-cc' : '') + '">' + esc2(annTag(it)) + ' · ' + whenHL(it.when) + '</span></summary>' +
         '<div class="an-txt">' + bodyOf(it, d) + '</div></details>').join('') + '</div>' : '').join('');
   }
 
@@ -199,7 +199,7 @@
       shown += items.length;
       return '<div class="an-h">' + esc2(sec[0]).toUpperCase() + '</div><div class="an-list">' + items.map(it =>
         '<details><summary><b>' + esc2(it.en) + '</b><span class="an-ar" dir="rtl">' + esc2(it.ar) + '</span>' +
-        '<span class="an-tag">' + esc2(annTag(it)) + (it.when ? ' · ' + whenHL(it.when) : '') + '</span></summary>' +
+        '<span class="an-tag' + (it.t === 'CC' ? ' an-cc' : '') + '">' + esc2(annTag(it)) + (it.when ? ' · ' + whenHL(it.when) : '') + '</span></summary>' +
         (annLang !== 'ar' ? '<div class="an-txt">' + (it.note ? esc2(it.note) : '<span class="muted">—</span>') + '</div>' : '') +
         (annLang !== 'en' ? '<div class="an-ar-body" dir="rtl">' + (it.at ? esc2(it.at) : '<span class="muted">لا يوجد نص عربي لهذا الإعلان في الملف</span>') + '</div>' : '') +
         '</details>').join('') + '</div>';
