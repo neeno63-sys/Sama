@@ -177,7 +177,7 @@
   function listFor(d) {
     return (window.ANN_SECTIONS || []).map(sec => sec[1].filter(KEEP).length ? '<div class="an-h">' + esc2(sec[0]).toUpperCase() + '</div><div class="an-list">' +
       sec[1].filter(KEEP).map(it => '<details><summary><b>' + esc2(it.en) + '</b><span class="an-ar">' + esc2(it.ar) + '</span>' +
-        '<span class="an-tag">' + esc2(it.t === 'FAIC' ? 'GD / FAIC' : it.t === 'DEL' ? 'Delegated crew' : it.t === 'REC' ? 'Pre-recorded' : 'Reference') + ' · ' + whenHL(it.when) + '</span></summary>' +
+        '<span class="an-tag">' + esc2(annTag(it)) + ' · ' + whenHL(it.when) + '</span></summary>' +
         '<div class="an-txt">' + bodyOf(it, d) + '</div></details>').join('') + '</div>' : '').join('');
   }
 
@@ -188,7 +188,7 @@
 
   // More > Announcements: the full library (63 scripts, company file order). Search, language switch, and quick chips.
   let annLang = 'all';
-  const annTag = it => it.t === 'FAIC' ? 'GD / FAIC' : it.t === 'DEL' ? 'Delegated crew' : it.t === 'REC' ? 'Pre-recorded' : 'Reference';
+  const annTag = it => it.t === 'FAIC' ? 'GD / FAIC' : it.t === 'DEL' ? 'Delegated crew' : it.t === 'REC' ? 'Pre-recorded' : it.t === 'CC' ? 'Onboard reminder' : 'Reference';
   function annRender() {
     const el = document.getElementById('annlist'); if (!el) return;
     const q = ((document.getElementById('annq') || {}).value || '').trim().toLowerCase();
