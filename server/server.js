@@ -95,6 +95,15 @@ const riyadhDay = (t = Date.now()) => new Date(t + 3 * 3600e3).toISOString().sli
 // Direct messages between crew, addressed by staff number. Kept 30 days. The owner has no access to them.
 const DMF = path.join(DATA, 'dm.json');
 let DM = []; try { DM = JSON.parse(fs.readFileSync(DMF, 'utf8')); } catch (e) {}
+const DMFILES = path.join(DATA, 'dm-files'); try { fs.mkdirSync(DMFILES, { recursive: true }); } catch (e) {}
+// Drop direct messages older than 30 days, with their files.
+const dmPrune = now => {
+  DM = DM.filter(m => {
+    if (now - m.t < 30 * 864e5) return true;
+    if (m.file) { try { fs.unlinkSync(path.join(DMFILES, m.id)); } catch (e) {} }
+    return false;
+  });
+};
 const dmSave = () => { if (pool) return dbSet('dm', DM); const t = DMF + '.tmp'; fs.writeFileSync(t, JSON.stringify(DM), { mode: 0o600 }); fs.renameSync(t, DMF); };
 const staffOf = u => String(u && u.u ? dec(u.u) : '').replace(/\D/g, '');
 // Crew trades (swap requests). Sama only relays: each person makes the official request on eCrew themselves.
@@ -650,7 +659,7 @@ async function api(req, res, url) {
     if (!/^\d{5,9}$/.test(to) || (!text && !audio && !img) || !me) return send(res, 400, { error: 'Check the staff number and message' });
     if (to === me) return send(res, 400, { error: 'You cannot message yourself' });
     const now = Date.now();
-    DM = DM.filter(m => now - m.t < 30 * 864e5);
+    dmPrune(now);
     DM.push({ id: crypto.randomBytes(6).toString('hex'), t: now, fromStaff: me, fromName: String(a.u.name || '').trim().slice(0, 60) || 'Crew member', toStaff: to, text, audio, img, readAt: 0 });
     DM = DM.slice(-5000); dmSave();
     // Same answer whether or not the recipient uses Sama: nothing reveals their account status.
@@ -660,7 +669,37 @@ async function api(req, res, url) {
     const a = authed(req); if (!a) return send(res, 401, { error: 'auth' });
     const me = staffOf(a.u), cutoff = Date.now() - 30 * 864e5;
     const mine = DM.filter(m => m.t > cutoff && (m.fromStaff === me || m.toStaff === me)).slice(-300);
-    return send(res, 200, { messages: mine.map(m => ({ id: m.id, t: m.t, mine: m.fromStaff === me, peer: m.fromStaff === me ? m.toStaff : m.fromStaff, peerName: m.fromStaff === me ? '' : m.fromName, text: m.text, hasAudio: !!m.audio, hasImg: !!m.img, readAt: m.readAt || 0 })) });
+    return send(res, 200, { messages: mine.map(m => ({ id: m.id, t: m.t, mine: m.fromStaff === me, peer: m.fromStaff === me ? m.toStaff : m.fromStaff, peerName: m.fromStaff === me ? '' : m.fromName, text: m.text, hasAudio: !!m.audio, hasImg: !!m.img, file: m.file ? { name: m.file.name, mime: m.file.mime, size: m.file.size } : null, readAt: m.readAt || 0 })) });
+  }
+  // Documents and videos: raw upload, up to 20 MB, stored on the server disk for 30 days.
+  if (url.pathname === '/api/dm/file' && req.method === 'POST') {
+    const a = authed(req); if (!a) return send(res, 401, { error: 'auth' });
+    const me = staffOf(a.u), to = String(url.searchParams.get('to') || '').replace(/\D/g, '');
+    if (!/^\d{5,9}$/.test(to) || !me || to === me) return send(res, 400, { error: 'Check the PRN' });
+    const chunks = []; let n = 0, tooBig = false;
+    await new Promise((ok, no) => {
+      req.on('data', c => { n += c.length; if (n > 20 * 1024 * 1024) { tooBig = true; req.destroy(); ok(); return; } chunks.push(c); });
+      req.on('end', ok); req.on('error', ok);
+    });
+    if (tooBig) return send(res, 413, { error: 'File is too large (max 20 MB)' });
+    const buf = Buffer.concat(chunks);
+    if (!buf.length) return send(res, 400, { error: 'Empty file' });
+    const name = (String(url.searchParams.get('name') || 'file').replace(/[\\/:*?"<>|\x00-\x1f]/g, '').trim().slice(0, 120)) || 'file';
+    const mime = String(req.headers['content-type'] || 'application/octet-stream').slice(0, 80);
+    const now = Date.now(), id = crypto.randomBytes(6).toString('hex');
+    fs.writeFileSync(path.join(DMFILES, id), buf, { mode: 0o600 });
+    dmPrune(now);
+    DM.push({ id, t: now, fromStaff: me, fromName: String(a.u.name || '').trim().slice(0, 60) || 'Crew member', toStaff: to, text: '', file: { name, mime, size: buf.length }, readAt: 0 });
+    DM = DM.slice(-5000); dmSave();
+    return send(res, 200, { ok: true });
+  }
+  if (url.pathname === '/api/dm/file' && req.method === 'GET') {
+    const a = authed(req); if (!a) return send(res, 401, { error: 'auth' });
+    const me = staffOf(a.u), m = DM.find(x => x.id === String(url.searchParams.get('id') || ''));
+    if (!m || !m.file || (m.fromStaff !== me && m.toStaff !== me)) { res.writeHead(404); return res.end('Not found'); }
+    let buf; try { buf = fs.readFileSync(path.join(DMFILES, m.id)); } catch (e) { res.writeHead(404); return res.end('Not found'); }
+    res.writeHead(200, { 'Content-Type': m.file.mime, 'Content-Length': buf.length, 'Content-Disposition': "attachment; filename*=UTF-8''" + encodeURIComponent(m.file.name), 'Cache-Control': 'private, max-age=600' });
+    return res.end(buf);
   }
   if (url.pathname === '/api/dm/media' && req.method === 'GET') {
     const a = authed(req); if (!a) return send(res, 401, { error: 'auth' });

@@ -175,6 +175,21 @@
   const DM_MAX = 5, DM_VOICE_MS = 60000;
   const dmv = id => (document.getElementById(id) || {}).value || '';
   const dmTime = t => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Riyadh' });
+  const SV = d => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  const IC = {
+    back: SV('<path d="m15 18-6-6 6-6"/>'),
+    photo: SV('<rect x="3" y="4" width="18" height="16" rx="4"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-8 8"/>'),
+    mic: SV('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>'),
+    send: SV('<path d="M22 2 11 13M22 2l-7 20-4-9-9-4z"/>'),
+    trash: SV('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>'),
+    lock: SV('<rect x="5" y="11" width="14" height="10" rx="3"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'),
+    close: SV('<path d="M6 6l12 12M18 6 6 18"/>'),
+    save: SV('<path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>'),
+    plus: SV('<path d="M12 5v14M5 12h14"/>'),
+    doc: SV('<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/>'),
+    film: SV('<rect x="3" y="5" width="18" height="14" rx="3"/><path d="m10 9 5 3-5 3z"/>'),
+    down: SV('<path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>')
+  };
   const dmCss = document.createElement('style');
   dmCss.textContent = '.dm-wrap{display:flex;flex-direction:column;gap:8px;max-height:52vh;overflow-y:auto;padding:4px 2px 8px}' +
     '.dm-b{max-width:80%;padding:8px 11px 6px;border-radius:16px;font-size:14px;line-height:1.45;word-break:break-word}' +
@@ -186,15 +201,35 @@
     '.dm-bar{display:flex;gap:6px;align-items:flex-end;padding-top:8px;border-top:1px solid rgba(120,200,255,.15)}' +
     '.dm-bar textarea{flex:1;min-height:40px;max-height:110px;border-radius:18px;padding:10px 13px;border:1px solid rgba(120,200,255,.25);background:#0b1828;color:inherit;resize:none;font-size:15px}' +
     'html body .dm-ic,html body .dm-send{border:0!important;border-radius:50%!important;width:40px!important;height:40px!important;min-height:0!important;padding:0!important;display:flex;align-items:center;justify-content:center;flex:0 0 auto;font-size:17px;box-shadow:none!important}' +
-    'html body .dm-ic{background:#ffffff14!important;color:inherit!important}' +
+    'html body .dm-ic{background:transparent!important;color:#9fc3e8!important;border-radius:50%!important;width:40px!important;height:40px!important}' +
+    'html body .dm-ic:active{background:#ffffff14!important}' +
     'html body .dm-ic.rec{background:#c0392b!important;color:#fff!important}' +
-    'html body .dm-send{background:#1fbf7a!important;color:#fff!important}' +
+    'html body .dm-send{background:linear-gradient(135deg,#2bd08c,#17a86b)!important;color:#fff!important;box-shadow:0 6px 16px rgba(33,190,130,.35)!important}' +
+    'html body .dm-ic.rec{background:linear-gradient(135deg,#ff6b6b,#d63b3b)!important;color:#fff!important;box-shadow:0 0 0 6px rgba(255,80,80,.18)!important}' +
     '.dm-pend{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:6px;font-size:12px}.dm-pend span{padding:3px 9px;border-radius:999px;background:#ffffff14}' +
-    '.dm-full{position:fixed;inset:0;z-index:60;background:#070d18;display:flex;flex-direction:column}' +
+    '.dm-full{position:fixed;left:0;right:0;top:0;height:100vh;height:100dvh;z-index:60;background:radial-gradient(120% 60% at 50% -10%,#16304f 0%,#070d18 60%);display:flex;flex-direction:column;overflow:hidden}' +
+    '.dm-full .dm-b{border-radius:20px;box-shadow:0 1px 0 rgba(255,255,255,.04)}' +
+    '.dm-full .dm-b.me{background:linear-gradient(135deg,#2bb37a,#17875a);color:#fff;border-bottom-right-radius:6px}' +
+    '.dm-full .dm-b.them{background:#162236;color:#e9f1fb;border-bottom-left-radius:6px;border:1px solid rgba(120,200,255,.08)}' +
+    '.dm-full .dm-img{cursor:zoom-in;border-radius:14px}' +
+    '.dm-viewer{position:fixed;inset:0;z-index:80;background:#000;display:flex;flex-direction:column}' +
+    '.dm-viewer .dm-vtop{display:flex;justify-content:space-between;align-items:center;padding:calc(10px + env(safe-area-inset-top)) 14px 10px}' +
+    '.dm-viewer img{flex:1;min-height:0;object-fit:contain;width:100%}' +
     '.dm-head{display:flex;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top)) 14px 10px;border-bottom:1px solid rgba(120,200,255,.15)}' +
     'html body .dm-back{background:none!important;border:0!important;font-size:30px;line-height:1;padding:0 6px!important;color:inherit!important;box-shadow:none!important;min-height:0!important;border-radius:0!important}' +
     '.dm-full .dm-wrap{flex:1;max-height:none;padding:12px 12px 6px}' +
-    '.dm-full .dm-bar{margin:0;padding:10px 12px calc(10px + env(safe-area-inset-bottom));border-top:1px solid rgba(120,200,255,.15);align-items:center}' +
+    '.dm-full .dm-bar{margin:0;padding:8px 10px calc(8px + env(safe-area-inset-bottom));background:rgba(7,13,24,.86);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid rgba(120,200,255,.12);align-items:flex-end;gap:8px}' +
+    '.dm-full .dm-bar .dm-field{flex:1;display:flex;align-items:flex-end;background:#0e1b2c;border:1px solid rgba(120,200,255,.18);border-radius:22px;padding:4px 6px 4px 12px}' +
+    '.dm-full .dm-bar textarea{background:none!important;border:0!important;padding:8px 0!important;min-height:0!important}' +
+    '.dm-full .dm-bar{direction:ltr}.dm-full .dm-plus{order:0}.dm-full .dm-field{order:1}.dm-full #dmPhoto{order:2}.dm-full #dmMic{order:3}.dm-full #dmSendBtn{order:4}' +
+    '.dm-vid{display:block;width:100%;max-width:260px;border-radius:14px;margin-top:4px;background:#000}' +
+    '.dm-doc{display:flex;align-items:center;gap:10px;margin-top:4px;padding:9px 10px;border-radius:14px;background:rgba(255,255,255,.06);color:inherit;text-decoration:none;min-width:200px}' +
+    '.dm-doc-ic{width:36px;height:36px;border-radius:10px;background:rgba(120,200,255,.15);display:flex;align-items:center;justify-content:center;flex:0 0 auto}' +
+    '.dm-doc-t{flex:1;min-width:0;display:flex;flex-direction:column;direction:ltr;text-align:start}.dm-doc-t b{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dm-doc-t small{opacity:.7;font-size:11px}' +
+    '.dm-doc-dl{opacity:.8}' +
+    '.dm-sheet{position:fixed;left:0;right:0;bottom:0;z-index:90;padding:14px 14px calc(14px + env(safe-area-inset-bottom));background:#0d1828;border-radius:22px 22px 0 0;border-top:1px solid rgba(120,200,255,.15);box-shadow:0 -10px 40px rgba(0,0,0,.5);display:flex;flex-direction:column;gap:8px}' +
+    '.dm-sheet button{display:flex;align-items:center;gap:12px;padding:13px 14px;border-radius:16px;background:#ffffff0c;color:inherit;border:0;font-size:15px;text-align:start}' +
+    '.dm-sheet button span.ic{width:38px;height:38px;border-radius:12px;background:rgba(120,200,255,.15);display:flex;align-items:center;justify-content:center}' +
     '.dm-full .dm-bar textarea{min-height:40px}' +
     '.dm-row{display:block;padding:10px 12px;border-radius:14px;background:#ffffff08;border:1px solid rgba(120,200,255,.14);margin:6px 0;cursor:pointer}';
   document.head.appendChild(dmCss);
@@ -233,9 +268,28 @@
     const a = DMPEND.filter(x => x.audio).length, i = DMPEND.length - a;
     return `<div class="dm-pend">${i ? `<span>🖼 ${i}</span>` : ''}${a ? `<span>🎤 ${a}</span>` : ''}<span onclick="dmClearPend()" style="cursor:pointer">✕ ${T('Clear', 'مسح')}</span></div>`;
   }
-  const dmShowPend = () => { const el = document.getElementById('dmPend'); if (el) el.innerHTML = dmPendHTML(); };
+  const dmShowPend = () => { const el = document.getElementById('dmPend'); if (el) el.innerHTML = dmPendHTML(); if (typeof dmRecUI === 'function') dmRecUI(!!DMREC); };
   window.dmClearPend = () => { DMPEND = []; dmShowPend(); };
   window.dmPick = () => document.getElementById('dmFile').click();
+  window.dmPlusMenu = () => {
+    document.querySelectorAll('.dm-sheet').forEach(x => x.remove());
+    const s = document.createElement('div'); s.className = 'dm-sheet';
+    s.innerHTML = `<button onclick="document.getElementById('dmMedia').click();this.closest('.dm-sheet').remove()"><span class="ic">${IC.film}</span>${T('Photo or video', 'صورة أو فيديو')}</button>
+      <button onclick="document.getElementById('dmDoc').click();this.closest('.dm-sheet').remove()"><span class="ic">${IC.doc}</span>${T('Document', 'مستند')}</button>
+      <button onclick="this.closest('.dm-sheet').remove()" style="justify-content:center;opacity:.75">${T('Cancel', 'إلغاء')}</button>`;
+    document.body.appendChild(s);
+    s.addEventListener('click', e => { if (e.target === s) s.remove(); });
+  };
+  window.dmSendFile = async input => {
+    const f = input.files && input.files[0]; input.value = ''; if (!f) return;
+    const peer = DMPEER;
+    if (f.size > 20 * 1024 * 1024) { alert(T('File is too large (max 20 MB)', 'الملف كبير (الحد 20 ميجا)')); return; }
+    try {
+      const r = await fetch('/api/dm/file?to=' + encodeURIComponent(peer) + '&name=' + encodeURIComponent(f.name), { method: 'POST', headers: Object.assign(H(), { 'Content-Type': f.type || 'application/octet-stream' }), body: f });
+      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'error');
+      await window.dmRefresh();
+    } catch (e) { alert(e.message); }
+  };
   window.dmFile = async input => {
     const files = Array.from(input.files || []); input.value = '';
     for (const f of files) {
@@ -267,7 +321,8 @@
   const dmSet = (id, show) => { const el = document.getElementById(id); if (el) el.style.display = show ? '' : 'none'; };
   function dmRecUI(on) {
     // The mic stays in place while recording: it holds the pointer capture, and hiding it would cancel the recording.
-    dmSet('dmReply', !on); dmSet('dmPhoto', !on); dmSet('dmMic', on || (!dmv('dmReply').trim() && !DMPEND.length)); dmSet('dmSendBtn', !on && (!!dmv('dmReply').trim() || DMPEND.length > 0));
+    const has = !!dmv('dmReply').trim() || DMPEND.length > 0;
+    dmSet('dmReply', !on); dmSet('dmPhoto', !on && !has); dmSet('dmMic', on || !has); dmSet('dmSendBtn', !on && has);
     dmSet('dmRecUI', on);
   }
   function dmTick() { const s = Math.floor((Date.now() - DMRECT0) / 1000); const el = document.getElementById('dmRecT'); if (el) el.textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
@@ -283,6 +338,7 @@
         clearTimeout(DMREC_T); clearInterval(DMRECT); DMREC = null; DMLOCK = false; stream.getTracks().forEach(x => x.stop());
         dmRecUI(false);
         if (DMCANCEL) return;
+        if (Date.now() - DMRECT0 < 1000) { if (window.toast) toast(T('Hold the mic to record', 'اضغط مطولاً على المايك للتسجيل')); return; }
         const blob = new Blob(chunks, { type: rec.mimeType || 'audio/webm' });
         if (!blob.size) return;
         const data = await blobToDataURL(blob);
@@ -313,6 +369,14 @@
     const els = wrap ? wrap.querySelectorAll('.dm-media') : [];
     const load = el => {
       if (el.dataset.done) return; el.dataset.done = '1';
+      if (el.dataset.kind === 'v' || el.dataset.kind === 'f') {
+        fetch('/api/dm/file?id=' + encodeURIComponent(el.dataset.id), { headers: H() }).then(r => { if (!r.ok) throw new Error('x'); return r.blob(); }).then(b => {
+          const u = URL.createObjectURL(b);
+          if (el.dataset.kind === 'v') el.innerHTML = `<video class="dm-vid" controls controlsList="nodownload" preload="metadata" src="${u}"></video>`;
+          else el.innerHTML = `<a class="dm-doc" href="${u}" download="${esc(el.dataset.name)}"><span class="dm-doc-ic">${IC.doc}</span><span class="dm-doc-t"><b>${esc(el.dataset.name)}</b><small>${Math.max(1, Math.round(+el.dataset.size / 1024))} KB</small></span><span class="dm-doc-dl">${IC.down}</span></a>`;
+        }).catch(() => { el.dataset.done = ''; el.innerHTML = `<div class="dm-meta">${T('Could not load', 'تعذر التحميل')}</div>`; });
+        return;
+      }
       api('/api/dm/media?id=' + encodeURIComponent(el.dataset.id)).then(j => {
         if (j.audio) el.innerHTML = `<audio class="dm-audio" controls preload="metadata" src="${j.audio}"></audio>`;
         else if (j.img) el.innerHTML = `<img class="dm-img" src="${j.img}" alt="">`;
@@ -327,7 +391,7 @@
   // Full-screen conversation. Swipe right from the left edge to go back.
   function dmBubbles(peer) {
     const th = dmThreads().find(x => x.peer === peer);
-    return (th ? th.ms : []).map(m => `<div class="dm-b ${m.mine ? 'me' : 'them'}">${m.text ? esc(m.text) : ''}${(m.hasAudio || m.hasImg) ? `<div class="dm-media" data-id="${m.id}" data-kind="${m.hasAudio ? 'a' : 'i'}"></div>` : ''}<div class="dm-meta">${dmTime(m.t)}${m.mine ? (m.readAt ? ' · ✓✓' : ' · ✓') : ''}</div></div>`).join('') ||
+    return (th ? th.ms : []).map(m => `<div class="dm-b ${m.mine ? 'me' : 'them'}">${m.text ? esc(m.text) : ''}${(m.hasAudio || m.hasImg || m.file) ? `<div class="dm-media" data-id="${m.id}" data-kind="${m.file ? (String(m.file.mime).startsWith('video/') ? 'v' : 'f') : m.hasAudio ? 'a' : 'i'}" data-name="${esc(m.file ? m.file.name : '')}" data-size="${m.file ? m.file.size : 0}"></div>` : ''}<div class="dm-meta">${dmTime(m.t)}${m.mine ? (m.readAt ? ' · ✓✓' : ' · ✓') : ''}</div></div>`).join('') ||
       `<p class="muted small" style="text-align:center">${T('No messages yet.', 'ما فيه رسائل بعد.')}</p>`;
   }
   function dmPaintThread() {
@@ -338,6 +402,22 @@
     dmWatchMedia();
   }
   window.dmRefresh = async () => { await refreshDM(); if (document.getElementById('dmFull')) dmPaintThread(); };
+  // Fit the chat to the visible area, so the composer sits on the keyboard and no gap is left.
+  function dmFit() {
+    const el = document.getElementById('dmFull'); if (!el) return;
+    const vv = window.visualViewport;
+    el.style.top = (vv ? vv.offsetTop : 0) + 'px';
+    el.style.height = (vv ? vv.height : window.innerHeight) + 'px';
+    const w = document.getElementById('dmWrap'); if (w) w.scrollTop = w.scrollHeight;
+  }
+  if (window.visualViewport) { window.visualViewport.addEventListener('resize', dmFit); window.visualViewport.addEventListener('scroll', dmFit); }
+  window.dmView = src => {
+    const v = document.createElement('div'); v.className = 'dm-viewer';
+    v.innerHTML = `<div class="dm-vtop"><button class="dm-ic" onclick="this.closest('.dm-viewer').remove()" aria-label="${T('Close', 'إغلاق')}">${IC.close}</button>
+      <a class="dm-ic" href="${src}" download="sama-photo.jpg" aria-label="${T('Save', 'حفظ')}" style="display:flex;align-items:center;justify-content:center;text-decoration:none">${IC.save}</a></div>
+      <img src="${src}" alt="">`;
+    document.body.appendChild(v);
+  };
   window.dmClose = () => {
     if (DMREC) dmStopRec(false);
     const el = document.getElementById('dmFull'); if (el) el.remove();
@@ -348,23 +428,32 @@
     if (!document.getElementById('dmFull')) {
       const el = document.createElement('div');
       el.id = 'dmFull'; el.className = 'dm-full';
-      el.innerHTML = `<div class="dm-head"><button class="dm-back" onclick="dmClose()" aria-label="${T('Back', 'رجوع')}">‹</button><b id="dmTitle"></b></div>
+      el.innerHTML = `<div class="dm-head"><button class="dm-back" onclick="dmClose()" aria-label="${T('Back', 'رجوع')}">${IC.back}</button><b id="dmTitle"></b></div>
         <div class="dm-wrap" id="dmWrap"></div>
         <div id="dmPend" style="padding:0 12px"></div>
         <div class="dm-bar">
-          <button class="dm-ic" id="dmPhoto" onclick="dmPick()" aria-label="${T('Photo', 'صورة')}">🖼</button>
-          <textarea id="dmReply" rows="1" maxlength="300" placeholder="${T('Message', 'رسالة')}" oninput="dmRecUI(false)"></textarea>
-          <div id="dmRecUI" style="display:none;flex:1;align-items:center;gap:8px">
-            <button class="dm-ic" onclick="dmStopRec(false)" aria-label="${T('Delete', 'حذف')}">🗑</button>
-            <span style="flex:1;font-size:14px">● <span id="dmRecT">0:00</span> <span id="dmLock" style="display:none;opacity:.7">🔒</span></span>
-            <button class="dm-send" onclick="dmStopRec(true)" aria-label="${T('Send', 'إرسال')}">➤</button>
+          <button class="dm-ic dm-plus" id="dmPlus" onclick="dmPlusMenu()" aria-label="${T('Attach', 'إرفاق')}">${IC.plus}</button>
+          <div class="dm-field">
+            <textarea id="dmReply" rows="1" maxlength="300" placeholder="${T('Message', 'رسالة')}" oninput="dmRecUI(false)"></textarea>
+            <div id="dmRecUI" style="display:none;flex:1;align-items:center;gap:8px;padding:6px 0">
+              <button class="dm-ic" onclick="dmStopRec(false)" aria-label="${T('Delete', 'حذف')}">${IC.trash}</button>
+              <span style="flex:1;font-size:14px;direction:ltr;text-align:start"><span style="color:#ff6b6b">●</span> <span id="dmRecT">0:00</span> <span id="dmLock" style="display:none;vertical-align:middle">${IC.lock}</span></span>
+            </div>
           </div>
-          <button class="dm-ic" id="dmMic" aria-label="${T('Hold to record', 'اضغط مطولاً للتسجيل')}">🎤</button>
-          <button class="dm-send" id="dmSendBtn" onclick="dmReply()" style="display:none" aria-label="${T('Send', 'إرسال')}">➤</button>
+          <button class="dm-ic" id="dmPhoto" onclick="dmPick()" aria-label="${T('Photo', 'صورة')}">${IC.photo}</button>
+          <button class="dm-ic" id="dmMic" aria-label="${T('Hold to record', 'اضغط مطولاً للتسجيل')}">${IC.mic}</button>
+          <button class="dm-send" id="dmSendBtn" onclick="dmReply()" style="display:none" aria-label="${T('Send', 'إرسال')}">${IC.send}</button>
           <input id="dmFile" type="file" accept="image/*" multiple hidden onchange="dmFile(this)">
+          <input id="dmMedia" type="file" accept="video/*" hidden onchange="dmSendFile(this)">
+          <input id="dmDoc" type="file" hidden onchange="dmSendFile(this)">
         </div>`;
       document.body.appendChild(el);
       micBind(document.getElementById('dmMic'));
+      const wrapEl = document.getElementById('dmWrap');
+      wrapEl.addEventListener('pointerdown', e => {
+        const ae = document.activeElement; if (ae && ae.id === 'dmReply') ae.blur();
+      });
+      wrapEl.addEventListener('click', e => { const im = e.target.closest && e.target.closest('.dm-img'); if (im) dmView(im.src); });
       el.addEventListener('touchstart', e => { el._sx = e.touches[0].clientX; el._sy = e.touches[0].clientY; }, { passive: true });
       el.addEventListener('touchend', e => {
         const x = e.changedTouches[0].clientX, y = e.changedTouches[0].clientY;
@@ -372,6 +461,7 @@
       }, { passive: true });
       const ta = document.getElementById('dmReply');
       ta.addEventListener('input', () => dmRecUI(false));
+      ta.addEventListener('focus', () => setTimeout(() => dmFit(), 60));
     }
     dmRecUI(!!DMREC);
     document.getElementById('dmTitle').textContent = 'PRN ' + peer;
