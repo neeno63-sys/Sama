@@ -53,6 +53,35 @@
     F = { minOff: num(g('bfOff') && g('bfOff').value), minCredit: num(g('bfCr') && g('bfCr').value), hideCO: !!(g('bfCO') && g('bfCO').checked), type: (g('bfType') && g('bfType').value) || '' };
     openBids();
   };
+  // The line type this person must choose from (the eCrew message). Typed per month, kept on this device only.
+  window.bidSetMyType = () => {
+    const v = document.getElementById('bmType') ? document.getElementById('bmType').value : '';
+    const d = load(); d.myType = String(v || '').trim().toUpperCase(); save(d); openBids();
+  };
+  // Closing time is typed once per month (Saudi time). It is kept on this device only.
+  window.bidSetClose = () => {
+    const v = document.getElementById('bcTime') && document.getElementById('bcTime').value;
+    const d = load(); d.closes = v || ''; save(d); openBids();
+  };
+  const closeText = closes => {
+    if (!closes) return 'Enter the closing time to see the countdown.';
+    const end = new Date(closes + ':00+03:00').getTime();
+    if (!isFinite(end)) return 'Closing time is not valid.';
+    const ms = end - Date.now();
+    if (ms <= 0) return 'Bidding is closed.';
+    const h = Math.floor(ms / 3600000), m = Math.floor((ms % 3600000) / 60000);
+    return 'Closes in ' + (h >= 24 ? Math.floor(h / 24) + 'd ' : '') + (h % 24) + 'h ' + m + 'm';
+  };
+  // Copies the ranking as one line number per line, ready to paste in eCrew.
+  window.bidCopy = () => {
+    const d = load();
+    const txt = d.rank.join('\n');
+    if (!txt) { alert('The ranking is empty'); return; }
+    const done = () => alert('Copied ' + d.rank.length + ' lines');
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(txt).then(done, () => alert(txt));
+    } else { alert(txt); }
+  };
   window.bidClear = () => { if (confirm('Delete the saved lines and ranking from this device?')) { try { localStorage.removeItem(KEY); } catch (e) {} openBids(); } };
 
   const row = (l, btns) => `<div class="card" style="display:flex;align-items:center;gap:10px;padding:8px 10px;margin:0">
@@ -72,7 +101,8 @@
       ? rankedNos.map((n, i) => row(by.get(n), `<div style="display:flex;gap:4px">${btn('▲', `bidMove('${n}',-1)`, 'Up')}${btn('▼', `bidMove('${n}',1)`, 'Down')}${btn('✕', `bidDel('${n}')`, 'Remove')}</div>`)).join('')
       : '<div class="empty">No lines ranked yet. Add lines from the list below. The top line is your first choice.</div>';
 
-    const pool = d.lines.filter(l => !inRank.has(l.no) && passes(l)).slice(0, 60)
+    const mine = d.myType || '';
+    const pool = d.lines.filter(l => !inRank.has(l.no) && passes(l) && (!mine || l.type === mine)).slice(0, 60)
       .map(l => row(l, btn('+', `bidAdd('${l.no}')`, 'Add')))
       .join('') || '<div class="empty">No lines match these filters.</div>';
 
@@ -87,7 +117,15 @@
           <div class="grid2"><button class="btn primary" onclick="bidImport(document.getElementById('bidText').value)">Import</button><button class="btn" onclick="bidClear()">Clear data</button></div>
         </div>
       </details>
+      <div class="notice">${mine ? 'You should choose from: <b>' + mine + '</b>' : 'Type the line type from your eCrew message below.'}</div>
+      <label class="small">Your line type<input id="bmType" type="text" maxlength="12" value="${mine}" placeholder="e.g. COCH" onchange="bidSetMyType()"></label>
+      <h3>Closing time</h3>
+      <div class="grid2">
+        <label class="small">Closes (Saudi time)<input id="bcTime" type="datetime-local" value="${d.closes || ''}" onchange="bidSetClose()"></label>
+        <div class="small" style="align-self:end;color:#6ee7b7">${closeText(d.closes)}</div>
+      </div>
       <h3>Ranking (${rankedNos.length})</h3>
+      <div class="grid2"><button class="btn primary" onclick="bidCopy()" ${rankedNos.length ? '' : 'disabled'}>Copy ranking</button><span class="small muted" style="align-self:center">One line number per line</span></div>
       <div class="stack">${ranked}</div>
       <h3>Filters</h3>
       <div class="grid2">
