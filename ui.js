@@ -195,6 +195,15 @@
     const nd = S.duties.filter(x => !["OFF", "LEAVE"].includes(x.type) && repT(x) > endT).sort((a, b) => repT(a) - repT(b))[0];
     return "<div class=\"nx2-ccom\">" + window.ccomTripLine(P, nd, lastLeg, first) + "</div>";
   }
+  /* Station where the crew is staying overnight now, or the next overnight layover (drives the currency widget) */
+  window.currencyStation = function () {
+    const now = Date.now();
+    for (const P of pairings()) for (let k = 0; k < P.length - 1; k++) { const L = P[k], N = P[k + 1]; if (L.type === 'LAY' && end(L) < now && repT(N) > now) return L.dest; }
+    const lays = []; for (const P of pairings()) for (const L of P) if (L.type === 'LAY' && end(L) > now) lays.push(L);
+    lays.sort((x, y) => end(x) - end(y));
+    if (lays.length) return lays[0].dest;
+    const nd = nextDuty(); return nd && nd.dest ? nd.dest : (S.prefs.base || 'JED');
+  };
   function nextCardInner(d) {
     if (!d) return '<div class="hero card stack next"><div class="row"><span class="kicker">NEXT DUTY</span><span class="pill">NO DUTY</span></div><div class="empty">' + T('Add your roster to see the countdown and alarm.', 'أضيفي جدول الرحلات لعرض العد التنازلي والمنبه.') + '</div><button class="btn primary" onclick="editDuty()">+ ' + T('Add duty', 'إضافة مناوبة') + '</button><button class="btn" onclick="loadDemo()">' + T('Trial with sample roster', 'تجربة بجدول افتراضي') + '</button></div>';
     const fl = isFlight(d), oz = tz(d.origin) || 'UTC', az = tz(d.dest);
@@ -1024,7 +1033,7 @@
     if (anchor) anchor.insertAdjacentHTML('afterend', html); else main.insertAdjacentHTML('afterbegin', html);
   }
   const _render2 = window.render;
-  window.render = function () { _render2.apply(this, arguments); try { placeNextStrip(); } catch (e) {} };
+  window.render = function () { _render2.apply(this, arguments); try { placeNextStrip(); } catch (e) {} try { if (window.placeWidgetsRow && tab === 'home') window.placeWidgetsRow(); else document.querySelectorAll('.wg-wrap').forEach(n => n.remove()); } catch (e) {} };
   const rankCss = document.createElement('style');
   rankCss.textContent = [
     '.cw-av.rg-gd{background:#3ddc9718!important;box-shadow:inset 0 0 0 1.5px #3ddc97}.rgb-gd{background:#3ddc97!important;color:#03140c!important}',
