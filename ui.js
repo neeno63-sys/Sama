@@ -1642,7 +1642,7 @@
   st.textContent = '#main.tab-in{animation:tabIn .22s cubic-bezier(.2,.7,.2,1)}' +
     '@keyframes tabIn{from{opacity:0;transform:translate3d(0,6px,0)}to{opacity:1;transform:none}}' +
     '@media (prefers-reduced-motion:reduce){#main.tab-in{animation:none}}' +
-    'html body .nav{transform:translate3d(0,0,0)!important;will-change:transform;backface-visibility:hidden}';
+    '';
   document.head.appendChild(st);
 })();
 
