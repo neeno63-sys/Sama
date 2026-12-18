@@ -32,16 +32,25 @@
     return box;
   }
 
+  // Shown only inside a flight (flight dialog or trip view), not on other pages
+  function inFlight() {
+    const dlg = document.getElementById('dialog');
+    return !!(dlg && dlg.open && (document.getElementById('trres') || document.querySelector('.tp-head')));
+  }
+  let lastHTML = '';
   function update() {
-    const el = ensure();
+    const el = ensure(), dlg = document.getElementById('dialog');
+    if (!inFlight()) { el.remove(); lastHTML = ''; return; }
+    if (el.parentElement !== dlg) dlg.appendChild(el);
     const p = pick();
-    if (!p) { el.innerHTML = ''; return; }
+    if (!p) { el.innerHTML = ''; lastHTML = ''; return; }
     const now = Date.now(), d = p.d, late = (+d.delay || 0) > 0 ? ' late' : '';
     let tag;
     if (p.s === 'air') tag = '<span class="pf-tag' + late + '" onclick="planeOpen()">Arrives in <b>' + left(end(d) - now) + '</b><small>' + ksa(end(d)) + ' KSA</small></span>';
     else if (p.s === 'landed') tag = '<span class="pf-tag landed" onclick="planeOpen()">Landed ' + (d.dest || '') + '<small>' + ksa(end(d)) + ' KSA</small></span>';
     else tag = '<span class="pf-tag' + late + '" onclick="planeOpen()">Departs in <b>' + left(departure(d) - now) + '</b></span>';
-    el.innerHTML = tag + '<button class="pf-btn" aria-label="Where is my plane" onclick="planeOpen()">✈</button>';
+    const html = tag + '<button class="pf-btn" aria-label="Where is my plane" onclick="planeOpen()">✈</button>';
+    if (html !== lastHTML) { el.innerHTML = html; lastHTML = html; }
   }
 
   window.planeOpen = function () {
@@ -51,7 +60,7 @@
   };
 
   update();
-  setInterval(update, 30000);
+  setInterval(update, 2000);
   const _render = window.render;
   window.render = function () { const r = _render.apply(this, arguments); try { update(); } catch (e) {} return r; };
 })();
