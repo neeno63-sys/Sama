@@ -421,6 +421,7 @@
     dmSet('dmReply', !on); dmSet('dmPhoto', !on && !has); dmSet('dmMic', on || !has); dmSet('dmSendBtn', !on && has);
     dmSet('dmRecUI', on);
   }
+  window.dmRecUI = dmRecUI; // inline oninput handlers in the chat HTML call this from global scope
   function dmTick() { const s = Math.floor((Date.now() - DMRECT0) / 1000); const el = document.getElementById('dmRecT'); if (el) el.textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
   window.dmStopRec = send => { if (DMREC) { DMCANCEL = !send; DMREC.stop(); } };
   async function dmStartRec() {
@@ -460,6 +461,8 @@
   }
 
   // Media loads when a bubble scrolls into view, so the thread opens fast.
+  // Media already downloaded in this session (by message id), so repainting the thread does not fetch it again.
+  const DMMEDIA = new Map();
   function dmWatchMedia() {
     const wrap = document.getElementById('dmWrap');
     const mkAudio = (el, src) => {
@@ -484,18 +487,23 @@
     const load = el => {
       if (el.dataset.done) return; el.dataset.done = '1';
       if (el.dataset.kind === 'v' || el.dataset.kind === 'f') {
-        fetch('/api/dm/file?id=' + encodeURIComponent(el.dataset.id), { headers: H() }).then(r => { if (!r.ok) throw new Error('x'); return r.blob(); }).then(b => {
-          const u = URL.createObjectURL(b);
+        const fk = 'f:' + el.dataset.id;
+        const fp = DMMEDIA.get(fk) || fetch('/api/dm/file?id=' + encodeURIComponent(el.dataset.id), { headers: H() }).then(r => { if (!r.ok) throw new Error('x'); return r.blob(); }).then(b => URL.createObjectURL(b));
+        DMMEDIA.set(fk, fp);
+        fp.then(u => {
           if (el.dataset.kind === 'v') el.innerHTML = `<video class="dm-vid" controls controlsList="nodownload" preload="metadata" src="${u}"></video>`;
           else el.innerHTML = `<a class="dm-doc" href="${u}" download="${esc(el.dataset.name)}"><span class="dm-doc-ic">${IC.doc}</span><span class="dm-doc-t"><b>${esc(el.dataset.name)}</b><small>${Math.max(1, Math.round(+el.dataset.size / 1024))} KB</small></span><span class="dm-doc-dl">${IC.down}</span></a>`;
-        }).catch(() => { el.dataset.done = ''; el.innerHTML = `<div class="dm-meta">${T('Could not load', 'تعذر التحميل')}</div>`; });
+        }).catch(() => { DMMEDIA.delete(fk); el.dataset.done = ''; el.innerHTML = `<div class="dm-meta">${T('Could not load', 'تعذر التحميل')}</div>`; });
         return;
       }
-      api('/api/dm/media?id=' + encodeURIComponent(el.dataset.id)).then(j => {
+      const mk = 'm:' + el.dataset.id;
+      const mp = DMMEDIA.get(mk) || api('/api/dm/media?id=' + encodeURIComponent(el.dataset.id));
+      DMMEDIA.set(mk, mp);
+      mp.then(j => {
         if (j.audio) mkAudio(el, j.audio);
-        else if (j.img) el.innerHTML = `<img class="dm-img" src="${j.img}" alt="">`;
+        else if (j.img) { el.innerHTML = `<img class="dm-img" src="${j.img}" alt="">`; const im = el.querySelector('img'); if (im) im.addEventListener('load', dmStickNear); }
         else el.innerHTML = `<div class="dm-meta">${T('Unavailable', 'غير متاح')}</div>`;
-      }).catch(() => { el.dataset.done = ''; el.innerHTML = `<div class="dm-meta">${T('Could not load', 'تعذر التحميل')}</div>`; });
+      }).catch(() => { DMMEDIA.delete(mk); el.dataset.done = ''; el.innerHTML = `<div class="dm-meta">${T('Could not load', 'تعذر التحميل')}</div>`; });
     };
     if (!('IntersectionObserver' in window)) { els.forEach(load); return; }
     const io = new IntersectionObserver(entries => entries.forEach(en => { if (en.isIntersecting) { load(en.target); io.unobserve(en.target); } }), { root: wrap, rootMargin: '150px' });
@@ -508,11 +516,21 @@
     return (th ? th.ms : []).map(m => `<div class="dm-b ${m.mine ? 'me' : 'them'}">${m.text ? esc(m.text) : ''}${(m.hasAudio || m.hasImg || m.file) ? `<div class="dm-media" data-id="${m.id}" data-kind="${m.file ? (String(m.file.mime).startsWith('video/') ? 'v' : 'f') : m.hasAudio ? 'a' : 'i'}" data-name="${esc(m.file ? m.file.name : '')}" data-size="${m.file ? m.file.size : 0}"></div>` : ''}<div class="dm-meta">${dmTime(m.t)}${m.mine ? (m.readAt ? ' · ✓✓' : ' · ✓') : ''}</div></div>`).join('') ||
       `<p class="muted small" style="text-align:center">${T('No messages yet.', 'ما فيه رسائل بعد.')}</p>`;
   }
+  // Scroll to the newest message, but only if the reader is already near the bottom (or on first paint).
+  function dmStickNear() {
+    const w = document.getElementById('dmWrap'); if (!w) return;
+    if (w.scrollHeight - w.scrollTop - w.clientHeight < 160) w.scrollTop = w.scrollHeight;
+  }
   function dmPaintThread() {
     const w = document.getElementById('dmWrap'); if (!w) return;
+    const html = dmBubbles(DMPEER);
+    // Nothing changed: leave the DOM alone, so voice players and playback are not reset.
+    if (w._dmH === html) { dmWatchMedia(); return; }
+    const first = !w._dmH;
     const near = w.scrollHeight - w.scrollTop - w.clientHeight < 80;
-    w.innerHTML = dmBubbles(DMPEER);
-    if (near || !w.dataset.init) { w.scrollTop = w.scrollHeight; w.dataset.init = '1'; }
+    w._dmH = html;
+    w.innerHTML = html;
+    if (first || near) { w.scrollTop = w.scrollHeight; requestAnimationFrame(() => { w.scrollTop = w.scrollHeight; }); }
     dmWatchMedia();
   }
   window.dmRefresh = async () => { await refreshDM(); if (document.getElementById('dmFull')) dmPaintThread(); };
