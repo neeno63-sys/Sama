@@ -1025,11 +1025,16 @@
     const j = cachedLoad(d); if (!j || !j.cabins || !j.cabins.length) return '';
     const name = c => ({ J: 'BC', Y: 'YC', F: 'FC', P: 'PC' })[String(c.cls || '').toUpperCase()] || esc(c.cls || '');
     const tone = pct => pct >= 90 ? '#ff6b6b' : pct >= 60 ? '#ffb347' : '3ddc97';
-    return '<div class="nx-cab" style="display:flex;gap:16px;margin-top:12px">' + j.cabins.map(c => {
-      const cap = c.cap || 0, bk = c.booked || 0, pct = cap ? Math.min(100, Math.round(100 * bk / cap)) : 0, over = cap ? Math.max(0, bk - cap) : 0, col = tone(cap ? 100 * bk / cap : 0);
-      return '<span class="nx-cb" style="flex:1;display:flex;flex-direction:column;gap:6px;font-size:14px;direction:ltr"><span style="display:flex;justify-content:space-between;align-items:baseline"><b style="font-weight:800;font-size:14px;color:#cfe0ff">' + name(c) + '</b><b style="font-weight:900;font-size:16px;color:' + col + '">' + bk + '<small style="opacity:.6;font-weight:700;font-size:13px">/' + cap + '</small>' + (over ? ' <small style="color:#ff6b6b">+' + over + '</small>' : '') + '</b></span><span style="display:block;height:5px;border-radius:5px;background:rgba(255,255,255,.12);overflow:hidden;display:block"><u style="display:block;height:100%;width:' + pct + '%;background:' + col + ';border-radius:4px"></u></span></span>';
-    }).join('') + '</div>';
+    const chip = c => {
+      const cap = c.cap || 0, bk = c.booked || 0, ratio = cap ? 100 * bk / cap : 0, pct = Math.min(100, Math.round(ratio)), over = cap ? Math.max(0, bk - cap) : 0, col = tone(ratio);
+      return '<div style="flex:1;min-width:0;padding:10px 12px;border-radius:14px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);direction:ltr">' +
+        '<div style="display:flex;justify-content:space-between;align-items:center"><span style="font-size:11px;font-weight:700;letter-spacing:.08em;color:#9fb2d4">' + name(c) + '</span><span style="font-size:11px;color:' + col + ';font-weight:700">' + (over ? '+' + over : pct + '%') + '</span></div>' +
+        '<div style="margin-top:4px;font-size:20px;font-weight:800;color:#f5f8ff;line-height:1.1">' + bk + '<span style="font-size:13px;font-weight:600;color:#8ea3c6"> / ' + cap + '</span></div>' +
+        '<div style="margin-top:8px;height:5px;border-radius:5px;background:rgba(255,255,255,.1);overflow:hidden"><div style="height:100%;width:' + pct + '%;background:' + col + ';border-radius:5px"></div></div></div>';
+    };
+    return '<div class="nx-cab" style="display:flex;gap:10px;margin-top:12px">' + j.cabins.map(chip).join('') + '</div>';
   }
+
   function placeNextStrip() {
     document.querySelectorAll('.nx-wrap').forEach(n => n.remove());
     return; // removed: the seat load now sits inside the next-flight card
