@@ -1,0 +1,40 @@
+# Builds an UNSIGNED iOS app (.ipa) on a cloud Mac. Sign it on Windows with Sideloadly using a free Apple ID.
+name: iOS unsigned build
+on:
+  workflow_dispatch: {}
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Build web folder
+        run: node native/build-www.js
+      - name: Install Capacitor
+        working-directory: native
+        run: npm install
+      - name: Create iOS project
+        working-directory: native
+        run: |
+          npx cap add ios
+          npx cap sync ios
+      - name: Install iOS pods
+        working-directory: native/ios/App
+        run: pod install
+      - name: Build app (no signing)
+        working-directory: native/ios/App
+        run: |
+          xcodebuild -workspace App.xcworkspace -scheme App -configuration Release -sdk iphoneos \
+            -derivedDataPath "$GITHUB_WORKSPACE/native/build" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+      - name: Package .ipa
+        working-directory: native/build/Build/Products/Release-iphoneos
+        run: |
+          mkdir -p Payload && cp -R App.app Payload/
+          zip -qr Sama-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Sama-unsigned-ipa
+          path: native/build/Build/Products/Release-iphoneos/Sama-unsigned.ipa

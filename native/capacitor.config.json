@@ -1,0 +1,8 @@
+{
+  "appId": "app.sama.crew",
+  "appName": "Sama",
+  "webDir": "www",
+  "ios": {
+    "contentInset": "never"
+  }
+}

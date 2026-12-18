@@ -832,6 +832,15 @@ const STATIC = { '/': 'index.html', '/index.html': 'index.html', '/sw.js': 'sw.j
 const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', webmanifest: 'application/manifest+json', png: 'image/png', svg: 'image/svg+xml' };
 const server = http.createServer(async (req, res) => {
   res.setHeader('X-Content-Type-Options', 'nosniff'); res.setHeader('Referrer-Policy', 'no-referrer');
+  // The iOS wrapper runs from capacitor://localhost (or http://localhost) and calls this API cross-origin.
+  const origin = String(req.headers.origin || '');
+  if (/^(capacitor:\/\/localhost|ionic:\/\/localhost|http:\/\/localhost(:\d+)?)$/.test(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    res.setHeader('Vary', 'Origin');
+    if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
+  }
   const url = new URL(req.url, 'http://x');
   try {
     if (url.pathname.startsWith('/api/')) return await api(req, res, url);
