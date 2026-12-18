@@ -1641,3 +1641,33 @@
     'html body .nav{transform:translate3d(0,0,0)!important;will-change:transform;backface-visibility:hidden}';
   document.head.appendChild(st);
 })();
+
+/* Visual style switch: 'classic' (default) or 'glass'. Saved on this device only. */
+(() => {
+  const K = 'sama-look';
+  const CSS = 'body.look-glass{background:radial-gradient(circle at 18% 8%,#2b5cff 0,transparent 42%),radial-gradient(circle at 90% 40%,#0f9d7a 0,transparent 38%),#05070d!important}' +
+    'body.look-glass .card,body.look-glass .tile,body.look-glass .block{background:linear-gradient(160deg,rgba(255,255,255,.16),rgba(255,255,255,.05))!important;backdrop-filter:blur(22px) saturate(160%);-webkit-backdrop-filter:blur(22px) saturate(160%);border:1px solid rgba(255,255,255,.18)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 10px 30px rgba(0,0,0,.3)}' +
+    'body.look-glass nav,body.look-glass .tabbar{background:rgba(255,255,255,.08)!important;backdrop-filter:blur(24px) saturate(160%);-webkit-backdrop-filter:blur(24px) saturate(160%);border:1px solid rgba(255,255,255,.18)!important}';
+  const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
+  const apply = () => { if (document.body) document.body.classList.toggle('look-glass', localStorage.getItem(K) === 'glass'); };
+  window.toggleLook = () => { const on = localStorage.getItem(K) !== 'glass'; try { localStorage.setItem(K, on ? 'glass' : 'classic'); } catch (e) {} apply(); if (typeof window.render === 'function') window.render(); };
+  // Add the switch tile to the More page.
+  const prev = window.render;
+  window.render = function () {
+    const r = prev.apply(this, arguments);
+    try {
+      if (typeof tab !== 'undefined' && tab === 'more') {
+        const g = document.querySelector('#main .grid2');
+        if (g && !document.getElementById('looktile')) {
+          const on = localStorage.getItem(K) === 'glass';
+          const d = document.createElement('div'); d.id = 'looktile';
+          d.innerHTML = tile('users', on ? 'Classic style' : 'Glass style', on ? 'Switch back to the current look' : 'Try the glass look', 'toggleLook()');
+          g.prepend(d.firstElementChild);
+        }
+      }
+    } catch (e) {}
+    apply();
+    return r;
+  };
+  apply();
+})();
