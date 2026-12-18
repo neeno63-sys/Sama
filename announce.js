@@ -729,6 +729,24 @@
     return '<div class="fd-logbook fd-band" data-tail="' + esc2(t) + '"><div class="fb-kit-h">Aircraft logbook · ' + esc2(t) + '</div><div class="lb-list"><small class="muted">Loading…</small></div>' +
       '<form class="lb-form" onsubmit="event.preventDefault();lbAdd(this)"><input name="text" maxlength="300" autocomplete="off" placeholder="Write a defect or note"><label class="lb-cam" title="Add photo">📷<input type="file" accept="image/*" capture="environment" hidden onchange="lbPick(this)"></label><button class="btn primary" type="submit">Add</button></form><small class="lb-pick muted"></small></div>';
   };
+  const lbQueue = () => { try { return JSON.parse(localStorage.getItem("sama-lb-queue") || "[]"); } catch (e) { return []; } };
+  const lbQueueSave = q => { try { localStorage.setItem("sama-lb-queue", JSON.stringify(q)); } catch (e) {} };
+  const lbRowsHTML = (ents, tail) => ents.length ? ents.map(e => '<div class="lb-row' + (e.open ? '' : ' lb-closed') + '"><div><small class="muted ltr">' + esc2(new Date(e.t).toLocaleString('en-GB', { timeZone: 'Asia/Riyadh', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })) + '</small>' + (e.open ? ' <small class="muted ltr">PRN ' + esc2(e.prn || '—') + '</small>' : '') + '<div>' + esc2(e.text || '') + '</div>' + (e.img ? '<img class="lb-img" alt="" data-id="' + esc2(e.id) + '" data-tail="' + esc2(tail) + '">' : '') + '</div>' + (e.open ? '<button class="btn lb-done" data-id="' + esc2(e.id) + '" onclick="lbClose(this)">Resolved</button>' : '<small class="muted">Resolved</small>') + (e.canDel ? ' <button class="btn lb-done" data-id="' + esc2(e.id) + '" onclick="lbDelete(this)">Delete</button>' : '') + '</div>').join("") : "<small class=\"muted\">No entries yet.</small>";
+  const lbPendHTML = tail => lbQueue().filter(q => q.tail === tail).map(q => "<div class=\"lb-row lb-pend\"><div><small class=\"muted ltr\">Waiting to send</small><div>" + esc2(q.text || "(photo)") + "</div></div></div>").join("");
+  window.lbFlush = async function () {
+    if (!(window.P && P.token) || !navigator.onLine) return;
+    let q = lbQueue(), sent = 0;
+    while (q.length) {
+      const x = q[0];
+      try {
+        const r = await fetch("/api/logbook", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + P.token }, body: JSON.stringify({ tail: x.tail, text: x.text, img: x.img, prn: x.prn }) });
+        if (!r.ok) break;
+      } catch (e) { break; }
+      q.shift(); lbQueueSave(q); sent++;
+    }
+    if (sent) document.querySelectorAll(".fd-logbook").forEach(b => loadLogbook(b));
+  };
+  window.addEventListener("online", () => { lbFlush(); });
   window.loadLogbook = async function (box) {
     if (!box) return;
     const list = box.querySelector('.lb-list');
@@ -736,14 +754,15 @@
     try {
       const r = await fetch('/api/logbook?tail=' + encodeURIComponent(box.dataset.tail), { headers: { Authorization: 'Bearer ' + P.token } });
       const j = await r.json();
-      list.innerHTML = (j.entries || []).length ? j.entries.map(e => '<div class="lb-row' + (e.open ? '' : ' lb-closed') + '"><div><small class="muted ltr">' + esc2(new Date(e.t).toLocaleString('en-GB', { timeZone: 'Asia/Riyadh', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })) + '</small>' + (e.open ? ' <small class="muted ltr">PRN ' + esc2(e.prn || '—') + '</small>' : '') + '<div>' + esc2(e.text || '') + '</div>' + (e.img ? '<img class="lb-img" alt="" data-id="' + esc2(e.id) + '" data-tail="' + esc2(box.dataset.tail) + '">' : '') + '</div>' + (e.open ? '<button class="btn lb-done" data-id="' + esc2(e.id) + '" onclick="lbClose(this)">Resolved</button>' : '<small class="muted">Resolved</small>') + (e.canDel ? ' <button class="btn lb-done" data-id="' + esc2(e.id) + '" onclick="lbDelete(this)">Delete</button>' : '') + '</div>').join('') : '<small class="muted">No entries yet.</small>';
+      const ents = j.entries || []; try { localStorage.setItem('sama-lb-' + box.dataset.tail, JSON.stringify(ents)); } catch (e) {}
+      list.innerHTML = lbPendHTML(box.dataset.tail) + lbRowsHTML(ents, box.dataset.tail); lbFlush();
       list.querySelectorAll('img.lb-img').forEach(async im => {
         try {
           const ir = await fetch('/api/logbook/img?tail=' + encodeURIComponent(im.dataset.tail) + '&id=' + encodeURIComponent(im.dataset.id), { headers: { Authorization: 'Bearer ' + P.token } });
           if (ir.ok) im.src = URL.createObjectURL(await ir.blob()); else im.remove();
         } catch (e) { im.remove(); }
       });
-    } catch (e) { list.innerHTML = '<small class="muted">Could not load the logbook.</small>'; }
+    } catch (e) { let c = []; try { c = JSON.parse(localStorage.getItem('sama-lb-' + box.dataset.tail) || '[]'); } catch (_) {} list.innerHTML = lbPendHTML(box.dataset.tail) + (c.length ? '<small class="muted">Offline: saved copy</small>' : '') + lbRowsHTML(c, box.dataset.tail); }
   };
   window.lbPick = function (input) {
     const form = input.closest('form'), box = input.closest('.fd-logbook'), hint = box.querySelector('.lb-pick');
@@ -768,7 +787,7 @@
     try {
       const r = await fetch('/api/logbook', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + P.token }, body: JSON.stringify({ tail: box.dataset.tail, text, img, prn: window.myPrn ? window.myPrn() : '' }) });
       if (r.ok) { form.reset(); delete form.dataset.img; box.querySelector('.lb-pick').textContent = ''; loadLogbook(box); } else toast('Not saved');
-    } catch (e) { toast('Not saved'); }
+    } catch (e) { const q = lbQueue(); q.push({ tail: box.dataset.tail, text, img, prn: window.myPrn ? window.myPrn() : '', t: Date.now() }); lbQueueSave(q); form.reset(); delete form.dataset.img; box.querySelector('.lb-pick').textContent = ''; loadLogbook(box); toast('Saved on device, will send when online'); }
   };
   window.lbClose = async function (btn) {
     const box = btn.closest('.fd-logbook');
