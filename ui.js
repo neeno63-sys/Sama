@@ -1648,10 +1648,10 @@
   document.head.appendChild(st);
 })();
 
-/* Roster: a soft red circle behind today's date. */
+/* Roster: a soft red circle around today's cell. */
 (function () {
   const st = document.createElement('style');
-  st.textContent = '.cd.td b{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:rgba(255,70,70,.22);box-shadow:0 0 0 1px rgba(255,90,90,.35)}';
+  st.textContent = '.cd.td{border-radius:50%!important;background:rgba(255,70,70,.16)!important;box-shadow:0 0 0 1px rgba(255,90,90,.45)!important}';
   document.head.appendChild(st);
 })();
 
