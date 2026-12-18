@@ -555,6 +555,8 @@
     const el = document.getElementById('dmFull'); if (el) el.remove();
     document.body.classList.remove('dm-open');
     paintBadge(); mountLive();
+    // Leaving the chat returns to the Crew tab, not to Home.
+    if (typeof window.go === 'function') window.go('crew');
   };
   window.dmOpen = async peer => {
     DMPEER = peer; DMPEND = [];
@@ -589,14 +591,19 @@
       wrapEl.addEventListener('pointerdown', dropKb);
       wrapEl.addEventListener('touchstart', dropKb, { passive: true });
       // The + and photo buttons keep the keyboard where it is.
-      ['dmPlus', 'dmPhoto'].forEach(id => {
+      ['dmPlus', 'dmPhoto', 'dmMic', 'dmSendBtn'].forEach(id => {
         const b = document.getElementById(id);
         if (b) b.addEventListener('pointerdown', e => e.preventDefault());
       });
+      // The whole composer bar keeps the keyboard, except the text field itself.
+      const bar = el.querySelector('.dm-bar');
+      if (bar) bar.addEventListener('pointerdown', e => { if (!(e.target.closest && e.target.closest('#dmReply'))) e.preventDefault(); });
       wrapEl.addEventListener('click', e => { const im = e.target.closest && e.target.closest('.dm-img'); if (im) dmView(im.src); });
       el.addEventListener('touchstart', e => { el._sx = e.touches[0].clientX; el._sy = e.touches[0].clientY; }, { passive: true });
       el.addEventListener('touchend', e => {
         const x = e.changedTouches[0].clientX, y = e.changedTouches[0].clientY;
+        // A swipe that starts at the left edge belongs to the chat: stop it here so the app-wide back gesture does not also run.
+        if (el._sx <= 28) e.stopPropagation();
         if (el._sx <= 28 && x - el._sx > 90 && Math.abs(y - el._sy) < 60) window.dmClose();
       }, { passive: true });
       const ta = document.getElementById('dmReply');
