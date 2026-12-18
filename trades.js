@@ -26,7 +26,9 @@
   document.head.appendChild(st);
 
   let LIST = [], MYRANK = '';
-  const rosterMatch = (dt, fn) => (window.S && S.duties ? S.duties : []).filter(d => d.date === dt && (norm(d.no) === fn || norm(d.no) === fn.replace(/^[A-Z]{2}/, '')));
+  // The app state is a top-level `let S` in index.html, so it is not on window.
+  const dutiesList = () => { try { return (typeof S !== 'undefined' && S && Array.isArray(S.duties)) ? S.duties : []; } catch (e) { return []; } };
+  const rosterMatch = (dt, fn) => dutiesList().filter(d => d.date === dt && (norm(d.no) === fn || norm(d.no) === fn.replace(/^[A-Z]{2}/, '')));
 
   function legText(dt, fn, from, to) { return `<b>${esc(fn)}</b> · ${esc(dt)}${from ? ' · ' + esc(from) + '→' + esc(to) : ''}`; }
 
@@ -57,7 +59,7 @@
   }
 
   // Upcoming flights from the user's own roster, to pick instead of typing.
-  const upcomingDuties = today => (window.S && S.duties ? S.duties : [])
+  const upcomingDuties = today => dutiesList()
     .filter(d => d.no && d.date >= today && d.origin && d.dest)
     .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
   window.trPick = sel => {
