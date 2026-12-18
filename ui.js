@@ -1343,13 +1343,16 @@
       return tile('wg-pray', I.moon, np.dayAfter ? 'الفجر بكرة' : 'الصلاة الجاية', np.ar + ' · ' + np.time, 'القبلة ' + Math.round(q) + '°', 'openPrayerDetail()', needleSvg(q));
     } catch (e) { return tile('wg-pray', I.moon, 'الصلاة', 'تعذّر التحميل', 'تحقق من الاتصال', 'openPrayerDetail()', ''); }
   }
+  // Currency code → country (for flags). EUR shows the EU flag.
+  const CUR_CC = { AED:'AE',AFN:'AF',AZN:'AZ',BAM:'BA',BDT:'BD',BHD:'BH',CAD:'CA',CHF:'CH',CNY:'CN',DZD:'DZ',EGP:'EG',ETB:'ET',EUR:'EU',GBP:'GB',GEL:'GE',IDR:'ID',INR:'IN',JOD:'JO',JPY:'JP',KES:'KE',KRW:'KR',KWD:'KW',KZT:'KZ',LBP:'LB',LKR:'LK',MAD:'MA',MVR:'MV',MYR:'MY',NGN:'NG',NPR:'NP',OMR:'OM',PHP:'PH',PKR:'PK',QAR:'QA',SAR:'SA',SDG:'SD',SGD:'SG',THB:'TH',TND:'TN',TRY:'TR',USD:'US',UZS:'UZ',XOF:'SN',ZAR:'ZA' };
+  const flagOf = c => { const cc = CUR_CC[c]; if (!cc) return '🏳️'; return String.fromCodePoint(...[...cc].map(ch => 0x1F1E6 + ch.charCodeAt(0) - 65)); };
   async function currencyTile() {
     try {
       const st = targetStation(), stn = (window.STN || {})[st] || [];
       const cur = stn[2];
       if (!cur || st === 'JED' || cur === KSA_CUR) return '';
       const rates = await getRates(), rate = rates[cur];
-      return tile('wg-cur', I.exchange, stn[0] || st, '1 SAR = ' + (rate ? rate.toFixed(2) : '—'), cur + ' · اضغط للتحويل', 'openCurrencyDetail()', '');
+      return tile('wg-cur', I.exchange, stn[0] || st, '1 SAR = ' + (rate ? rate.toFixed(2) : '—') + ' ' + cur, flagOf('SAR') + ' → ' + flagOf(cur) + ' · اضغط للتحويل', 'openCurrencyDetail()', '');
     } catch (e) { return tile('wg-cur', I.exchange, 'العملة', 'تعذّر التحميل', 'تحقق من الاتصال', 'openCurrencyDetail()', ''); }
   }
 
@@ -1376,20 +1379,34 @@
     if (!cur || cur === KSA_CUR) return modal('العملة', '<div class="notice">لا يحتاج تحويل في هذه المحطة.</div>');
     try {
       const rates = await getRates(), rate = rates[cur];
-      modal('تحويل العملة',
-        '<div class="wg-detail">' +
-          '<div class="wg-next"><small class="wg-label">' + (stn[0] || st) + '</small><b>SAR → ' + cur + '</b></div>' +
-          '<div class="wg-chips">' + [100, 500, 1000].map(v => '<button class="wg-chip" data-v="' + v + '">' + v + ' SAR</button>').join('') + '</div>' +
-          '<label class="wg-input"><input id="wgSar" type="number" inputmode="decimal" value="100" min="0"><span>SAR</span></label>' +
-          '<div class="wg-out"><span>=</span><b id="wgOut">' + (100 * rate).toFixed(2) + '</b><span>' + cur + '</span></div>' +
-          '<small class="muted">أسعار من open.er-api.com. مرجع تقريبي وليست أسعار البنك.</small>' +
-        '</div>');
-      setTimeout(() => {
-        const el = document.getElementById('wgSar'), out = document.getElementById('wgOut');
-        const calc = () => { if (out) out.textContent = ((+el.value || 0) * rate).toFixed(2); };
-        if (el) el.oninput = calc;
-        document.querySelectorAll('.wg-chip').forEach(b => b.onclick = () => { el.value = b.dataset.v; calc(); });
-      }, 0);
+      if (!rate) throw new Error('no rate');
+      // rev false: SAR → cur. rev true: cur → SAR. Swap keeps the same amount of money, just flips the direction.
+      const s = { rev: false, amt: 100, turn: 0 };
+      const outOf = () => (s.rev ? s.amt / rate : s.amt * rate);
+      const paint = () => {
+        const body = document.getElementById('wgFxBody'); if (!body) return;
+        const from = s.rev ? cur : 'SAR', to = s.rev ? 'SAR' : cur;
+        const unit = s.rev ? 1 / rate : rate;
+        body.innerHTML =
+          '<div class="wg-next"><small class="wg-label">' + esc(stn[0] || st) + '</small></div>' +
+          '<div class="wg-pair">' +
+            '<div class="wg-cc"><span class="wg-flag">' + flagOf(from) + '</span><small>' + from + '</small></div>' +
+            '<button class="wg-swap" id="wgSwap" aria-label="عكس التحويل" style="transform:rotate(' + s.turn + 'deg)">⇄</button>' +
+            '<div class="wg-cc"><span class="wg-flag">' + flagOf(to) + '</span><small>' + to + '</small></div>' +
+          '</div>' +
+          '<div class="wg-chips">' + [100, 500, 1000].map(v => '<button class="wg-chip" data-v="' + v + '">' + v + ' ' + from + '</button>').join('') + '</div>' +
+          '<label class="wg-input"><input id="wgAmt" type="number" inputmode="decimal" min="0" value="' + s.amt + '"><span>' + from + '</span></label>' +
+          '<div class="wg-out"><span>=</span><b id="wgOut">' + outOf().toFixed(2) + '</b><span>' + to + '</span></div>' +
+          '<small class="muted">1 ' + from + ' = ' + unit.toFixed(2) + ' ' + to + ' · أسعار من open.er-api.com. مرجع تقريبي وليست أسعار البنك.</small>';
+        const el = document.getElementById('wgAmt');
+        el.oninput = () => { s.amt = +el.value || 0; document.getElementById('wgOut').textContent = outOf().toFixed(2); };
+        body.querySelectorAll('.wg-chip').forEach(b => b.onclick = () => { s.amt = +b.dataset.v; paint(); });
+        document.getElementById('wgSwap').onclick = () => {
+          s.amt = Math.round(outOf() * 100) / 100; s.rev = !s.rev; s.turn += 180; paint();
+        };
+      };
+      modal('تحويل العملة', '<div class="wg-detail" id="wgFxBody"></div>');
+      setTimeout(paint, 0);
     } catch (e) { modal('تحويل العملة', '<div class="notice">تعذّر تحميل أسعار الصرف.</div>'); }
   };
 
@@ -1414,12 +1431,18 @@
   const st = document.createElement('style');
   st.textContent =
     '.wg-wrap{margin:12px 0 6px}.wg-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.wg-grid.wg-one{grid-template-columns:1fr}' +
-    '.wg-tile{position:relative;min-width:0;min-height:96px;display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-end;gap:1px;padding:10px 12px 11px;border-radius:18px;border:1px solid rgba(255,255,255,.1);background:linear-gradient(160deg,#17264a 0%,#0b1426 100%);box-shadow:0 8px 20px rgba(0,0,0,.3),inset 0 1px 0 rgba(255,255,255,.06);color:inherit;font:inherit;text-align:start;cursor:pointer;overflow:hidden}' +
+    '.wg-tile{position:relative;min-width:0;min-height:120px;transition:transform .15s ease,box-shadow .2s ease;display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-end;gap:1px;padding:10px 12px 11px;border-radius:18px;border:1px solid rgba(255,255,255,.1);background:linear-gradient(160deg,#17264a 0%,#0b1426 100%);box-shadow:0 8px 20px rgba(0,0,0,.3),inset 0 1px 0 rgba(255,255,255,.06);color:inherit;font:inherit;text-align:start;cursor:pointer;overflow:hidden}' +
     '.wg-tile:active{transform:scale(.98)}' +
-    '.wg-badge{position:absolute;top:10px;inset-inline-start:10px;width:26px;height:26px;border-radius:9px;display:flex;align-items:center;justify-content:center}.wg-badge svg{width:15px;height:15px}' +
+    '.wg-badge{position:absolute;top:10px;inset-inline-start:10px;width:42px;height:42px;border-radius:14px;display:flex;align-items:center;justify-content:center}.wg-badge svg{width:24px;height:24px}' +
+    '.wg-tile:hover{box-shadow:0 12px 26px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.08)}' +
+    '.wg-pair{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 12px;border-radius:18px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08)}' +
+    '.wg-cc{display:flex;flex-direction:column;align-items:center;gap:4px;flex:1;min-width:0}.wg-cc small{font-weight:800;letter-spacing:.08em;color:#dfe9ff;font-size:13px}' +
+    '.wg-flag{font-size:44px;line-height:1;font-family:"Apple Color Emoji","Segoe UI Emoji",sans-serif}' +
+    '.wg-swap{width:54px;height:54px;flex:0 0 54px;border:0!important;border-radius:50%!important;background:linear-gradient(135deg,#3ddc97,#2a9d78)!important;color:#06121f!important;font-size:24px;font-weight:800;cursor:pointer;box-shadow:0 8px 18px rgba(61,220,151,.3)!important;transition:transform .45s cubic-bezier(.3,1.4,.5,1)}.wg-swap:active{filter:brightness(.92)}' +
+    '.wg-chip{background:rgba(255,255,255,.06)!important;border-radius:12px!important;color:#dfe9ff!important;font-weight:700}' +
     '.wg-pray .wg-badge{background:rgba(255,200,87,.16);color:#ffc857}.wg-cur .wg-badge{background:rgba(61,220,151,.16);color:#3ddc97}' +
     '.wg-label{font-size:10px;letter-spacing:.04em;color:#9fb2d4;margin-top:22px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}.wg-big{font-size:15px;font-weight:800;direction:ltr;color:#f5f8ff;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}.wg-sub{font-size:10px;color:#8ea3c6;direction:ltr;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}' +
-    '.wg-compass{position:absolute;inset-inline-end:6px;top:6px;width:44px;height:44px;opacity:.95}.wg-ring{fill:rgba(255,255,255,.03);stroke:rgba(255,255,255,.18);stroke-width:1.5}.wg-n{font-size:7px;fill:#9fb2d4;text-anchor:middle;font-weight:700}' +
+    '.wg-compass{position:absolute;inset-inline-end:4px;top:2px;width:66px;height:66px;opacity:.95}.wg-ring{fill:rgba(255,255,255,.03);stroke:rgba(255,255,255,.18);stroke-width:1.5}.wg-n{font-size:7px;fill:#9fb2d4;text-anchor:middle;font-weight:700}' +
     '.wg-needle{transition:transform .25s ease-out}.wg-arrow{fill:#ffc857}.wg-hub{fill:#0b1426;stroke:#ffc857;stroke-width:1}' +
     '.wg-busy{opacity:.35}.wg-detail{display:flex;flex-direction:column;gap:12px}' +
     '.wg-hero{display:flex;align-items:center;gap:14px}.wg-compass-lg{position:static;width:110px;height:110px}' +
