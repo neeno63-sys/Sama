@@ -85,7 +85,7 @@
     '.an-facts{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px;margin:6px 0 10px}.an-facts div{display:grid;gap:1px}' +
     '.an-list details{border-top:1px solid rgba(255,255,255,.07);padding:8px 0}.an-list summary{cursor:pointer;list-style:none;display:grid;gap:2px}' +
     '.an-list summary::-webkit-details-marker{display:none}.an-ar{direction:rtl;text-align:right;color:var(--muted);font-size:13px}' +
-    '.an-tag{font-size:11px;color:#8e8e98}.an-tag.an-cc,.an-dest summary .an-tag.an-cc{color:#f2b84b!important;font-weight:700}.an-txt{font-size:14px;line-height:1.5;margin-top:6px}.an-h{font-size:12px;letter-spacing:1.5px;color:#8e8e98;margin:14px 0 2px}' +
+    '.an-tag{font-size:11px;color:#8e8e98}.an-tag.an-cc,.an-dest summary .an-tag.an-cc{color:#5aa9ff!important;font-weight:700}.an-chip2.an-cc{border-color:#5aa9ff!important;box-shadow:inset 3px 0 0 #5aa9ff!important}.an-chip2.an-cc small{color:#5aa9ff!important}.an-txt{font-size:14px;line-height:1.5;margin-top:6px}.an-h{font-size:12px;letter-spacing:1.5px;color:#8e8e98;margin:14px 0 2px}' +
     '.an-bar{display:flex;justify-content:flex-end;margin:0 0 10px}.an-mini{padding:4px 10px!important;font-size:12px!important;opacity:.9}' +
     '.an-note{color:#8fa3c2;font-size:13px}.an-ar-body p,.an-txt p{margin:0 0 8px}.an-ar-body{direction:rtl;text-align:right;font-size:15px;line-height:1.9;margin-top:10px;padding-top:10px;border-top:1px solid rgba(255,255,255,.08);color:#dfe7f3}' +
     '.an-dest summary{display:block;line-height:1.4}.an-dest summary>b{display:block;font-size:16px;font-weight:700;color:#f2f6fc}.an-dest summary .an-ar{display:block;direction:rtl;text-align:right;font-size:15px;margin-top:4px;color:#b9c8dd}.an-dest summary .an-tag{display:block;margin-top:6px;font-size:12px;color:#8fa3c2}.an-dest .an-txt{font-size:14px;line-height:1.5;margin-top:8px}' +
@@ -655,7 +655,7 @@
     (window.ANN_SECTIONS || []).forEach(sec => sec[1].forEach(it => { if (want(it)) items.push({ sec: sec[0], it }); }));
     if (!items.length) return '';
     return '<details class="fd-band"><summary><span>Destination announcements</span><small>' + items.length + '</small></summary>' +
-      '<div class="an-chips2">' + items.map((x, i) => '<button class="an-chip2" onclick="inlineToggle(\'ann-' + i + '\')">' + esc2(x.it.en) + (x.it.when ? '<small>' + whenHL(x.it.when) + '</small>' : '') + '</button>' +
+      '<div class="an-chips2">' + items.map((x, i) => '<button class="an-chip2' + (x.it.t === 'CC' ? ' an-cc' : '') + '" onclick="inlineToggle(\'ann-' + i + '\')">' + esc2(x.it.en) + (x.it.when ? '<small>' + whenHL(x.it.when) + '</small>' : '') + '</button>' +
         '<div class="hot-more" id="ann-' + i + '" hidden><div class="an-txt">' + (x.it.note ? esc2(fillAnn(x.it.note, d, false)) : '<span class="muted">—</span>') + '</div>' + (x.it.ar ? '<div class="an-ar" dir="rtl" style="margin-top:8px;font-size:15px">' + esc2(x.it.ar) + '</div>' : '') + (x.it.at ? '<div class="an-ar-body" dir="rtl">' + esc2(fillAnn(x.it.at, d, true)) + '</div>' : '') + '</div>').join('') + '</div></details>';
   };
   window.destAnnOpen = function (i) {
