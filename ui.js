@@ -978,7 +978,7 @@
   window.nextCard = function (d) {
     const lv = layoverNow(); let h = '';
     if (lv) { const i = STN[lv.at] || [lv.at]; h = '<button class="card lay-now" onclick="openStation(\'' + lv.at + '\')">' + ic('bed', 20) + '<div><b>' + T('On layover in ', 'مبيت في ') + esc(i[0]) + ' · ' + esc(lv.at) + '</b><small>' + dur(lv.until - Date.now()) + T(' until report', ' حتى التحضير') + ' · ' + esc(lv.next.no) + ' ' + T('report ', 'التحضير ') + esc(lv.next.report) + ' LT · 🕐 ' + hhmm(Date.now(), tz(lv.at)) + '</small></div></button>'; }
-    return h + _nextCard(d) + '<div class="wg-slot"></div>';
+    return h + _nextCard(d) + '<div class="wg-slot"><div class="wg-grid"><div class="wg-tile wg-busy"><small class="wg-label">الصلاة</small></div><div class="wg-tile wg-busy"><small class="wg-label">العملة</small></div></div></div>';
   };
 
   /* ================= Calendar subscription (auto-updating) ================= */
