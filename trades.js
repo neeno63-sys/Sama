@@ -264,6 +264,15 @@
   const dmUnread = () => DMS.filter(m => !m.mine && !m.readAt).length;
   async function refreshDM() { try { DMS = (await api('/api/dm')).messages; } catch (e) {} }
 
+  // Contact names: the first name comes from their messages; a name typed for a new chat is kept on this device only.
+  const NMK = 'sama-dm-names';
+  const dmNames = () => { try { return JSON.parse(localStorage.getItem(NMK) || '{}'); } catch (e) { return {}; } };
+  const dmSaveName = (p, n) => { try { const o = dmNames(); o[p] = n; localStorage.setItem(NMK, JSON.stringify(o)); } catch (e) {} };
+  const dmDisplay = peer => {
+    const m = DMS.filter(x => x.peer === peer && x.peerName).pop();
+    if (m) { const f = String(m.peerName).trim().split(/\s+/)[0]; if (f && f !== dmNames()[peer]) dmSaveName(peer, f); if (f) return f; }
+    return dmNames()[peer] || ('PRN ' + peer);
+  };
   function dmListHTML() {
     const threads = dmThreads().map(th => {
       const n = th.ms.filter(m => !m.mine && !m.readAt).length;
@@ -272,7 +281,7 @@
       return `<div class="wa-row" onclick="dmOpen('${th.peer}')" role="button" tabindex="0">
         <div class="wa-av">${IC.user}</div>
         <div class="wa-main">
-          <div class="wa-top"><span class="wa-name">PRN ${esc(th.peer)}</span><span class="wa-time${n ? ' new' : ''}">${tm}</span></div>
+          <div class="wa-top"><span class="wa-name">${esc(dmDisplay(th.peer))}</span><span class="wa-time${n ? ' new' : ''}">${tm}</span></div>
           <div class="wa-bot"><span class="wa-prev">${th.last.mine ? T('You: ', 'أنت: ') : ''}${last}</span>${n ? `<span class="wa-badge">${n}</span>` : ''}</div>
         </div></div>`;
     }).join('');
@@ -282,11 +291,14 @@
   }
   window.dmNew = () => modal(T('New message', 'رسالة جديدة'),
     `<div class="tr-form"><label>PRN<input id="dmTo" inputmode="numeric" maxlength="9" placeholder="PRN"></label>
+     <label>${T('First name (optional, only on this device)', 'الاسم الأول (اختياري، يحفظ بهالجهاز فقط)')}<input id="dmName" maxlength="30"></label>
      <label>${T('Message', 'الرسالة')}<textarea id="dmTxt" rows="3" maxlength="300"></textarea></label>
      <div class="tr-acts"><button onclick="dmSendNew()">${T('Send', 'إرسال')}</button></div></div>`);
   window.dmSendNew = async () => {
     const to = dmv('dmTo').replace(/\D/g, ''), text = dmv('dmTxt').trim();
     if (!/^\d{5,9}$/.test(to) || !text) { alert(T('Check the PRN and message', 'تأكد من الـ PRN والرسالة')); return; }
+    const nm = dmv('dmName').trim().split(/\s+/)[0];
+    if (nm) dmSaveName(to, nm);
     try { await api('/api/dm/send', { to, text }); await window.dmOpen(to); } catch (e) { alert(e.message); }
   };
 
@@ -517,9 +529,10 @@
       ta.addEventListener('focus', () => setTimeout(() => dmFit(), 60));
     }
     dmRecUI(!!DMREC);
-    document.getElementById('dmTitle').textContent = 'PRN ' + peer;
+    document.getElementById('dmTitle').textContent = dmDisplay(peer);
     dmPendHTMLUpdate();
     await refreshDM();
+    document.getElementById('dmTitle').textContent = dmDisplay(peer);
     dmPaintThread();
     try { await api('/api/dm/read', { peer }); await refreshDM(); dmPaintThread(); paintBadge(); } catch (e) {}
   };
