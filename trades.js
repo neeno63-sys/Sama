@@ -230,6 +230,8 @@
     'html body .dm-ic.rec{background:linear-gradient(135deg,#ff6b6b,#d63b3b)!important;color:#fff!important;box-shadow:0 0 0 6px rgba(255,80,80,.18)!important}' +
     '.dm-pend{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:6px;font-size:12px}.dm-pend span{padding:3px 9px;border-radius:999px;background:#ffffff14}' +
     'html body.dm-open nav,html body.dm-open .tabbar{display:none!important}' +
+    '.dm-full .dm-bar{position:fixed!important;left:0;right:0;bottom:0;z-index:3}' +
+    '.dm-full .dm-wrap{padding-bottom:96px}' +
     '.dm-full.dm-kb .dm-bar{padding-bottom:8px!important}' +
     'html body .chips .chip{flex:1;text-align:center;padding:13px 18px!important;font-size:16px!important;font-weight:700!important;border-radius:999px!important}' +
     '.wa-head{display:flex;align-items:center;justify-content:space-between;padding:4px 2px 10px}' +
@@ -477,11 +479,10 @@
   }
   window.dmRefresh = async () => { await refreshDM(); if (document.getElementById('dmFull')) dmPaintThread(); };
   // Fit the chat to the visible area, so the composer sits on the keyboard and no gap is left.
+  // The composer is fixed to the bottom, so iOS keeps it right above the keyboard. Only the thread is scrolled here.
   function dmFit() {
     const el = document.getElementById('dmFull'); if (!el) return;
-    const vv = window.visualViewport;
-    el.style.top = (vv ? vv.offsetTop : 0) + 'px';
-    el.style.height = (vv ? vv.height : window.innerHeight) + 'px';
+    el.style.top = ''; el.style.height = '';
     const w = document.getElementById('dmWrap'); if (w) w.scrollTop = w.scrollHeight;
   }
   if (window.visualViewport) { window.visualViewport.addEventListener('resize', dmFit); window.visualViewport.addEventListener('scroll', dmFit); }
