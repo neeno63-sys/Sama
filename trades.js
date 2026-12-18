@@ -117,6 +117,53 @@
     try { await api('/api/trades/close', { id }); trList(); } catch (e) { alert(e.message); }
   };
 
+  // Message icon in the header, next to the roster-changes bell: replies on the trades you posted or joined.
+  const SEEN_KEY = 'sama-trade-seen';
+  const seenMap = () => { try { return JSON.parse(localStorage.getItem(SEEN_KEY) || '{}'); } catch (e) { return {}; } };
+  const involved = t => t.mine || t.msgs.some(m => m.mine);
+  const unreadOf = t => { const seen = seenMap()[t.id] || 0; return t.msgs.filter(m => !m.mine && m.t > seen).length; };
+  function paintBadge() {
+    const b = document.getElementById('tmsgbadge'); if (!b) return;
+    const n = LIST.filter(involved).reduce((s, t) => s + unreadOf(t), 0);
+    b.textContent = n > 9 ? '9+' : String(n); b.hidden = !n;
+  }
+  async function refreshBadge() {
+    if (!(window.P && P.token)) return;
+    try { LIST = (await api('/api/trades')).trades; paintBadge(); } catch (e) {}
+  }
+  window.openInbox = async () => {
+    await refreshBadge();
+    const rows = LIST.filter(involved).map(t => {
+      const last = t.msgs[t.msgs.length - 1];
+      const n = unreadOf(t);
+      return `<div class="tr-card" onclick="trOpenFromInbox('${t.id}')" role="button" tabindex="0">
+        <div class="tr-leg"><b>${esc(t.give.fn)}</b> · ${esc(t.give.dt)}${n ? ` <span class="tr-no">(${n})</span>` : ''}</div>
+        <div class="tr-note">${last ? esc(last.name) + ': ' + esc(last.text) : T('No replies yet', 'ما فيه ردود بعد')}</div></div>`;
+    }).join('');
+    modal(T('Messages', 'الرسائل'), `<p class="muted small">${T('Replies on the trade requests you posted or joined.', 'ردود على طلبات التبديل اللي نشرتها أو شاركت فيها.')}</p>${rows || `<p class="muted small">${T('No conversations yet.', 'ما فيه محادثات بعد.')}</p>`}
+      <div class="tr-acts"><button onclick="openAlerts()">${T('Roster changes', 'تغييرات الجدول')}</button></div>`);
+  };
+  window.trOpenFromInbox = async id => {
+    const s = seenMap(); s[id] = Date.now(); localStorage.setItem(SEEN_KEY, JSON.stringify(s));
+    await trList();
+    trThread(id);
+    paintBadge();
+  };
+  function addMessageIcon() {
+    const bell = document.getElementById('bell');
+    if (!bell || document.getElementById('tmsg')) return;
+    const btn = document.createElement('button');
+    btn.className = 'iconbtn'; btn.id = 'tmsg';
+    btn.setAttribute('aria-label', T('Messages', 'الرسائل'));
+    btn.style.position = 'relative';
+    btn.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg><span id="tmsgbadge" hidden style="position:absolute;top:-3px;right:-3px;min-width:16px;height:16px;border-radius:8px;background:#ff5d5d;color:#fff;font-size:10px;line-height:16px;text-align:center;padding:0 4px"></span>';
+    btn.onclick = window.openInbox;
+    bell.parentNode.insertBefore(btn, bell);
+    refreshBadge();
+    setInterval(() => { if (!document.hidden) refreshBadge(); }, 120000);
+  }
+  addMessageIcon();
+
   // Tile under the More tab, next to the stations tile.
   function addTile() {
     if (typeof tab === 'undefined' || tab !== 'more' || document.getElementById('tradestile')) return;
