@@ -1609,3 +1609,25 @@
   // The first render can run before this file loads, so draw the row once now when on home
   if (document.getElementById('main') && typeof tab !== 'undefined' && tab === 'home') window.placeWidgetsRow();
 })();
+
+/* Swipe left or right on a page to move between the bottom-bar tabs (edge swipe stays for going back). */
+(() => {
+  const order = () => Array.from(document.querySelectorAll('#nav button')).map(b => ((b.getAttribute('onclick') || '').match(/go\('(\w+)'\)/) || [])[1]).filter(Boolean);
+  let sx = 0, sy = 0, st = 0, on = false;
+  const skip = t => !!(t && t.closest && t.closest('.dm-full, .dm-viewer, .tp-sheet, dialog, input, textarea, select, [data-noswipe]'));
+  const scrollsX = t => { for (let n = t; n && n !== document.body; n = n.parentElement) { if (n.scrollWidth > n.clientWidth + 4) { const ov = getComputedStyle(n).overflowX; if (ov === 'auto' || ov === 'scroll') return true; } } return false; };
+  document.addEventListener('touchstart', e => {
+    const t = e.touches[0]; sx = t.clientX; sy = t.clientY; st = Date.now();
+    on = e.touches.length === 1 && t.clientX >= 28 && !skip(e.target) && !scrollsX(e.target) && !document.getElementById('dmFull');
+  }, { passive: true });
+  document.addEventListener('touchend', e => {
+    if (!on) return; on = false;
+    const t = e.changedTouches[0], dx = t.clientX - sx, dy = Math.abs(t.clientY - sy);
+    if (Math.abs(dx) < 70 || dy > 50 || Date.now() - st > 800) return;
+    const tabs = order(), i = tabs.indexOf(tab);
+    if (i < 0) return;
+    const j = dx < 0 ? i + 1 : i - 1; // swipe left goes to the next tab, swipe right to the previous one
+    if (j < 0 || j >= tabs.length) return;
+    window.go(tabs[j]);
+  }, { passive: true });
+})();
