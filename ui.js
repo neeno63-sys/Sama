@@ -563,10 +563,14 @@
   const riyadhToday = () => new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);
   const lineOf = p => [p.rank, p.name, p.id ? 'ID ' + p.id : '', p.sen ? 'SNO ' + p.sen : '', p.hire ? 'HIRE ' + p.hire : '', p.act ? 'ACT ' + p.act : '', p.ci ? 'CI' : ''].filter(Boolean).join(' · ');
   window.crew = function () {
-    return '<div class="card stack"><h3>Search crew or flight</h3>' +
+    // Keep the page title first, then the search card, then the Swap/Messages chips and list.
+    const base = _crewTab ? _crewTab() : '';
+    const card = '<div class="card stack"><h3>Search crew or flight</h3>' +
       '<input id="csq" placeholder="Flight number (e.g. 1037) or crew name from your flights" autocomplete="off" style="width:100%" onkeydown="if(event.key===\'Enter\')runCrewSearch()">' +
       '<div class="row" style="gap:8px"><input id="csd" type="date" value="' + riyadhToday() + '" style="flex:1"><button class="btn primary" onclick="runCrewSearch()">Search</button></div>' +
-      '<div id="csres" class="stack"></div></div>' + (_crewTab ? _crewTab() : '');
+      '<div id="csres" class="stack"></div></div>';
+    const at = base.indexOf('<div class="chips"');
+    return at >= 0 ? base.slice(0, at) + card + base.slice(at) : card + base;
   };
   window.runCrewSearch = async function () {
     const q = (document.getElementById('csq').value || '').trim(), date = document.getElementById('csd').value || riyadhToday();
@@ -1649,6 +1653,8 @@
     'body.look-glass .card,body.look-glass .tile,body.look-glass .block{background:linear-gradient(160deg,rgba(255,255,255,.16),rgba(255,255,255,.05))!important;backdrop-filter:blur(22px) saturate(160%);-webkit-backdrop-filter:blur(22px) saturate(160%);border:1px solid rgba(255,255,255,.18)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 10px 30px rgba(0,0,0,.3)}' +
     'body.look-glass nav,body.look-glass .tabbar{background:rgba(255,255,255,.08)!important;backdrop-filter:blur(24px) saturate(160%);-webkit-backdrop-filter:blur(24px) saturate(160%);border:1px solid rgba(255,255,255,.18)!important}' +
     'body.look-glass #dialog .modal{background:rgba(16,24,40,.78)!important;backdrop-filter:blur(28px) saturate(160%);-webkit-backdrop-filter:blur(28px) saturate(160%);border:1px solid rgba(255,255,255,.18)!important;border-radius:32px!important}' +
+    'body.look-glass .iconbtn{background:rgba(255,255,255,.12)!important;border:1px solid rgba(255,255,255,.2)!important;backdrop-filter:blur(18px) saturate(160%);-webkit-backdrop-filter:blur(18px) saturate(160%);box-shadow:inset 0 1px 0 rgba(255,255,255,.22)}' +
+    'body.look-glass .tile svg{background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.2);border-radius:50%;padding:8px;box-sizing:content-box}' +
     'body.look-glass #dialog input,body.look-glass #dialog select,body.look-glass #dialog textarea{background:rgba(255,255,255,.08)!important;border:1px solid rgba(255,255,255,.18)!important;border-radius:16px!important}' +
     '#dialog input[type=datetime-local],#dialog input[type=number],#dialog input[type=text]{width:100%;min-width:0;box-sizing:border-box}';
   const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
