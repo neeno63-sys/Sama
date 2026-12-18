@@ -86,6 +86,21 @@ const lbSave = () => { if (pool) return dbSet('logbook', LB); const t = LBF + '.
 const PLF = path.join(DATA, 'places.json');
 let PL = {}; try { PL = JSON.parse(fs.readFileSync(PLF, 'utf8')); } catch (e) {}
 const PLIMG = path.join(DATA, 'places-img'); try { fs.mkdirSync(PLIMG, { recursive: true }); } catch (e) {}
+// Crew trades (swap requests). Sama only relays: each person makes the official request on eCrew themselves.
+const TRF = path.join(DATA, 'trades.json');
+let TRD = []; try { TRD = JSON.parse(fs.readFileSync(TRF, 'utf8')); } catch (e) {}
+const trSave = () => { if (pool) return dbSet('trades', TRD); const t = TRF + '.tmp'; fs.writeFileSync(t, JSON.stringify(TRD), { mode: 0o600 }); fs.renameSync(t, TRF); };
+// The user's own rank, read from their Crew Access roster: the first field of their own line in any flight's crew list.
+function myRank(u) {
+  const me = String(u.u ? dec(u.u) : '').replace(/\D/g, ''); if (!me) return '';
+  const re = new RegExp('\\bID ' + me + '\\b');
+  for (const d of u.roster || []) for (const line of String(d.crew || '').split('\n')) {
+    if (!re.test(line)) continue;
+    const r = line.split('·')[0].trim().toUpperCase();
+    if (/^[A-Z]{1,6}$/.test(r) && !/^(TVL|DH|PAX)$/.test(r)) return r;
+  }
+  return '';
+}
 const plSave = () => { if (pool) return dbSet('places', PL); const t = PLF + '.tmp'; fs.writeFileSync(t, JSON.stringify(PL), { mode: 0o600 }); fs.renameSync(t, PLF); };
 // Photos: keys 'lb:<id>', 'pl:<id>', 'fl:<code>-<kind>'. Stored in the database when it is connected, else in files.
 const IMGDIRS = { lb: LBIMG, pl: PLIMG, fl: FLEETIMG };
@@ -102,6 +117,7 @@ const dbReady = (async () => {
     await p.query('create table if not exists imgs (k text primary key, d text not null)');
     const a = await p.query("select v from kv where k = 'logbook'"); if (a.rows[0]) LB = a.rows[0].v;
     const b = await p.query("select v from kv where k = 'places'"); if (b.rows[0]) PL = b.rows[0].v;
+    const tr = await p.query("select v from kv where k = 'trades'"); if (tr.rows[0]) TRD = tr.rows[0].v;
     pool = p; console.log('database ready');
   } catch (e) { console.error('database init failed:', e.message); }
 })();
@@ -558,6 +574,46 @@ async function api(req, res, url) {
     const buf = await imgGet('lb:' + id); if (!buf) { res.writeHead(404); return res.end('Not found'); }
     res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=600' });
     return res.end(buf);
+  }
+  // Crew trades: open requests, shared by signed-in crew and grouped by rank on the device.
+  const isoDay = s => /^\d{4}-\d{2}-\d{2}$/.test(s), fnOk = s => /^[A-Z0-9]{2}\d{1,4}$/.test(s), apOk = s => /^[A-Z]{3}$/.test(s);
+  if (url.pathname === '/api/trades' && req.method === 'GET') {
+    const a = authed(req); if (!a) return send(res, 401, { error: 'auth' });
+    const me = sha(a.id), isOwner = !!LB_OWNER && a.id === LB_OWNER, riyadhToday = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);
+    const trades = TRD.filter(t => t.status !== 'closed' && t.give.dt >= riyadhToday).slice(-200).reverse().map(t => ({ id: t.id, t: t.t, rank: t.rank, name: t.name, give: t.give, want: t.want, note: t.note, mine: t.uid === me, canClose: t.uid === me || isOwner, msgs: t.msgs.map(m => ({ t: m.t, name: m.name, mine: m.uid === me, text: m.text })) }));
+    return send(res, 200, { trades, myRank: myRank(a.u) });
+  }
+  if (url.pathname === '/api/trades' && req.method === 'POST') {
+    const a = authed(req); if (!a) return send(res, 401, { error: 'auth' });
+    let b; try { b = await body(req); } catch (e) { return send(res, 400, { error: 'bad request' }); }
+    const g = b.give || {}, w = b.want || {};
+    const give = { dt: String(g.dt || ''), fn: String(g.fn || '').toUpperCase().replace(/\s/g, ''), from: String(g.from || '').toUpperCase(), to: String(g.to || '').toUpperCase() };
+    const want = { dt: String(w.dt || ''), fn: String(w.fn || '').toUpperCase().replace(/\s/g, '') };
+    const rank = myRank(a.u), note = String(b.note || '').trim().slice(0, 200);
+    if (!rank) return send(res, 400, { error: 'Your rank was not found on your roster. Sync the roster from Crew Access first.' });
+    if (!isoDay(give.dt) || !fnOk(give.fn) || !apOk(give.from) || !apOk(give.to)) return send(res, 400, { error: 'Check the flight and date' });
+    if ((want.dt && !isoDay(want.dt)) || (want.fn && !fnOk(want.fn))) return send(res, 400, { error: 'Check the wanted flight' });
+    const e = { id: crypto.randomBytes(6).toString('hex'), t: Date.now(), rank, name: String(a.u.name || '').trim().slice(0, 60) || 'Crew member', give, want: { dt: want.dt, fn: want.fn }, note, status: 'open', uid: sha(a.id), msgs: [] };
+    TRD.push(e); TRD = TRD.slice(-300); trSave();
+    return send(res, 200, { ok: true, id: e.id });
+  }
+  if (url.pathname === '/api/trades/msg' && req.method === 'POST') {
+    const a = authed(req); if (!a) return send(res, 401, { error: 'auth' });
+    let b; try { b = await body(req); } catch (e) { return send(res, 400, { error: 'bad request' }); }
+    const e = TRD.find(x => x.id === String(b.id || '') && x.status !== 'closed');
+    const text = String(b.text || '').trim().slice(0, 300);
+    if (!e || !text) return send(res, 400, { error: 'Write a message' });
+    if (e.msgs.length >= 40) return send(res, 400, { error: 'This thread is full' });
+    e.msgs.push({ t: Date.now(), name: String(a.u.name || '').trim().slice(0, 60) || 'Crew member', uid: sha(a.id), text });
+    trSave(); return send(res, 200, { ok: true });
+  }
+  if (url.pathname === '/api/trades/close' && req.method === 'POST') {
+    const a = authed(req); if (!a) return send(res, 401, { error: 'auth' });
+    let b; try { b = await body(req); } catch (e) { return send(res, 400, { error: 'bad request' }); }
+    const e = TRD.find(x => x.id === String(b.id || ''));
+    const isOwner = !!LB_OWNER && a.id === LB_OWNER;
+    if (!e || (e.uid !== sha(a.id) && !isOwner)) return send(res, 404, { error: 'not found' });
+    e.status = 'closed'; trSave(); return send(res, 200, { ok: true });
   }
   // Station tips and reviews (signed-in crew). Entries hidden after 3 different reports.
   if (url.pathname === '/api/places' && req.method === 'GET') {

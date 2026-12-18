@@ -1,0 +1,134 @@
+/* Crew trades: a shared list of swap requests, grouped by rank.
+   Sama only relays: the request is made officially on eCrew by each person. Nothing is submitted or accepted from here. */
+(function () {
+  const T = (en, ar) => (typeof isEN === 'function' && isEN() ? en : ar);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const norm = x => String(x || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const H = () => ({ 'Content-Type': 'application/json', Authorization: 'Bearer ' + (window.P && P.token) });
+  const api = async (path, body) => {
+    const r = await fetch(path, body ? { method: 'POST', headers: H(), body: JSON.stringify(body) } : { headers: H() });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error === 'auth' ? T('Sign in to CAE first', 'سجل دخول CAE أولاً') : (j.error || 'error'));
+    return j;
+  };
+  const st = document.createElement('style');
+  st.textContent = '.tr-group{margin:14px 0 6px;font-weight:700;color:#9fd8ff}.tr-card{border:1px solid rgba(120,200,255,.18);border-radius:12px;padding:10px;margin:8px 0;background:#ffffff08}' +
+    '.tr-leg{font-size:14px;margin:2px 0}.tr-note{font-size:12px;color:#9fb6d8;margin-top:4px}.tr-acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}' +
+    '.tr-msgs{margin-top:8px;border-top:1px solid rgba(120,200,255,.12);padding-top:6px;font-size:13px}.tr-msg{margin:4px 0}.tr-msg b{color:#cfe6ff}' +
+    '.tr-form label{display:block;font-size:12px;color:#9fb6d8;margin-top:8px}.tr-form input,.tr-form select,.tr-form textarea{width:100%;box-sizing:border-box;margin-top:3px;padding:8px;border-radius:10px;border:1px solid rgba(120,200,255,.25);background:#0b1828;color:inherit}' +
+    '.tr-ok{color:#7ee2a8;font-size:12px}.tr-no{color:#ffb4b4;font-size:12px}';
+  document.head.appendChild(st);
+
+  let LIST = [], MYRANK = '';
+  const rosterMatch = (dt, fn) => (window.S && S.duties ? S.duties : []).filter(d => d.date === dt && (norm(d.no) === fn || norm(d.no) === fn.replace(/^[A-Z]{2}/, '')));
+
+  function legText(dt, fn, from, to) { return `<b>${esc(fn)}</b> · ${esc(dt)}${from ? ' · ' + esc(from) + '→' + esc(to) : ''}`; }
+
+  function card(t) {
+    const want = t.want.fn || t.want.dt ? `${t.want.fn ? esc(t.want.fn) : T('any flight', 'أي رحلة')}${t.want.dt ? ' · ' + esc(t.want.dt) : ''}` : T('open to offers', 'مفتوح للعروض');
+    const msgs = t.msgs.map(m => `<div class="tr-msg"><b>${esc(m.name)}${m.mine ? T(' (you)', ' (أنت)') : ''}:</b> ${esc(m.text)}</div>`).join('');
+    return `<div class="tr-card">
+      <div class="tr-leg">${T('Giving', 'يعطي')}: ${legText(t.give.dt, t.give.fn, t.give.from, t.give.to)}</div>
+      <div class="tr-leg">${T('Wants', 'يبغى')}: ${want}</div>
+      <div class="tr-note">${esc(t.name)} · ${esc(t.rank)}${t.note ? ' · ' + esc(t.note) : ''}</div>
+      <div class="tr-acts">
+        <button onclick="trCheck('${t.id}')">${T('Check my roster', 'شيك على جدولي')}</button>
+        <button onclick="trThread('${t.id}')">${T('Conversation', 'المحادثة')} (${t.msgs.length})</button>
+        ${t.canClose ? `<button onclick="trClose('${t.id}')">${T('Close', 'إغلاق')}</button>` : ''}
+      </div>
+      <div id="trc-${t.id}"></div>
+      <div id="trt-${t.id}" class="tr-msgs" hidden>${msgs}
+        <div class="tr-acts"><input id="trm-${t.id}" maxlength="300" placeholder="${T('Message', 'رسالة')}" style="flex:1"><button onclick="trSend('${t.id}')">${T('Send', 'إرسال')}</button></div>
+      </div>
+    </div>`;
+  }
+
+  function listHTML() {
+    if (!LIST.length) return `<p class="muted small">${T('No open requests right now.', 'ما فيه طلبات مفتوحة الحين.')}</p>`;
+    const groups = {};
+    LIST.forEach(t => { (groups[t.rank] = groups[t.rank] || []).push(t); });
+    return Object.keys(groups).map(r => `<div class="tr-group">${esc(r)}</div>` + groups[r].map(card).join('')).join('');
+  }
+
+  function formHTML() {
+    const today = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);
+    return `<form class="tr-form" onsubmit="trSubmit(event)">
+      <label>${T('Your flight number', 'رقم رحلتك')}<input name="fn" required placeholder="SV1234"></label>
+      <label>${T('Date', 'التاريخ')}<input name="dt" type="date" min="${today}" required></label>
+      <label>${T('From', 'من')}<input name="from" maxlength="3" required placeholder="JED"></label>
+      <label>${T('To', 'إلى')}<input name="to" maxlength="3" required placeholder="CAI"></label>
+      <label>${T('Your rank (from Crew Access)', 'رتبتك (من الكرو اكسس)')}<input value="${esc(MYRANK)}" readonly disabled></label>
+      <label>${T('Wanted flight number (optional)', 'رقم الرحلة اللي تبغاها (اختياري)')}<input name="wfn" placeholder=""></label>
+      <label>${T('Wanted date (optional)', 'تاريخها (اختياري)')}<input name="wdt" type="date" min="${today}"></label>
+      <label>${T('Note (optional)', 'ملاحظة (اختياري)')}<input name="note" maxlength="200"></label>
+      <p class="muted small">${T('Sama only relays this request. Submit it officially on eCrew yourself.', 'سما توصل الطلب بس. ارفعه رسمياً على eCrew بنفسك.')}</p>
+      <div class="tr-acts"><button type="submit">${T('Publish', 'نشر')}</button><button type="button" onclick="trList()">${T('Cancel', 'إلغاء')}</button></div>
+    </form>`;
+  }
+
+  async function trList() {
+    modal(T('Crew trades', 'تريدات الطاقم'), `<div class="tr-acts"><button onclick="trNew()">${T('New request', 'طلب جديد')}</button></div><div id="trbody"><p class="muted small">${T('Loading…', 'جاري التحميل…')}</p></div>`);
+    try {
+      const j = await api('/api/trades');
+      LIST = j.trades; MYRANK = j.myRank || '';
+      document.getElementById('trbody').innerHTML = listHTML();
+    } catch (e) {
+      document.getElementById('trbody').innerHTML = `<p class="tr-no">${esc(e.message)}</p>`;
+    }
+  }
+  window.openTrades = trList;
+  window.trList = trList;
+  window.trNew = () => {
+    if (!MYRANK) { modal(T('New request', 'طلب جديد'), `<p class="tr-no">${T('Your rank was not found on your roster. Sync the roster from Crew Access first.', 'ما لقينا رتبتك في جدولك. سوّ مزامنة للجدول من الكرو اكسس أولاً.')}</p>`); return; }
+    modal(T('New request', 'طلب جديد'), formHTML());
+  };
+
+  window.trSubmit = async ev => {
+    ev.preventDefault();
+    const f = ev.target, v = n => f.elements[n].value.trim();
+    try {
+      await api('/api/trades', { give: { fn: v('fn'), dt: v('dt'), from: v('from'), to: v('to') }, want: { fn: v('wfn'), dt: v('wdt') }, note: v('note') });
+      trList();
+    } catch (e) { alert(e.message); }
+  };
+
+  window.trCheck = id => {
+    const t = LIST.find(x => x.id === id), out = document.getElementById('trc-' + id);
+    if (!t || !out) return;
+    const mine = rosterMatch(t.give.dt, t.give.fn);
+    out.innerHTML = mine.length
+      ? `<div class="tr-ok">${T('This flight is on your roster.', 'هذي الرحلة موجودة على جدولك.')}</div>`
+      : `<div class="tr-no">${T('This flight is not on your roster (loaded roster only).', 'هذي الرحلة مو على جدولك (حسب الجدول المحمل).')}</div>`;
+  };
+
+  window.trThread = id => {
+    const el = document.getElementById('trt-' + id);
+    if (el) el.hidden = !el.hidden;
+  };
+
+  window.trSend = async id => {
+    const inp = document.getElementById('trm-' + id), text = inp && inp.value.trim();
+    if (!text) return;
+    try { await api('/api/trades/msg', { id, text }); trList(); } catch (e) { alert(e.message); }
+  };
+
+  window.trClose = async id => {
+    if (!confirm(T('Close this request? It will be removed from the list.', 'تقفل هذا الطلب؟ بينشال من القائمة.'))) return;
+    try { await api('/api/trades/close', { id }); trList(); } catch (e) { alert(e.message); }
+  };
+
+  // Tile under the More tab, next to the stations tile.
+  function addTile() {
+    if (typeof tab === 'undefined' || tab !== 'more' || document.getElementById('tradestile')) return;
+    const main = document.getElementById('main');
+    if (!main) return;
+    const d = document.createElement('div');
+    d.id = 'tradestile';
+    d.innerHTML = `<div class="tile" role="button" tabindex="0" onclick="openTrades()"><b>${T('Crew trades', 'تريدات الطاقم')}</b><small>${T('Swap requests, relayed to eCrew', 'طلبات التبديل، توصل لـ eCrew')}</small></div>`;
+    main.appendChild(d);
+  }
+  if (typeof window.render === 'function') {
+    const _r = window.render;
+    window.render = function () { _r.apply(this, arguments); try { addTile(); } catch (e) {} };
+  }
+})();
